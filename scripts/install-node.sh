@@ -36,8 +36,14 @@ else
   chmod 0644 /etc/apt/keyrings/nodesource.gpg
   echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${MAJOR}.x nodistro main" \
     >/etc/apt/sources.list.d/nodesource.list
+  # Ubuntu ships its own (newer) nodejs, which apt would otherwise prefer over NodeSource.
+  cat >/etc/apt/preferences.d/nodesource <<EOF2
+Package: nodejs
+Pin: origin deb.nodesource.com
+Pin-Priority: 1001
+EOF2
   apt-get update -qq
-  apt-get install -y -qq nodejs
+  apt-get install -y -qq --allow-downgrades nodejs
   [[ "$(installed_major)" == "$MAJOR" ]] || die "Node ${MAJOR} not active after install (found: $(node -v 2>&1))"
   info "installed Node $(node -v)"
 fi
