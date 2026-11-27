@@ -1,0 +1,9 @@
+[Unit]
+Description=chrono-desk healthcheck (restarts the service after 3 consecutive failures)
+After=chrono-desk.service
+
+[Service]
+Type=oneshot
+RuntimeDirectory=chrono-desk-health
+RuntimeDirectoryPreserve=yes
+ExecStart=/opt/chrono-desk/current/scripts/healthcheck.sh --quiet --retries 2 --restart-after 3

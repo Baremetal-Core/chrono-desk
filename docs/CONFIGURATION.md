@@ -1,0 +1,106 @@
+# chrono-desk Configuration
+
+Configuration lives in three places: **environment variables** (server process), **shared config**
+(`config.json` on the server, same for every display) and **device-local settings** (browser `localStorage`
+per device). Secrets are never part of the shared config.
+
+## 1. Environment variables (server)
+
+Set in the shell for development, or in `/etc/chrono-desk/chrono-desk.env` for the systemd service
+(`deploy/chrono-desk.env.example`).
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PORT` | `8080` | HTTP listen port |
+| `HOST` | `127.0.0.1` | Listen address. Keep loopback in production (Caddy / tailscale serve front it) |
+| `DATA_DIR` | `./data` | Directory for `config.json`, `secrets.json`, `weather-cache.json`. Created on first write |
+| `WEB_DIST` | `../web/dist` relative to the server package (`apps/web/dist`) | Built SPA. If `index.html` is missing, only the API is served |
+| `HA_TOKEN` | unset | Home Assistant long-lived token. **Wins** over the token stored in `secrets.json` |
+
+Served static files: hashed files under `/assets/` get `Cache-Control: public, max-age=31536000, immutable`;
+`index.html`, `sw.js`, `manifest.webmanifest` get `no-cache`; any other non-`/api` GET falls back to `index.html`.
+
+## 2. Shared config (`DATA_DIR/config.json`)
+
+Validated by `SharedConfigSchema` (`packages/shared/src/index.ts`) and written atomically (temp file + rename).
+Unknown/missing keys take defaults; an unreadable file falls back to defaults.
+
+| Key | Type / values | Default | Meaning |
+| --- | --- | --- | --- |
+| `language` | `"vi"` \| `"en"` | `"vi"` | UI language shared by displays (devices may override, see §3) |
+| `timezone` | IANA string | `"Asia/Ho_Chi_Minh"` | Time zone for the clock and calendar |
+| `weather.name` | string | `"Hồ Chí Minh"` | Display name of the weather location |
+| `weather.latitude` | number −90…90 | `10.8231` | Forecast latitude. Changing lat/lon triggers an immediate refetch |
+| `weather.longitude` | number −180…180 | `106.6297` | Forecast longitude |
+| `ha.url` | string | `""` | Home Assistant base URL, e.g. `http://homeassistant.local:8123` |
+| `ha.entities` | string[] ≤ 6 | `[]` | Entity ids shown/controllable on the Home app |
+| `appOrder` | array of `clock`, `weather`, `calendar`, `home`, `system`, `settings` | all, in that order | Launcher order |
+| `showLunar` | boolean | `true` | Show the lunar calendar |
+| `showHolidays` | boolean | `true` | Show holidays |
+
+The HA token is **not** here: it goes to `DATA_DIR/secrets.json` (mode 0600) via `PUT /api/ha/config`, or `HA_TOKEN`.
+No API returns it and it is never logged.
+
+## 3. Device-local vs shared settings
+
+| Scope | Where | Settings |
+| --- | --- | --- |
+| **Device-local** | Browser `localStorage` on each display (not synced, not in backups) | clock face, animation profile, animation speed, time format (12/24 h), colour theme, wake-lock mode, idle timeout, auto-return to clock, night mode, language override, pixel shift |
+| **Shared (server)** | `config.json` | language, timezone, weather location, Home Assistant URL + entity list, app order, show lunar, show holidays |
+| **Secret (server)** | `secrets.json` / `HA_TOKEN` | Home Assistant token |
+
+Consequence: two displays can look different (face, theme) yet show the same location, timezone and HA devices.
+Clearing browser site data resets only that device's local settings.
+
+## 4. API reference
+
+All routes return JSON. Errors: `{"error": "message"}` (validation errors also include `issues`). Base URL
+below is `http://127.0.0.1:8080`.
+
+| Method | Path | Description | Response |
+| --- | --- | --- | --- |
+| GET | `/api/health` | Liveness | `{ok:true, version, time}` |
+| GET | `/api/config` | Shared config | `SharedConfig` |
+| PUT | `/api/config` | Replace shared config (validated, persisted) | `SharedConfig`; 400 if invalid |
+| GET | `/api/weather` | Cached Open-Meteo payload | `WeatherPayload`; 503 if no cache and no network |
+| GET | `/api/geocode?q=&country=` | City search (≤ 5 results); `country` = ISO-3166 alpha-2 | `GeocodeResult[]`; 502 on upstream failure |
+| GET | `/api/ha` | Status of configured entities (2 s server cache) | `HaStatus` (never 5xx for HA failures: see `error`) |
+| PUT | `/api/ha/config` | Save URL, entities and optional token (empty string clears it) | `HaStatus`; 400 if invalid |
+| GET | `/api/ha/entities` | Switchable entities from HA | `{id,name,domain,state}[]`; 400 not configured; 502 HA error |
+| POST | `/api/ha/toggle` | Toggle/activate a configured entity | `{ok:true}`; 400 unknown entity; 409 busy; 502 HA error |
+| GET | `/api/system` | Host stats | `SystemStatus` |
+
+Behaviour notes:
+
+- **Weather**: refreshed every 15 min; on failure retried after 1, 2, 4, 8, then 15 min. `stale` is true when the
+  last success is older than 30 min or the last attempt failed. `air` is `null` when older than 3 h. Cache survives
+  restarts (`weather-cache.json`). Times in the payload are epoch **milliseconds**.
+- **HA entity domains** listed: `switch, light, fan, input_boolean, scene, script, climate, media_player`.
+  Actions: `switch/light/fan/input_boolean` → `toggle`; `scene`/`script` → `turn_on`; `climate`/`media_player` →
+  `turn_off` if state ≠ `off` else `turn_on`. HA requests time out after 4 s. Errors look like
+  `HTTP 401: the access token was refused`.
+
+### curl examples
+
+```bash
+B=http://127.0.0.1:8080
+
+curl -s $B/api/health
+curl -s $B/api/config
+curl -s -X PUT $B/api/config -H 'content-type: application/json' -d \
+  '{"language":"en","timezone":"Asia/Ho_Chi_Minh","weather":{"name":"Hanoi","latitude":21.0285,"longitude":105.8542},"ha":{"url":"","entities":[]},"showLunar":true,"showHolidays":true}'
+
+curl -s $B/api/weather
+curl -s "$B/api/geocode?q=Da%20Nang&country=VN"
+
+curl -s -X PUT $B/api/ha/config -H 'content-type: application/json' -d \
+  '{"url":"http://homeassistant.local:8123","token":"<long-lived token>","entities":["light.living_room","switch.fan"]}'
+curl -s $B/api/ha
+curl -s $B/api/ha/entities
+curl -s -X POST $B/api/ha/toggle -H 'content-type: application/json' -d '{"entityId":"light.living_room"}'
+
+curl -s $B/api/system
+```
+
+Omit `token` in `PUT /api/ha/config` to keep the existing one. Over HTTPS through Caddy use
+`curl --cacert root.crt https://chrono.lan/api/health` (or `-k` for a quick test).

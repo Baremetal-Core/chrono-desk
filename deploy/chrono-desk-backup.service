@@ -1,0 +1,6 @@
+[Unit]
+Description=chrono-desk configuration backup
+
+[Service]
+Type=oneshot
+ExecStart=/opt/chrono-desk/current/scripts/backup.sh --keep 14

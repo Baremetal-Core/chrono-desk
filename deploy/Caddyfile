@@ -1,0 +1,55 @@
+# /etc/caddy/Caddyfile: chrono-desk reverse proxy with Caddy's internal CA.
+# scripts/install.sh <hostname> replaces "chrono.lan" below and installs this file.
+#
+# The hostname must resolve to the Pi on your LAN (router DNS entry, /etc/hosts on
+# clients, or a Pi-hole/dnsmasq record). Avoid ".local": Android/Chrome does not
+# resolve mDNS names reliably.
+#
+# --- Trusting the certificate on the Galaxy Note 20 / Samsung DeX (Android) ---
+# `tls internal` signs the site certificate with Caddy's own root CA. Browsers
+# show a warning until that root CA is installed on the device. Chrome on Android
+# needs the CA installed in the system credential store, and the Screen Wake Lock
+# API only works in a secure context (HTTPS or localhost), so this step is required.
+#
+#   1. On the Pi, the root certificate is here:
+#        /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
+#      Copy it somewhere readable and fetch it (the public part only, never root.key):
+#        sudo cp /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt ~/chrono-root-ca.crt
+#        scp pi@chrono.lan:~/chrono-root-ca.crt .      # then send it to the phone (USB, Drive...)
+#   2. On the phone: Settings > Security and privacy > More security settings >
+#      Encryption & credentials > Install a certificate > CA certificate >
+#      "Install anyway" > pick chrono-root-ca.crt.
+#      (Menu names vary slightly by One UI version.)
+#   3. Fully close and reopen Chrome, then open https://chrono.lan.
+#
+# The root CA lives ~10 years; the leaf certificate is renewed automatically by
+# Caddy (about every 12 hours it checks, renewing at ~2/3 of its short lifetime).
+
+chrono.lan {
+	tls internal
+
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "screen-wake-lock=(self), camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# Health endpoint is never cached by intermediaries.
+	@api path /api/*
+	header @api Cache-Control "no-store"
+
+	reverse_proxy 127.0.0.1:8080 {
+		health_uri /api/health
+		health_interval 30s
+		flush_interval -1
+	}
+
+	log {
+		output stderr
+		format console
+	}
+}

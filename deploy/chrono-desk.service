@@ -1,0 +1,61 @@
+[Unit]
+Description=chrono-desk server (clock, weather, Home Assistant proxy)
+Documentation=file:///opt/chrono-desk/current/docs/RUNBOOK.md
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=chronodesk
+Group=chronodesk
+WorkingDirectory=/opt/chrono-desk/current/apps/server
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=DATA_DIR=/var/lib/chrono-desk
+Environment=WEB_DIST=/opt/chrono-desk/current/apps/web/dist
+# Values in the env file override the defaults above (e.g. HA_TOKEN).
+EnvironmentFile=/etc/chrono-desk/chrono-desk.env
+ExecStart=/usr/bin/node /opt/chrono-desk/current/apps/server/dist/index.js
+Restart=always
+RestartSec=3
+StartLimitIntervalSec=300
+StartLimitBurst=20
+TimeoutStopSec=15
+
+# State: /var/lib/chrono-desk, owned by the service user
+StateDirectory=chrono-desk
+StateDirectoryMode=0750
+UMask=0077
+
+# Resource limits (Raspberry Pi 5)
+MemoryHigh=300M
+MemoryMax=400M
+TasksMax=64
+LimitNOFILE=4096
+
+# Hardening (MemoryDenyWriteExecute must stay off: V8 JIT needs it)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+
+[Install]
+WantedBy=multi-user.target
