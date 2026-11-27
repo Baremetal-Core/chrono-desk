@@ -1,0 +1,14 @@
+.outer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  transition: background 1.2s;
+}
+.stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center center;
+  overflow: hidden;
+  transition: transform 2s ease-in-out;
+}

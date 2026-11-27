@@ -1,0 +1,139 @@
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 40px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line);
+  min-height: 96px;
+}
+.rowText {
+  min-width: 0;
+}
+.label {
+  font-size: 32px;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.hint {
+  margin-top: 4px;
+  font-size: 24px;
+  color: var(--text-dim);
+}
+.badge {
+  font-size: 18px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--text-dim);
+  letter-spacing: 0.04em;
+}
+.shared {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.rowControl {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.seg {
+  display: flex;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  padding: 5px;
+  gap: 4px;
+}
+.seg button {
+  padding: 14px 26px;
+  border-radius: 12px;
+  font-size: 26px;
+  color: var(--text-dim);
+  transition: background 0.2s, color 0.2s;
+}
+.seg .segOn {
+  background: var(--accent);
+  color: #1a1200;
+  font-weight: 600;
+}
+
+.toggle {
+  width: 104px;
+  height: 58px;
+  border-radius: 29px;
+  background: rgba(255, 255, 255, 0.14);
+  position: relative;
+  transition: background 0.25s;
+}
+.toggle i {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.toggleOn {
+  background: var(--accent);
+}
+.toggleOn i {
+  transform: translateX(46px);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+}
+.stepper button {
+  width: 72px;
+  height: 64px;
+  font-size: 40px;
+  color: var(--text);
+}
+.stepper button:disabled {
+  opacity: 0.3;
+}
+.stepper span {
+  min-width: 140px;
+  text-align: center;
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn {
+  padding: 16px 30px;
+  border-radius: 14px;
+  font-size: 26px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+.btn:disabled {
+  opacity: 0.4;
+}
+.primary {
+  background: var(--accent);
+  color: #1a1200;
+  font-weight: 600;
+}
+
+.input {
+  height: 64px;
+  padding: 0 20px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 28px;
+  outline: none;
+}
+.input:focus {
+  border-color: var(--accent);
+}

@@ -1,0 +1,16 @@
+.wrap {
+  position: absolute;
+  inset: 0;
+  transition: background 2s;
+}
+.fog {
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(ellipse at 30% 40%, rgba(255, 255, 255, 0.12), transparent 60%), radial-gradient(ellipse at 70% 60%, rgba(255, 255, 255, 0.1), transparent 60%);
+  animation: drift 40s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  to {
+    transform: translateX(8%);
+  }
+}

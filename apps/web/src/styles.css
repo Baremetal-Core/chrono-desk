@@ -1,0 +1,73 @@
+:root {
+  --bg: #060816;
+  --surface: #0f1328;
+  --surface-2: #171c38;
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #d2d4e1;
+  --text-dim: #8286a0;
+  --text-faint: #30344c;
+  --accent: #ffc400;
+  --accent-2: #ff5a00;
+  --warn: #ffaa28;
+  --error: #ff5460;
+  --ok: #3ddc84;
+  --font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+[data-night="true"] {
+  --bg: #000;
+  --surface: #0a0508;
+  --surface-2: #120810;
+  --text: #be328c;
+  --text-dim: #781e5a;
+  --text-faint: #2c0a22;
+  --accent: #ff4696;
+  --accent-2: #dc00c8;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  font-family: var(--font);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+input,
+select {
+  font: inherit;
+  color: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+::-webkit-scrollbar {
+  display: none;
+}
+.scroll {
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}

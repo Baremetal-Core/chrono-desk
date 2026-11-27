@@ -1,0 +1,96 @@
+import { useSyncExternalStore } from "react";
+import type { ColorStyleKey } from "../core/palette";
+
+export type FaceId = "flip" | "digital" | "analog" | "flipCalendar" | "sevenSeg" | "weatherBackdrop";
+export type ProfileId = "minimal" | "balanced" | "cinematic";
+export type WakeLockMode = "always" | "auto" | "system";
+export type NightMode = "auto" | "on" | "off";
+
+/** Preferences stored in this browser only (one per display client). */
+export interface DeviceSettings {
+  deviceId: string;
+  face: FaceId;
+  colorStyle: ColorStyleKey;
+  tintDigits: boolean;
+  timeFormat: "24" | "12";
+  showSeconds: boolean;
+  showPhrase: boolean;
+  showWeather: boolean;
+  animProfile: ProfileId;
+  animSpeed: number; // 0.5 – 2
+  timezone: string; // "shared" | "auto" | IANA zone
+  language: "shared" | "vi" | "en";
+  nightMode: NightMode;
+  nightStart: string; // HH:MM
+  nightEnd: string;
+  wakeLock: WakeLockMode;
+  idleSleepSec: number; // Auto Sleep: release wake lock after this idle time
+  returnToClockSec: number; // 0 = never
+  pixelShift: boolean;
+  fullscreenOnTouch: boolean;
+}
+
+const KEY = "chrono-desk.device.v1";
+
+const newId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
+
+export const DEVICE_DEFAULTS: DeviceSettings = {
+  deviceId: "",
+  face: "flip",
+  colorStyle: "time",
+  tintDigits: true,
+  timeFormat: "24",
+  showSeconds: true,
+  showPhrase: true,
+  showWeather: true,
+  animProfile: "balanced",
+  animSpeed: 1,
+  timezone: "shared",
+  language: "shared",
+  nightMode: "auto",
+  nightStart: "22:00",
+  nightEnd: "06:30",
+  wakeLock: "always",
+  idleSleepSec: 600,
+  returnToClockSec: 30,
+  pixelShift: true,
+  fullscreenOnTouch: true,
+};
+
+function load(): DeviceSettings {
+  let stored: Partial<DeviceSettings> = {};
+  try {
+    stored = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+  } catch {
+    /* corrupted storage: fall back to defaults */
+  }
+  const s = { ...DEVICE_DEFAULTS, ...stored };
+  if (!s.deviceId) s.deviceId = newId();
+  return s;
+}
+
+let state = load();
+const listeners = new Set<() => void>();
+
+export const getDevice = () => state;
+
+export function setDevice(patch: Partial<DeviceSettings>) {
+  state = { ...state, ...patch };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    /* storage full or blocked: keep working in memory */
+  }
+  listeners.forEach((l) => l());
+}
+
+function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export const useDevice = () => useSyncExternalStore(subscribe, getDevice);
+
+// Persist the generated id on first run.
+setDevice({});

@@ -1,0 +1,35 @@
+.launcher {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 30%, rgba(60, 70, 140, 0.35), transparent 70%), var(--bg);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 520px);
+  grid-template-rows: repeat(2, 380px);
+  gap: 56px;
+  perspective: 1400px;
+}
+.tile {
+  position: relative;
+  border-radius: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  color: #fff;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.35), inset 0 -20px 40px rgba(0, 0, 0, 0.18);
+}
+.icon {
+  display: flex;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.3));
+}
+.name {
+  font-size: 46px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}

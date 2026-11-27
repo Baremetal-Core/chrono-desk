@@ -1,0 +1,221 @@
+/* Split-flap panel. Size comes from --w / --h / --fs set by the parent; tint from --tint-top / --tint-bottom. */
+.flap {
+  position: relative;
+  width: var(--w, 330px);
+  height: var(--h, 500px);
+  perspective: var(--persp, 1600px);
+  perspective-origin: 50% 50%;
+  border-radius: var(--r, 26px);
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.55));
+  --split: 0.6; /* share of the flip spent on the top leaf falling */
+}
+
+.static,
+.leaf {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+}
+.staticTop,
+.leafTop {
+  top: 0;
+}
+.staticBottom,
+.leafBottom {
+  top: 50%;
+}
+
+.half {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.top {
+  border-radius: var(--r, 26px) var(--r, 26px) 0 0;
+  background: linear-gradient(180deg, #343946 0%, #232733 60%, #1b1e28 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.09), inset 0 -10px 18px rgba(0, 0, 0, 0.35);
+}
+.bottom {
+  border-radius: 0 0 var(--r, 26px) var(--r, 26px);
+  background: linear-gradient(180deg, #14161e 0%, #1c1f29 55%, #262a36 100%);
+  box-shadow: inset 0 10px 18px rgba(0, 0, 0, 0.4), inset 0 -2px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* The glyph spans the full card height so one gradient runs across both halves. */
+.ink {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--h, 500px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs, 470px);
+  font-weight: var(--fw, 750);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background-image: linear-gradient(180deg, var(--tint-top, #f4f1ea), var(--tint-bottom, #d9d4c8));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.top .ink {
+  top: 0;
+}
+.bottom .ink {
+  top: calc(var(--h, 500px) / -2);
+}
+
+/* Shading overlays (cast shadows / light falloff). Zero when the profile disables shadows. */
+.half::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.leaf {
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  will-change: transform;
+  animation-fill-mode: both;
+  animation-delay: var(--delay, 0ms);
+}
+.leafTop {
+  transform-origin: 50% 100%;
+  z-index: 3;
+  animation-name: topFall;
+  animation-duration: calc(var(--flip-ms, 600ms) * var(--split));
+  animation-timing-function: cubic-bezier(0.55, 0.04, 0.92, 0.6);
+}
+.leafBottom {
+  transform-origin: 50% 0;
+  z-index: 3;
+  animation-name: botLand;
+  animation-duration: calc(var(--flip-ms, 600ms) * (1 - var(--split)));
+  animation-delay: calc(var(--delay, 0ms) + var(--flip-ms, 600ms) * var(--split));
+  animation-timing-function: linear;
+}
+
+.leafTop .half::after {
+  animation: topShade calc(var(--flip-ms, 600ms) * var(--split)) cubic-bezier(0.55, 0.04, 0.92, 0.6) both;
+  animation-delay: var(--delay, 0ms);
+}
+.leafBottom .half::after {
+  animation: botShade calc(var(--flip-ms, 600ms) * (1 - var(--split))) ease-out both;
+  animation-delay: calc(var(--delay, 0ms) + var(--flip-ms, 600ms) * var(--split));
+}
+
+/* Shadow cast by the falling leaf onto the panel behind it. */
+.flipping .staticTop .half::after {
+  animation: castTop calc(var(--flip-ms, 600ms) * var(--split)) ease-out both;
+  animation-delay: var(--delay, 0ms);
+}
+.flipping .staticBottom .half::after {
+  animation: castBottom calc(var(--flip-ms, 600ms) * var(--split)) ease-in both;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes topFall {
+  from {
+    transform: rotateX(0deg);
+  }
+  to {
+    transform: rotateX(-90deg);
+  }
+}
+
+/* Lands on the lower stop, bounces back up slightly, settles. */
+@keyframes botLand {
+  0% {
+    transform: rotateX(90deg);
+    animation-timing-function: cubic-bezier(0.3, 0.05, 0.75, 0.75);
+  }
+  58% {
+    transform: rotateX(0deg);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  }
+  74% {
+    transform: rotateX(calc(var(--bounce, 0.5) * -9deg));
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6);
+  }
+  87% {
+    transform: rotateX(0deg);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  }
+  94% {
+    transform: rotateX(calc(var(--bounce, 0.5) * -2.5deg));
+  }
+  100% {
+    transform: rotateX(0deg);
+  }
+}
+
+@keyframes topShade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: calc(var(--shadow-k, 1) * 0.7);
+  }
+}
+@keyframes botShade {
+  from {
+    opacity: calc(var(--shadow-k, 1) * 0.65);
+  }
+  58% {
+    opacity: 0;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes castTop {
+  from {
+    opacity: calc(var(--shadow-k, 1) * 0.75);
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes castBottom {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: calc(var(--shadow-k, 1) * 0.55);
+  }
+}
+
+.seam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 2px);
+  height: 4px;
+  z-index: 5;
+  background: linear-gradient(180deg, #05060a 0%, #000 50%, rgba(255, 255, 255, 0.07) 100%);
+  pointer-events: none;
+}
+.pin {
+  position: absolute;
+  top: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  z-index: 6;
+  background: radial-gradient(circle at 35% 30%, #6a7080, #20232c 70%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.pinL {
+  left: -6px;
+}
+.pinR {
+  right: -6px;
+}

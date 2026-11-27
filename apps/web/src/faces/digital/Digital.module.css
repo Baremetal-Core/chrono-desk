@@ -1,0 +1,74 @@
+.face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.time {
+  display: flex;
+  align-items: center;
+  font-size: 520px;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding: 0 40px;
+}
+.cell {
+  position: relative;
+  display: inline-block;
+  width: 0.62em;
+  height: 1em;
+  overflow: hidden;
+  text-align: center;
+}
+.cell > span {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.in {
+  animation: rollIn 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.out {
+  animation: rollOut 0.3s cubic-bezier(0.6, 0, 0.8, 0.4) both;
+}
+@keyframes rollIn {
+  from {
+    transform: translateY(70%);
+    opacity: 0;
+  }
+}
+@keyframes rollOut {
+  to {
+    transform: translateY(-70%);
+    opacity: 0;
+  }
+}
+.colon {
+  width: 0.3em;
+  text-align: center;
+  position: relative;
+  top: -0.04em;
+}
+
+.barRow {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  width: 1500px;
+}
+
+.bottom {
+  display: flex;
+  align-items: center;
+  gap: 80px;
+  margin-top: 8px;
+}
