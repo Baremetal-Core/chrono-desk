@@ -1,0 +1,67 @@
+.app {
+  position: absolute;
+  inset: 0;
+  padding: 40px 80px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 80px;
+}
+h3 {
+  margin: 0 0 28px;
+  font-size: 30px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.meter {
+  margin-bottom: 30px;
+}
+.mhead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 32px;
+  margin-bottom: 12px;
+}
+.mhead b {
+  font-variant-numeric: tabular-nums;
+}
+.track {
+  height: 18px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.track i {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  transition: width 0.6s;
+}
+.track .warn {
+  background: var(--error);
+}
+.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 16px 40px;
+  font-size: 30px;
+  margin-top: 10px;
+}
+.kv span {
+  color: var(--text-dim);
+}
+.kv b {
+  font-weight: 600;
+  text-align: right;
+}
+.ok {
+  color: var(--ok);
+}
+.bad {
+  color: var(--warn);
+}
+.dim {
+  color: var(--text-dim);
+  font-size: 30px;
+}

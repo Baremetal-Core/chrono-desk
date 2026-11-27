@@ -1,0 +1,88 @@
+.app {
+  position: absolute;
+  inset: 0;
+  padding: 40px 80px;
+}
+.msg {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 200px;
+  font-size: 38px;
+  color: var(--text-dim);
+}
+.error {
+  margin-bottom: 24px;
+  padding: 18px 28px;
+  border-radius: 18px;
+  background: rgba(255, 84, 96, 0.15);
+  color: var(--error);
+  font-size: 28px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 300px;
+  gap: 32px;
+}
+.tile {
+  position: relative;
+  border-radius: 40px;
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  background: var(--surface-2);
+  border: 2px solid var(--line);
+  color: var(--text-dim);
+  text-align: left;
+  transition: background 0.3s, color 0.3s, transform 0.15s;
+}
+.tile:active {
+  transform: scale(0.97);
+}
+.on {
+  background: linear-gradient(145deg, rgba(255, 196, 0, 0.28), rgba(255, 90, 0, 0.2));
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.off {
+  border-style: dashed;
+  opacity: 0.6;
+}
+.name {
+  font-size: 38px;
+  font-weight: 600;
+  color: var(--text);
+}
+.state {
+  font-size: 28px;
+}
+.knob {
+  position: absolute;
+  top: 36px;
+  right: 36px;
+  width: 104px;
+  height: 58px;
+  border-radius: 29px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.knob i {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.knobOn {
+  background: var(--accent);
+}
+.knobOn i {
+  transform: translateX(46px);
+}

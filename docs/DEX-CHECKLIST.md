@@ -1,0 +1,38 @@
+# Samsung DeX verification checklist
+
+Automated tests cover the logic; rendering performance, wake lock and long-run stability must be verified on the real
+Note 20 + 10.5" display. Record results in the linked issue.
+
+## Setup
+- [ ] Caddy internal CA root installed on the phone (Settings → Security → Encryption & credentials → Install a certificate → CA certificate)
+- [ ] `https://<host>` opens without warnings in Chrome; "Install app" / add to home screen, launch fullscreen
+- [ ] Display is 1920×1080 landscape; the stage fills the screen (letterbox only if aspect differs)
+
+## Touch
+- [ ] Swipe up opens the launcher; swipe down returns; grid button works
+- [ ] Tiles open/close apps; back button and "Clock" button work
+- [ ] Calendar month swipe, day tap card; Home tiles toggle; Settings controls are comfortably tappable
+
+## Animation (use Settings → Animation → preview, and real minute changes)
+- [ ] Balanced: flip clock holds ≥ 55 FPS during minute/hour flips (System app shows FPS; or Chrome `chrome://inspect` → Rendering → FPS meter)
+- [ ] Cinematic: same, including midnight cascade and calendar page flip (month-end, year-end, leap day)
+- [ ] Minimal is clearly lighter; no visible tearing/flicker at flip start/end
+- [ ] Second hand / minute bar stay in sync with a reference clock after 1 h
+
+## Power / display
+- [ ] Always On: System app → Wake lock "Held"; screen does not dim after DeX timeout
+- [ ] Auto Sleep: after the configured idle time the screen goes black and wake lock is released; touch wakes it
+- [ ] System Default: no wake lock requested; DeX timeout applies
+- [ ] Switching apps / locking the phone / returning re-acquires the wake lock
+- [ ] Night mode schedule switches palette at the configured times; pixel shift visible every ~3 min (±7 px)
+
+## Resilience
+- [ ] Stop the server: clock keeps running; weather shows cached data marked stale; UI recovers when the server returns
+- [ ] Turn Wi-Fi off/on: Network = Offline → Online, no reload needed
+- [ ] Reload the page: restores face, settings and shared config
+- [ ] Kill Home Assistant: tiles show "Unavailable" and recover
+
+## Soak (24–72 h)
+- [ ] `scripts/soak.sh` on the Pi: server RSS and FDs flat
+- [ ] System app: JS heap flat (no steady climb); FPS unchanged after 24 h
+- [ ] Clock still correct after a day change, a DST/zone change if applicable, and a Chrome restart

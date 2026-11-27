@@ -1,0 +1,97 @@
+# Chrono Desk
+
+A premium ambient clock display for a wall/desk touchscreen: mechanical flip clock, animated flip calendar,
+weather, Vietnamese lunar calendar, Home Assistant control and a tiny app launcher — built to run on a
+Raspberry Pi 5 and be shown on a Samsung Galaxy Note 20 in DeX (1920×1080, touch).
+
+It is the web successor of [Chrono Node](https://github.com/Baremetal-Core/chrono-node) (the ESP32 firmware):
+same identity (Inter digits with time-of-day gradients, lunar calendar, holidays, proverbs, moon phase, Open-Meteo
+weather, Home Assistant tiles), without the 320×240 / RAM limits.
+
+| | |
+|---|---|
+| Clock faces | Mechanical flip · Flip calendar · Minimal digital · Mechanical analog · Seven-segment LED · Weather backdrop |
+| Apps | Clock · Weather · Calendar · Smart Home · System monitor · Settings |
+| Animation profiles | Minimal · Balanced · Cinematic (+ speed 0.5–2×) |
+| Languages | Tiếng Việt · English |
+| Stack | React 19 + TypeScript + Vite + Motion · Fastify (Node 22) · pnpm workspace |
+
+## Quick start (development)
+
+```bash
+# Node via nvm (pinned in .nvmrc), pnpm via corepack
+nvm install && corepack enable
+
+pnpm install
+pnpm dev            # web on :5173 (proxies /api) + server on :8080
+```
+
+Other commands:
+
+```bash
+pnpm typecheck      # all packages
+pnpm test           # clock/calendar/lunar logic + server tests
+pnpm build          # apps/web/dist + apps/server/dist/index.js
+pnpm start          # production server (serves apps/web/dist)
+```
+
+Open `http://localhost:5173`. Swipe **up** (or tap the grid button, bottom right) for the launcher; swipe **down** or use
+the back button to return. **Settings → Animation** has a preview that plays minute/hour/midnight, month-end,
+year-end and leap-day transitions on a virtual clock without touching the system time.
+
+## Layout
+
+```
+apps/web/        React app (faces, apps, shell, animation system, core logic)
+apps/server/     Fastify: static hosting, shared config, weather cache, Home Assistant proxy, system stats
+packages/shared/ zod schema + API types shared by both
+deploy/          systemd units, Caddyfile, env example
+scripts/         install / deploy / rollback / backup / restore / healthcheck / status / doctor / logs / soak
+docs/            RUNBOOK, CONFIGURATION, ARCHITECTURE, DEX test checklist
+```
+
+## Operating it
+
+* **[docs/RUNBOOK.md](docs/RUNBOOK.md)** – install on the Pi, deploy, rollback, backup, maintenance schedule,
+  troubleshooting matrix, incidents, DeX notes, soak test.
+* **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** – env vars, shared config keys, device-local settings, HTTP API.
+* **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** – design, what changed from Chrono Node and why.
+* **[docs/DEX-CHECKLIST.md](docs/DEX-CHECKLIST.md)** – on-device verification (FPS, wake lock, long-run).
+
+Production on the Pi in short:
+
+```bash
+sudo scripts/install.sh chrono.lan     # first time: Node, user, systemd, Caddy (internal CA)
+sudo scripts/deploy.sh                        # build + atomic release swap + healthcheck + auto-rollback
+scripts/status.sh                             # state, versions, temperature, disk, caddy, tailscale
+scripts/doctor.sh                             # diagnose
+```
+
+HTTPS matters: the **Screen Wake Lock API only works in a secure context**. Use Caddy's internal CA (install the root
+certificate on the phone) and/or `tailscale serve` — see the runbook.
+
+## Device vs shared settings
+
+Per display (stored in the browser): face, colours, time format, animation profile/speed, wake-lock mode, idle
+timeouts, night schedule, pixel shift, language/time-zone overrides. Shared (stored on the server, same for all
+displays): default language and time zone, weather location, lunar/holiday display, Home Assistant address + chosen
+devices, app order. The Home Assistant **token never leaves the server**.
+
+## Features preserved / improved vs Chrono Node
+
+Preserved: time-of-day gradient palettes (HSV blend, same stops), colour presets, fixed-width digits and minute
+bar, analog dial with sweeping second hand, Vietnamese lunar calendar (same 1900–2100 table generated from JPL DE440s,
+UTC+7, can chi, leap months, Tết countdown, mùng 1 / rằm), 16 holidays, 120 proverbs, moon phase, Open-Meteo
+weather + AQI with offline staleness, Home Assistant tiles with optimistic toggles, month grid with ISO weeks and
+lunar dates, night mode schedule, idle auto-return, swipe navigation.
+
+Improved: physical split-flap and paper-calendar animation, animation profiles, launcher with shared-element
+transitions, weather particle effects, multi-display support with shared server config, wake-lock/auto-sleep/pixel-shift,
+system monitor, PWA/offline, HTTPS + Tailscale deployment, atomic deploys with rollback.
+
+Dropped (hardware-specific): DS3231/NTP sync, Wi-Fi portal, OTA firmware, touch calibration, memory leasing.
+
+## Roadmap
+
+Tracked as GitHub issues. Not yet done: Nixie and split-flap departure-board faces, themed backdrops
+(aurora/synthwave…), scrolling banner, photo slideshow, and on-device (Note 20) profiling — see the DeX checklist.
