@@ -56,6 +56,7 @@ docs/            RUNBOOK, CONFIGURATION, ARCHITECTURE, DEX test checklist
   troubleshooting matrix, incidents, DeX notes, soak test.
 * **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** – env vars, shared config keys, device-local settings, HTTP API.
 * **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** – design, what changed from Chrono Node and why.
+* **[docs/TRUST-CERTIFICATE.md](docs/TRUST-CERTIFICATE.md)** – trust the HTTPS certificate on Android, iOS, Windows, macOS, Linux, Firefox.
 * **[docs/DEX-CHECKLIST.md](docs/DEX-CHECKLIST.md)** – on-device verification (FPS, wake lock, long-run).
 
 Production on the Pi in short:
