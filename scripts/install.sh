@@ -103,6 +103,12 @@ systemctl enable chrono-desk.service >/dev/null 2>&1
 systemctl enable --now chrono-desk-healthcheck.timer chrono-desk-backup.timer >/dev/null 2>&1
 HC_ARGS=()
 ((CADDY)) && HC_ARGS+=(--public-url "https://$SITE/api/health" --insecure)
-"$SCRIPT_DIR/healthcheck.sh" "${HC_ARGS[@]}" || warn "healthcheck failed (is $SITE resolvable from this host?)"
+# Caddy needs a few seconds after (re)start before its upstream health check passes.
+ok=0
+for _ in 1 2 3 4 5 6; do
+  if "$SCRIPT_DIR/healthcheck.sh" "${HC_ARGS[@]}"; then ok=1; break; fi
+  sleep 5
+done
+[[ $ok -eq 1 ]] || warn "healthcheck failed (is $SITE resolvable from this host?)"
 
 info "install complete. Next: install the Caddy root CA on your devices (see docs/RUNBOOK.md)"
