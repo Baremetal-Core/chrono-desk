@@ -1,0 +1,19 @@
+{
+  "name": "chrono-desk",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @chrono-desk/web --filter @chrono-desk/server dev",
+    "dev:web": "pnpm --filter @chrono-desk/web dev",
+    "dev:server": "pnpm --filter @chrono-desk/server dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "start": "pnpm --filter @chrono-desk/server start"
+  },
+  "packageManager": "pnpm@12.23.0"
+}
