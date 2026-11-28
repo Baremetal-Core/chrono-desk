@@ -5,7 +5,7 @@ import { lunarInfo } from "../../core/lunarText";
 import { yearName } from "../../core/lunar";
 import { MoonChip, WeatherLine, ymdOf } from "../parts";
 import { useT } from "../../i18n";
-import { useShared } from "../../settings/shared";
+import { useEffective } from "../../settings/effective";
 import type { Palette } from "../../core/palette";
 import styles from "./Analog.module.css";
 
@@ -55,13 +55,13 @@ const Dial = memo(function Dial({ palette }: { palette: Palette }) {
 export default function AnalogFace() {
   const c = useClockMinute();
   const t = useT();
-  const { config } = useShared();
+  const eff = useEffective();
   const date = ymdOf(c);
   const { hour, minute } = c.parts;
   const hourDeg = ((hour % 12) + minute / 60) * 30;
   const minDeg = minute * 6;
   const sec = (c.ms % 60_000) / 1000;
-  const info = config.showLunar ? lunarInfo(date, c.lang, t) : null;
+  const info = eff.showLunar ? lunarInfo(date, c.lang, t) : null;
 
   return (
     <div className={styles.face}>
@@ -93,7 +93,7 @@ export default function AnalogFace() {
               {info.lunar.leap ? ` ${t("leap")}` : ""}
             </div>
             <div className={styles.dim}>{yearName(info.lunar.year)}</div>
-            {config.showHolidays && info.extras.map((e) => <div key={e} className={styles.extra}>{e}</div>)}
+            {eff.showHolidays && info.extras.map((e) => <div key={e} className={styles.extra}>{e}</div>)}
           </div>
         )}
         <div className={styles.chips}>

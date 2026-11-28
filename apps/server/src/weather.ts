@@ -76,6 +76,24 @@ export function parseForecast(j: any, place: Place, fetchedAt: number): Omit<Wea
   };
 }
 
+/** One full fetch (forecast + air quality) for a place. Air quality failures fall back to `prevAir`. */
+async function fetchPlace(place: Place, now: () => number, log: Logger, prevAir: Air | null): Promise<Omit<WeatherPayload, "stale">> {
+  const fetchedAt = now();
+  const base = parseForecast(await getJson(buildForecastUrl(place)), place, fetchedAt);
+  let air: Air | null = null;
+  try {
+    const a = (await getJson(buildAirUrl(place)))?.current;
+    if (a && (typeof a.us_aqi === "number" || typeof a.pm2_5 === "number")) {
+      air = { usAqi: a.us_aqi ?? null, pm25: a.pm2_5 ?? null, fetchedAt: now() };
+    }
+  } catch (err) {
+    log.warn({ err: String(err) }, "air quality fetch failed");
+    air = prevAir;
+  }
+  return { ...base, air };
+}
+
+const MAX_EXTRA_PLACES = 8;
 const samePlace = (a: Place, b: Place) => a.latitude === b.latitude && a.longitude === b.longitude;
 
 export class WeatherService {
@@ -85,6 +103,8 @@ export class WeatherService {
   private timer: NodeJS.Timeout | null = null;
   private inflight: Promise<boolean> | null = null;
   private stopped = true;
+  /** Other places requested by individual displays (per-device override): small in-memory cache. */
+  private readonly extras = new Map<string, { data: Omit<WeatherPayload, "stale">; failed: boolean; inflight: Promise<void> | null }>();
 
   constructor(
     private readonly dataDir: string,
@@ -120,6 +140,40 @@ export class WeatherService {
     return this.snapshot();
   }
 
+  /** Weather for any place; the configured place uses the main cache, others a short-lived one. */
+  async getFor(place: Place): Promise<WeatherPayload | null> {
+    if (samePlace(place, this.getPlace())) return this.get();
+    const key = `${place.latitude.toFixed(3)},${place.longitude.toFixed(3)}`;
+    let e = this.extras.get(key);
+    const fresh = () => !!e && this.now() - e.data.fetchedAt < REFRESH_MS;
+    if (!fresh()) {
+      const prev = e;
+      const entry = prev ?? { data: null as never, failed: false, inflight: null as Promise<void> | null };
+      entry.inflight ??= fetchPlace(place, this.now, this.log, prev?.data.air ?? null)
+        .then((data) => {
+          entry.data = data;
+          entry.failed = false;
+          this.extras.delete(key);
+          this.extras.set(key, entry); // most recently used last
+          while (this.extras.size > MAX_EXTRA_PLACES) this.extras.delete(this.extras.keys().next().value as string);
+        })
+        .catch((err) => {
+          entry.failed = true;
+          this.log.warn({ err: String(err) }, "weather fetch failed (extra place)");
+        })
+        .finally(() => {
+          entry.inflight = null;
+        });
+      await entry.inflight;
+      e = this.extras.get(key);
+    }
+    if (!e?.data) return null;
+    let air = e.data.air;
+    if (air && this.now() - air.fetchedAt > AIR_MAX_AGE_MS) air = null;
+    const stale = e.failed || this.now() - e.data.fetchedAt > STALE_AFTER_MS;
+    return { ...e.data, place, stale, air };
+  }
+
   refresh(): Promise<boolean> {
     this.inflight ??= this.doRefresh().finally(() => {
       this.inflight = null;
@@ -130,20 +184,10 @@ export class WeatherService {
   private async doRefresh(): Promise<boolean> {
     const place = { ...this.getPlace() };
     try {
-      const fetchedAt = this.now();
-      const base = parseForecast(await getJson(buildForecastUrl(place)), place, fetchedAt);
-      let air: Air | null = null;
-      try {
-        const a = (await getJson(buildAirUrl(place)))?.current;
-        if (a && (typeof a.us_aqi === "number" || typeof a.pm2_5 === "number")) {
-          air = { usAqi: a.us_aqi ?? null, pm25: a.pm2_5 ?? null, fetchedAt: this.now() };
-        }
-      } catch (err) {
-        this.log.warn({ err: String(err) }, "air quality fetch failed");
-        if (this.cache && samePlace(this.cache.place, place)) air = this.cache.air;
-      }
+      const prevAir = this.cache && samePlace(this.cache.place, place) ? this.cache.air : null;
+      const fresh = await fetchPlace(place, this.now, this.log, prevAir);
       if (!samePlace(place, this.getPlace())) return this.doRefresh(); // location changed mid-flight
-      this.cache = { ...base, air };
+      this.cache = fresh;
       this.lastAttemptFailed = false;
       this.backoff = BACKOFF_START_MS;
       await writeAtomic(this.file, JSON.stringify({ payload: this.cache })).catch((err) =>

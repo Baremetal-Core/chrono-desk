@@ -8,6 +8,7 @@ export function usePolling<T>(url: string, intervalMs: number, enabled = true) {
 
   useEffect(() => {
     if (!enabled) return;
+    setData(null); // a different URL means different data: do not show the previous one
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
     const run = async () => {

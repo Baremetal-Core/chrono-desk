@@ -103,6 +103,35 @@ describe("weather cache", () => {
   });
 });
 
+describe("per-device weather location", () => {
+  it("serves another place from its own cache without touching the shared one, and survives failures", async () => {
+    let t = 1_000_000_000_000;
+    let fail = false;
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      if (fail) throw new Error("offline");
+      return json(String(url).includes("air-quality") ? { current: { us_aqi: 40, pm2_5: 9 } } : { current: { temperature_2m: 20, weather_code: 0, is_day: 1 }, hourly: {}, daily: {} });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const svc = new WeatherService(dir, () => ({ name: "Home", latitude: 1, longitude: 2 }), { warn: () => {}, info: () => {} }, () => t);
+    const other = { name: "Hà Nội", latitude: 21.03, longitude: 105.85 };
+
+    const a = await svc.getFor(other);
+    expect(a?.place.name).toBe("Hà Nội");
+    expect(a?.current.temperature).toBe(20);
+    expect(svc.snapshot()).toBeNull(); // shared place untouched
+    const calls = fetchMock.mock.calls.length;
+    await svc.getFor(other);
+    expect(fetchMock.mock.calls.length).toBe(calls); // served from cache
+
+    t += 16 * 60_000;
+    fail = true;
+    const stale = await svc.getFor(other);
+    expect(stale?.stale).toBe(true);
+    expect(stale?.current.temperature).toBe(20);
+    expect(await svc.getFor({ name: "Never", latitude: 5, longitude: 5 })).toBeNull();
+  });
+});
+
 describe("home assistant", () => {
   it("filters switchable domains", () => {
     const out = filterSwitchable([

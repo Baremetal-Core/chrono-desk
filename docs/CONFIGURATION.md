@@ -45,7 +45,7 @@ No API returns it and it is never logged.
 
 | Scope | Where | Settings |
 | --- | --- | --- |
-| **Device-local** | Browser `localStorage` on each display (not synced, not in backups) | clock face, animation profile, animation speed, time format (12/24 h), colour theme, wake-lock mode, idle timeout, auto-return to clock, night mode, language override, pixel shift |
+| **Device-local** | Browser `localStorage` on each display (not synced, not in backups) | clock face, animation profile, animation speed, time format (12/24 h), colour theme, wake-lock mode, idle timeout, auto-return to clock, night mode, language override, pixel shift, seconds style |
 | **Shared (server)** | `config.json` | language, timezone, weather location, Home Assistant URL + entity list, app order, show lunar, show holidays |
 | **Secret (server)** | `secrets.json` / `HA_TOKEN` | Home Assistant token |
 
@@ -62,7 +62,7 @@ below is `http://127.0.0.1:8080`.
 | GET | `/api/health` | Liveness | `{ok:true, version, time}` |
 | GET | `/api/config` | Shared config | `SharedConfig` |
 | PUT | `/api/config` | Replace shared config (validated, persisted) | `SharedConfig`; 400 if invalid |
-| GET | `/api/weather` | Cached Open-Meteo payload | `WeatherPayload`; 503 if no cache and no network |
+| GET | `/api/weather[?lat=&lon=&name=]` | Cached Open-Meteo payload. With `lat`/`lon` it serves that place (per-device override; small in-memory cache, up to 8 places) without changing the shared location | `WeatherPayload`; 503 if no cache and no network |
 | GET | `/api/geocode?q=&country=` | City search (≤ 5 results); `country` = ISO-3166 alpha-2 | `GeocodeResult[]`; 502 on upstream failure |
 | GET | `/api/ha` | Status of configured entities (2 s server cache) | `HaStatus` (never 5xx for HA failures: see `error`) |
 | PUT | `/api/ha/config` | Save URL, entities and optional token (empty string clears it) | `HaStatus`; 400 if invalid |
@@ -104,3 +104,18 @@ curl -s $B/api/system
 
 Omit `token` in `PUT /api/ha/config` to keep the existing one. Over HTTPS through Caddy use
 `curl --cacert root.crt https://chrono.lan/api/health` (or `-k` for a quick test).
+
+## Per-device overrides of shared settings
+
+The server holds the defaults; each display can override a few of them in its own browser (Settings → the same
+section, rows marked "This device"). "Follow server" (or "Use shared setting") removes the override.
+
+| Setting | Shared (server) | Per-device override |
+|---|---|---|
+| Language, time zone | `language`, `timezone` | Language / Time zone rows (device) |
+| Lunar date, holidays | `showLunar`, `showHolidays` | Follow server / On / Off |
+| Weather location | `weather` | Search → "This device only"; stored in the browser, fetched with `/api/weather?lat&lon` |
+| App order | `appOrder` | "This device only" order (new apps still appear at the end) |
+
+Not overridable on purpose: Home Assistant URL, token and device list stay shared on the server (the token must never
+reach a browser).

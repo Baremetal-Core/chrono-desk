@@ -5,7 +5,7 @@ import { dayOfYear, isLeapYear, isoWeek, planCalendar, sameYMD, weekdayOf, type 
 import { monthLong, weekdayLong } from "../../core/format";
 import { lunarInfo } from "../../core/lunarText";
 import { useT, type Lang } from "../../i18n";
-import { useShared } from "../../settings/shared";
+import { useEffective } from "../../settings/effective";
 import { useClockMinute } from "../useClock";
 import { ymdOf } from "../parts";
 import type { Palette } from "../../core/palette";
@@ -18,9 +18,9 @@ const S = H / N;
 
 const PageFace = memo(function PageFace({ date, lang, palette }: { date: YMD; lang: Lang; palette: Palette }) {
   const t = useT();
-  const { config } = useShared();
-  const info = config.showLunar ? lunarInfo(date, lang, t) : null;
-  const red = weekdayOf(date) === 0 || (config.showHolidays && !!info?.holiday);
+  const eff = useEffective();
+  const info = eff.showLunar ? lunarInfo(date, lang, t) : null;
+  const red = weekdayOf(date) === 0 || (eff.showHolidays && !!info?.holiday);
   return (
     <div className={styles.page}>
       <div className={styles.band} style={{ backgroundImage: `linear-gradient(90deg, ${palette.top}, ${palette.bottom})` }}>
@@ -34,7 +34,7 @@ const PageFace = memo(function PageFace({ date, lang, palette }: { date: YMD; la
       {info && (
         <div className={styles.lunar}>
           <div>{info.primary}</div>
-          {config.showHolidays && info.extras.map((e) => <div key={e} className={styles.holiday}>{e}</div>)}
+          {eff.showHolidays && info.extras.map((e) => <div key={e} className={styles.holiday}>{e}</div>)}
         </div>
       )}
       <div className={styles.foot}>

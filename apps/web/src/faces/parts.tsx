@@ -5,9 +5,9 @@ import { moonAt } from "../core/moon";
 import { lunarInfo } from "../core/lunarText";
 import { describeWeather, iconFor, aqiColor } from "../core/wmo";
 import { useSecond } from "../core/ticker";
-import { useT, type Lang } from "../i18n";
+import { useLang, useT, type Lang } from "../i18n";
 import { useDevice } from "../settings/device";
-import { useShared } from "../settings/shared";
+import { useEffective } from "../settings/effective";
 import { useWeather } from "../settings/useWeather";
 import { WeatherGlyph } from "../ui/icons";
 import type { YMD } from "../core/calendarPlan";
@@ -36,13 +36,13 @@ export const DateLine = memo(function DateLine({ date, lang }: { date: YMD; lang
 
 export const LunarLines = memo(function LunarLines({ date, lang }: { date: YMD; lang: Lang }) {
   const t = useT();
-  const { config } = useShared();
-  if (!config.showLunar) return null;
+  const eff = useEffective();
+  if (!eff.showLunar) return null;
   const info = lunarInfo(date, lang, t);
   return (
     <div className={styles.lunar}>
       <div>{info.primary}</div>
-      {config.showHolidays && info.extras.map((e) => <div key={e} className={styles.extra}>{e}</div>)}
+      {eff.showHolidays && info.extras.map((e) => <div key={e} className={styles.extra}>{e}</div>)}
     </div>
   );
 });
@@ -88,9 +88,8 @@ export const MoonChip = memo(function MoonChip({ ms }: { ms: number }) {
 export function WeatherLine({ night }: { night: boolean }) {
   const { showWeather } = useDevice();
   const { weather, stale } = useWeather(showWeather);
-  const { config } = useShared();
   const t = useT();
-  const lang = config.language;
+  const lang = useLang();
   if (!showWeather || !weather) return null;
   const today = weather.daily[0];
   return (

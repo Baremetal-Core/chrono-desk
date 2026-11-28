@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { ColorStyleKey } from "../core/palette";
+import type { SharedConfig } from "@chrono-desk/shared";
 
 export type FaceId = "flip" | "digital" | "analog" | "flipCalendar" | "sevenSeg" | "weatherBackdrop";
 export type ProfileId = "minimal" | "balanced" | "cinematic";
@@ -29,6 +30,11 @@ export interface DeviceSettings {
   returnToClockSec: number; // 0 = never
   pixelShift: boolean;
   fullscreenOnTouch: boolean;
+  // Per-device overrides of shared settings: "shared"/null means follow the server.
+  showLunar: "shared" | "on" | "off";
+  showHolidays: "shared" | "on" | "off";
+  weatherPlace: { name: string; latitude: number; longitude: number } | null;
+  appOrder: SharedConfig["appOrder"] | null;
 }
 
 const KEY = "chrono-desk.device.v1";
@@ -58,6 +64,10 @@ export const DEVICE_DEFAULTS: DeviceSettings = {
   returnToClockSec: 30,
   pixelShift: true,
   fullscreenOnTouch: true,
+  showLunar: "shared",
+  showHolidays: "shared",
+  weatherPlace: null,
+  appOrder: null,
 };
 
 function load(): DeviceSettings {

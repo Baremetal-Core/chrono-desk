@@ -1,15 +1,15 @@
 import { motion } from "motion/react";
 import { useAnimation, stagger } from "../animation/profiles";
 import { useT } from "../i18n";
-import { useShared } from "../settings/shared";
+import { useEffective } from "../settings/effective";
 import { APPS, type AppId } from "../apps/registry";
 import styles from "./Launcher.module.css";
 
 export function Launcher({ onOpen }: { onOpen: (id: AppId) => void }) {
-  const { config } = useShared();
+  const eff = useEffective();
   const anim = useAnimation();
   const t = useT();
-  const order = config.appOrder.filter((id) => APPS[id]);
+  const order = eff.appOrder.filter((id) => APPS[id]);
   return (
     <motion.div
       className={styles.launcher}

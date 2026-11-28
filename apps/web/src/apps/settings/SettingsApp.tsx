@@ -5,6 +5,7 @@ import { COLOR_STYLE_KEYS, type ColorStyleKey } from "../../core/palette";
 import { FACES } from "../../faces/registry";
 import { DEVICE_DEFAULTS, setDevice, useDevice, type NightMode, type ProfileId, type WakeLockMode } from "../../settings/device";
 import { useShared } from "../../settings/shared";
+import { useEffective } from "../../settings/effective";
 import { useWakeStatus } from "../../shell/useWakeLock";
 import { Button, Row, Segmented, Stepper, TextInput, Toggle, useAction } from "../../ui/controls";
 import { AnimationPreview } from "./Preview";
@@ -122,6 +123,12 @@ function TimeLang() {
       <Row label={t("showHolidays")} scope="shared">
         <Toggle value={config.showHolidays} onChange={(showHolidays) => void act.run(() => save({ showHolidays }))} />
       </Row>
+      <Row label={`${t("showLunar")} · ${t("thisDeviceOnly")}`} scope="device">
+        <Segmented value={d.showLunar} onChange={(showLunar) => setDevice({ showLunar })} options={[{ value: "shared", label: t("followServer") }, { value: "on", label: t("on") }, { value: "off", label: t("off") }]} />
+      </Row>
+      <Row label={`${t("showHolidays")} · ${t("thisDeviceOnly")}`} scope="device">
+        <Segmented value={d.showHolidays} onChange={(showHolidays) => setDevice({ showHolidays })} options={[{ value: "shared", label: t("followServer") }, { value: "on", label: t("on") }, { value: "off", label: t("off") }]} />
+      </Row>
       {act.msg && <div className={styles.toast}>{act.msg}</div>}
     </>
   );
@@ -168,6 +175,7 @@ function Power() {
 
 function WeatherSettings() {
   const t = useT();
+  const d = useDevice();
   const { config, save } = useShared();
   const [q, setQ] = useState("");
   const [results, setResults] = useState<GeocodeResult[]>([]);
@@ -178,19 +186,39 @@ function WeatherSettings() {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       setResults((await r.json()) as GeocodeResult[]);
     });
+  const fmt = (p: { name: string; latitude: number; longitude: number }) => `${p.name} (${p.latitude.toFixed(2)}, ${p.longitude.toFixed(2)})`;
   return (
     <>
-      <Row label={t("location")} hint={`${config.weather.name} (${config.weather.latitude.toFixed(2)}, ${config.weather.longitude.toFixed(2)})`} scope="shared">
+      <Row label={t("location")} hint={fmt(config.weather)} scope="shared">
+        <span />
+      </Row>
+      <Row label={t("deviceLocation")} hint={d.weatherPlace ? fmt(d.weatherPlace) : t("sharedLocationNow")} scope="device">
+        <Button onClick={() => setDevice({ weatherPlace: null })} disabled={!d.weatherPlace}>
+          {t("useShared")}
+        </Button>
+      </Row>
+      <Row label={t("searchCity")}>
         <TextInput value={q} onChange={setQ} placeholder={t("searchCity")} width={440} />
         <Button primary onClick={search} disabled={q.length < 2}>
           {t("search")}
         </Button>
       </Row>
-      {results.map((r) => (
-        <button key={`${r.latitude},${r.longitude}`} className={styles.result} onClick={() => void act.run(async () => { await save({ weather: { name: r.name, latitude: r.latitude, longitude: r.longitude } }); setResults([]); })}>
-          <b>{r.name}</b> <span>{[r.admin, r.country].filter(Boolean).join(", ")}</span>
-        </button>
-      ))}
+      {results.map((r) => {
+        const place = { name: r.name, latitude: r.latitude, longitude: r.longitude };
+        return (
+          <div key={`${r.latitude},${r.longitude}`} className={styles.result} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 20 }}>
+            <span>
+              <b>{r.name}</b> <span>{[r.admin, r.country].filter(Boolean).join(", ")}</span>
+            </span>
+            <span style={{ display: "flex", gap: 10 }}>
+              <Button onClick={() => (setDevice({ weatherPlace: place }), setResults([]))}>{t("thisDeviceOnly")}</Button>
+              <Button primary onClick={() => void act.run(async () => { await save({ weather: place }); setResults([]); })}>
+                {t("shared")}
+              </Button>
+            </span>
+          </div>
+        );
+      })}
       {act.msg && <div className={styles.toast}>{act.msg}</div>}
     </>
   );
@@ -253,27 +281,35 @@ function HomeSettings() {
 
 function Apps() {
   const t = useT();
-  const { config, save } = useShared();
+  const d = useDevice();
+  const eff = useEffective();
+  const { save } = useShared();
   const act = useAction();
+  const perDevice = d.appOrder !== null;
   const move = (i: number, dir: -1 | 1) => {
-    const o = [...config.appOrder];
+    const o = [...eff.appOrder];
     const j = i + dir;
     if (j < 0 || j >= o.length) return;
     [o[i], o[j]] = [o[j]!, o[i]!];
-    void act.run(() => save({ appOrder: o }));
+    if (perDevice) setDevice({ appOrder: o });
+    else void act.run(() => save({ appOrder: o }));
   };
   const names: Record<string, Key> = { clock: "appClock", weather: "appWeather", calendar: "appCalendar", home: "appHome", system: "appSystem", settings: "appSettings" };
   return (
     <>
-      <Row label={t("appOrder")} scope="shared">
-        <span />
+      <Row label={t("appOrder")} scope={perDevice ? "device" : "shared"}>
+        <Segmented<"shared" | "device">
+          value={perDevice ? "device" : "shared"}
+          onChange={(v) => setDevice({ appOrder: v === "device" ? eff.appOrder : null })}
+          options={[{ value: "shared", label: t("followServer") }, { value: "device", label: t("thisDeviceOnly") }]}
+        />
       </Row>
-      {config.appOrder.map((id, i) => (
+      {eff.appOrder.map((id, i) => (
         <Row key={id} label={t(names[id]!)}>
           <Button onClick={() => move(i, -1)} disabled={i === 0}>
             {t("moveUp")}
           </Button>
-          <Button onClick={() => move(i, 1)} disabled={i === config.appOrder.length - 1}>
+          <Button onClick={() => move(i, 1)} disabled={i === eff.appOrder.length - 1}>
             {t("moveDown")}
           </Button>
         </Row>

@@ -6,7 +6,7 @@ import { fromSolar, yearName } from "../../core/lunar";
 import { lunarInfo } from "../../core/lunarText";
 import { useClockMinute } from "../../faces/useClock";
 import { useT, type Key } from "../../i18n";
-import { useShared } from "../../settings/shared";
+import { useEffective } from "../../settings/effective";
 import { ymdOf } from "../../faces/parts";
 import styles from "./Calendar.module.css";
 
@@ -15,7 +15,7 @@ const HEAD: Key[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 export default function CalendarApp() {
   const c = useClockMinute();
   const t = useT();
-  const { config } = useShared();
+  const eff = useEffective();
   const today = ymdOf(c);
   const [view, setView] = useState<YMD>({ ...today, day: 1 });
   const [sel, setSel] = useState<YMD | null>(null);
@@ -82,13 +82,13 @@ export default function CalendarApp() {
               {row.map((d, i) => {
                 if (!d) return <span key={i} />;
                 const l = fromSolar(d.day, d.month, d.year);
-                const h = config.showHolidays ? holidayOn(d.day, d.month, l) : null;
+                const h = eff.showHolidays ? holidayOn(d.day, d.month, l) : null;
                 const isToday = sameYMD(d, today);
                 const red = i === 6 || !!h;
                 return (
                   <button key={i} className={`${styles.cell} ${isToday ? styles.isToday : ""} ${sel && sameYMD(sel, d) ? styles.sel : ""}`} onClick={() => setSel(sel && sameYMD(sel, d) ? null : d)}>
                     <span className={`${styles.n} ${red ? styles.red : ""}`}>{d.day}</span>
-                    {config.showLunar && (
+                    {eff.showLunar && (
                       <span className={`${styles.l} ${l.day === 1 ? styles.l1 : ""}`}>{l.day === 1 ? `${l.day}/${l.month}` : l.day}</span>
                     )}
                     {h && <i className={styles.dot} />}

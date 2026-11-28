@@ -67,8 +67,19 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     return next;
   });
 
-  app.get("/api/weather", async (_req, reply) => {
-    const payload = await weather.get();
+  // Optional ?lat&lon&name serve a per-device location without changing the shared one.
+  app.get("/api/weather", async (req, reply) => {
+    const q = z
+      .object({
+        lat: z.coerce.number().min(-90).max(90).optional(),
+        lon: z.coerce.number().min(-180).max(180).optional(),
+        name: z.string().max(100).optional(),
+      })
+      .parse(req.query);
+    const payload =
+      q.lat !== undefined && q.lon !== undefined
+        ? await weather.getFor({ name: q.name ?? "", latitude: q.lat, longitude: q.lon })
+        : await weather.get();
     if (!payload) return reply.code(503).send({ error: "weather data unavailable" });
     return payload;
   });
