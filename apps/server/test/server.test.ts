@@ -227,3 +227,14 @@ describe("static hosting", () => {
     expect((await app.inject("/api/zzz")).statusCode).toBe(404);
   });
 });
+
+describe("PUT /api/config", () => {
+  it("never changes Home Assistant settings (a stale client copy must not wipe them)", async () => {
+    app = await buildApp({ dataDir: dir });
+    await app.inject({ method: "PUT", url: "/api/ha/config", payload: { url: "http://ha:8123", token: "t", entities: ["light.a"] } });
+    const stale = (await app.inject("/api/config")).json();
+    const res = await app.inject({ method: "PUT", url: "/api/config", payload: { ...stale, ha: { url: "", entities: [] }, showLunar: false } });
+    expect(res.json().ha).toEqual({ url: "http://ha:8123", entities: ["light.a"] });
+    expect(res.json().showLunar).toBe(false);
+  });
+});

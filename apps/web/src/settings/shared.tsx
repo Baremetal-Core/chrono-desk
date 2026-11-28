@@ -26,6 +26,8 @@ export function SharedProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<SharedConfig>(cached);
   const [status, setStatus] = useState<SharedState["status"]>("loading");
   const retry = useRef(2000);
+  const latest = useRef(config);
+  latest.current = config;
 
   useEffect(() => {
     let stop = false;
@@ -65,7 +67,7 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     const r = await fetch("/api/config", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...cached(), ...patch }),
+      body: JSON.stringify({ ...latest.current, ...patch }),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const c = (await r.json()) as SharedConfig;

@@ -59,7 +59,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   app.get("/api/config", async () => config.get());
   app.put("/api/config", async (req) => {
     const before = config.get().weather;
-    const next = await config.set(req.body);
+    // Home Assistant settings are only changed through /api/ha/config, so a stale client copy cannot wipe them.
+    const body = typeof req.body === "object" && req.body !== null ? req.body : {};
+    const next = await config.set({ ...body, ha: config.get().ha });
     if (before.latitude !== next.weather.latitude || before.longitude !== next.weather.longitude) {
       void weather.onPlaceChanged();
     }
