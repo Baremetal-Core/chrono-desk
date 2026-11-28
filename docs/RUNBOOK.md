@@ -254,6 +254,7 @@ and watch the DeX browser's memory (Chrome `chrome://memory-internals` or `adb s
 | --- | --- | --- |
 | Browser: "connection not private" on DeX | Caddy root CA not installed / expired | §10 step 1; `doctor.sh` shows cert expiry |
 | `ERR_NAME_NOT_RESOLVED` for `chrono.lan` | No DNS record for the hostname | Add router DNS entry or use the Pi's IP + `hosts`; `getent hosts chrono.lan` |
+| Clients hang on https (ping works) | Firewall (`ufw`) drops 80/443 from the LAN | `sudo ufw allow from 192.168.1.0/24 to any port 80,443 proto tcp` (the installer does this when ufw is active) |
 | 502 Bad Gateway from Caddy | App down or wrong port | `systemctl status chrono-desk`; `curl 127.0.0.1:8080/api/health`; `logs.sh -e` |
 | Service restarts every few seconds | Crash on start (bad env, port in use, missing dist) | `logs.sh -n 50`; `ss -ltnp 'sport = :8080'`; `ls /opt/chrono-desk/current/apps/server/dist` |
 | `deploy.sh` rolled back | New build unhealthy | `logs.sh -e`; fix; redeploy. Failed release dir remains for inspection |

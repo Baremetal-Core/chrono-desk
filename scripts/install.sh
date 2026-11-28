@@ -79,6 +79,14 @@ if ((CADDY)); then
   else
     info "caddy already installed ($(caddy version | head -n1))"
   fi
+
+  # An active ufw drops LAN connections to 80/443 (clients hang while ping still works).
+  if have ufw && ufw status 2>/dev/null | grep -q "Status: active"; then
+    info "ufw is active: allowing 80,443/tcp from the local network"
+    for net in $(ip -o -4 addr show scope global | awk '{print $4}' | sed 's#\.[0-9]*/#.0/#'); do
+      ufw allow from "$net" to any port 80,443 proto tcp comment 'chrono-desk via Caddy' >/dev/null
+    done
+  fi
   tmp="$(mktemp)"
   sed "s/^chrono\.lan {/${SITE} {/" "$REPO_ROOT/deploy/Caddyfile" >"$tmp"
   caddy validate --config "$tmp" --adapter caddyfile >/dev/null 2>&1 || {

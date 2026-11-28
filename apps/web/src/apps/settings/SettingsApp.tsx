@@ -60,6 +60,11 @@ function Display() {
       <Row label={t("showSeconds")} scope="device">
         <Toggle value={d.showSeconds} onChange={(showSeconds) => setDevice({ showSeconds })} />
       </Row>
+      {d.showSeconds && (
+        <Row label={t("secondsStyle")} hint={t("secondsStyleHint")} scope="device">
+          <Segmented value={d.secondsStyle} onChange={(secondsStyle) => setDevice({ secondsStyle })} options={[{ value: "bar", label: t("secondsBar") }, { value: "flip", label: t("secondsFlip") }]} />
+        </Row>
+      )}
       <Row label={t("showPhrase")} scope="device">
         <Toggle value={d.showPhrase} onChange={(showPhrase) => setDevice({ showPhrase })} />
       </Row>

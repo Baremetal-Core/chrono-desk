@@ -14,6 +14,7 @@ export interface DeviceSettings {
   tintDigits: boolean;
   timeFormat: "24" | "12";
   showSeconds: boolean;
+  secondsStyle: "bar" | "flip"; // flip clock face only
   showPhrase: boolean;
   showWeather: boolean;
   animProfile: ProfileId;
@@ -42,6 +43,7 @@ export const DEVICE_DEFAULTS: DeviceSettings = {
   tintDigits: true,
   timeFormat: "24",
   showSeconds: true,
+  secondsStyle: "bar",
   showPhrase: true,
   showWeather: true,
   animProfile: "balanced",

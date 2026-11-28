@@ -5,6 +5,7 @@ import { Flap } from "../../animation/Flap";
 import type { Palette } from "../../core/palette";
 import { DateLine, LunarLines, MinuteBar, PhraseLine, SecondsText, WeatherLine, ymdOf } from "../parts";
 import { useClockMinute } from "../useClock";
+import { useSecond } from "../../core/ticker";
 import { useDevice } from "../../settings/device";
 import styles from "./FlipClock.module.css";
 
@@ -60,6 +61,24 @@ export function FlipClockView({ time, format, palette, tint }: ViewProps) {
   );
 }
 
+/** Two small flip cards for the seconds. Re-renders every second on its own; the rest of the face does not. */
+function SecondsFlip({ palette, tint }: { palette: Palette; tint: boolean }) {
+  const anim = useAnimation();
+  const s = useSecond() % 60;
+  const ms = Math.min(anim.flipMs, 700); // must finish well inside one second
+  const style = {
+    ...profileVars(anim),
+    "--tint-top": tint ? palette.top : "#f4f1ea",
+    "--tint-bottom": tint ? palette.bottom : "#cfc9bb",
+  } as React.CSSProperties;
+  return (
+    <div className={styles.secs} style={style}>
+      <Flap value={String(Math.floor(s / 10))} durationMs={ms} />
+      <Flap value={String(s % 10)} durationMs={ms} />
+    </div>
+  );
+}
+
 export default function FlipClockFace() {
   const c = useClockMinute();
   const dev = useDevice();
@@ -68,7 +87,8 @@ export default function FlipClockFace() {
     <div className={styles.face}>
       <PhraseLine clock={c} />
       <FlipClockView time={{ hour: c.parts.hour, minute: c.parts.minute }} format={c.format} palette={c.palette} tint={dev.tintDigits} />
-      {dev.showSeconds && (
+      {dev.showSeconds && dev.secondsStyle === "flip" && <SecondsFlip palette={c.palette} tint={dev.tintDigits} />}
+      {dev.showSeconds && dev.secondsStyle === "bar" && (
         <div className={styles.barRow}>
           <MinuteBar clock={c} />
           <SecondsText palette={c.palette} />

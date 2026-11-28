@@ -67,3 +67,12 @@
   width: 1360px;
   margin-top: 4px;
 }
+
+.secs {
+  --w: 130px;
+  --h: 190px;
+  --fs: 178px;
+  --r: 18px;
+  display: flex;
+  gap: 26px;
+}
