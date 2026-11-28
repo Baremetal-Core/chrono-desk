@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useMinute, useSecond } from "../core/ticker";
 import { minuteOfDay, partsIn, type DateParts } from "../core/time";
-import { resolvePalette, type Palette } from "../core/palette";
+import { MIX_STYLES, mixIndex, resolvePalette, type Palette } from "../core/palette";
 import { useDevice, type DeviceSettings } from "../settings/device";
 import { useShared } from "../settings/shared";
 import { useLang, type Lang } from "../i18n";
@@ -42,7 +42,7 @@ function useBuild(ms: number): ClockState {
       parts,
       tz,
       night,
-      palette: resolvePalette(dev.colorStyle, minuteOfDay(parts), night),
+      palette: resolvePalette(dev.colorStyle === "mix" ? MIX_STYLES[mixIndex(Math.floor(ms / 60_000), dev.mixMinutes, MIX_STYLES.length)]! : dev.colorStyle, minuteOfDay(parts), night),
       lang,
       format: dev.timeFormat,
     };

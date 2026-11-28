@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { daysToTet, fromSolar, yearName } from "./lunar";
 import { moonAt } from "./moon";
-import { paletteForMinute, nightPalette } from "./palette";
+import { paletteForMinute, nightPalette, mixIndex } from "./palette";
 import { partsIn } from "./time";
 import { holidayOn, tetDay } from "./holidays";
 
@@ -92,5 +92,17 @@ describe("partsIn", () => {
   it("converts to the requested zone", () => {
     expect(partsIn(Date.UTC(2026, 0, 1, 0, 0), "Asia/Ho_Chi_Minh")).toMatchObject({ year: 2026, month: 1, day: 1, hour: 7, weekday: 4 });
     expect(partsIn(Date.UTC(2026, 11, 31, 18, 0), "Asia/Ho_Chi_Minh")).toMatchObject({ year: 2027, month: 1, day: 1, hour: 1 });
+  });
+});
+
+describe("mix rotation", () => {
+  it("advances every N minutes, wraps, and is identical for the same instant", () => {
+    expect(mixIndex(0, 5, 3)).toBe(0);
+    expect(mixIndex(4, 5, 3)).toBe(0);
+    expect(mixIndex(5, 5, 3)).toBe(1);
+    expect(mixIndex(15, 5, 3)).toBe(0);
+    expect(mixIndex(1_000_000, 5, 6)).toBe(mixIndex(1_000_000, 5, 6));
+    expect(mixIndex(7, 0, 3)).toBe(1); // an invalid period behaves like 1 minute
+    expect(mixIndex(7, 5, 0)).toBe(0); // no items: never NaN
   });
 });

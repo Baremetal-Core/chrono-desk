@@ -160,3 +160,16 @@ export function WeatherGlyph({ kind, night = false, size = 96 }: { kind: IconKin
     </svg>
   );
 }
+
+export const IconEye = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4 32s10-16 28-16 28 16 28 16-10 16-28 16S4 32 4 32Z" />
+    <circle cx="32" cy="32" r="8" />
+  </svg>
+);
+export const IconEyeOff = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M10 10l44 44M26 18.5A30 30 0 0 1 32 16c18 0 28 16 28 16a46 46 0 0 1-8 9.5M17 22A46 46 0 0 0 4 32s10 16 28 16a28 28 0 0 0 11-2.2" />
+    <path d="M27 27a8 8 0 0 0 10 10" />
+  </svg>
+);

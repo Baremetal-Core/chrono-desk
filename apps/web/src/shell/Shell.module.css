@@ -2,10 +2,13 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  perspective: 1800px;
 }
 .layer {
   position: absolute;
   inset: 0;
+  background: var(--bg);
+  will-change: transform, opacity;
 }
 .navBtn {
   position: absolute;

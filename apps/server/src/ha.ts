@@ -12,7 +12,7 @@ export const SWITCHABLE_DOMAINS = [
   "media_player",
 ] as const;
 
-const STATES_TTL_MS = 2000;
+const STATES_TTL_MS = 1000;
 const TIMEOUT_MS = 4000;
 
 interface HaState {

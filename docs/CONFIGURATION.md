@@ -45,7 +45,7 @@ No API returns it and it is never logged.
 
 | Scope | Where | Settings |
 | --- | --- | --- |
-| **Device-local** | Browser `localStorage` on each display (not synced, not in backups) | clock face, animation profile, animation speed, time format (12/24 h), colour theme, wake-lock mode, idle timeout, auto-return to clock, night mode, language override, pixel shift, seconds style |
+| **Device-local** | Browser `localStorage` on each display (not synced, not in backups) | clock face, animation profile, animation speed, time format (12/24 h), colour theme, wake-lock mode, idle timeout, auto-return to clock, night mode, language override, pixel shift, seconds style, clock face / colour style **Mix** (faces used, change period 1–60 min), screen transition (slide, fade, zoom, 3D flip, mix) |
 | **Shared (server)** | `config.json` | language, timezone, weather location, Home Assistant URL + entity list, app order, show lunar, show holidays |
 | **Secret (server)** | `secrets.json` / `HA_TOKEN` | Home Assistant token |
 
@@ -119,3 +119,13 @@ section, rows marked "This device"). "Follow server" (or "Use shared setting") r
 
 Not overridable on purpose: Home Assistant URL, token and device list stay shared on the server (the token must never
 reach a browser).
+
+## Navigation
+
+* Swipe **left** = next screen in the app order, swipe **right** = back (previous screen in your history, or the
+  previous app in the order if there is none). Short fast flicks count, so you can cycle quickly.
+* Swipe **up** from the clock (or tap the grid button) opens the launcher; swipe **down** returns to the clock.
+  Swipe down from the very top of an app to open the launcher.
+* Desktop: arrow keys (← back, → next, ↑ launcher, ↓ clock).
+* **Mix** (face, colour style, screen transition) takes turns automatically. Face and colour mix rotate every N minutes
+  (same on all displays at the same moment); transition mix picks a different style each change.

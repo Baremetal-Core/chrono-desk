@@ -82,6 +82,7 @@ export const nightPalette = (): Palette => toPalette(...NIGHT);
 
 export type ColorStyleKey =
   | "time"
+  | "mix"
   | "sunset"
   | "ocean"
   | "aurora"
@@ -89,7 +90,7 @@ export type ColorStyleKey =
   | "fire"
   | "candy";
 
-export const COLOR_STYLES: Record<Exclude<ColorStyleKey, "time">, Palette> = {
+export const COLOR_STYLES: Record<Exclude<ColorStyleKey, "time" | "mix">, Palette> = {
   sunset: toPalette([255, 176, 0], [255, 45, 111]),
   ocean: toPalette([0, 229, 255], [41, 98, 255]),
   aurora: toPalette([61, 255, 138], [138, 92, 255]),
@@ -98,10 +99,15 @@ export const COLOR_STYLES: Record<Exclude<ColorStyleKey, "time">, Palette> = {
   candy: toPalette([255, 138, 216], [155, 92, 255]),
 };
 
-export const COLOR_STYLE_KEYS: ColorStyleKey[] = ["time", ...(Object.keys(COLOR_STYLES) as Exclude<ColorStyleKey, "time">[])];
+/** Styles that "mix" takes turns through. */
+export const MIX_STYLES: Exclude<ColorStyleKey, "mix">[] = ["time", ...(Object.keys(COLOR_STYLES) as Exclude<ColorStyleKey, "time" | "mix">[])];
+export const COLOR_STYLE_KEYS: ColorStyleKey[] = [...MIX_STYLES, "mix"];
+
+/** Deterministic rotation: every `everyMin` minutes the next item, identical on all displays (no timers or state). */
+export const mixIndex = (epochMinutes: number, everyMin: number, count: number) => Math.floor(epochMinutes / Math.max(1, everyMin)) % Math.max(1, count);
 
 /** Day-cycle palette, or a fixed preset; night mode always wins. */
-export function resolvePalette(style: ColorStyleKey, minuteOfDay: number, night: boolean): Palette {
+export function resolvePalette(style: Exclude<ColorStyleKey, "mix">, minuteOfDay: number, night: boolean): Palette {
   if (night) return nightPalette();
   return style === "time" ? paletteForMinute(minuteOfDay) : COLOR_STYLES[style];
 }

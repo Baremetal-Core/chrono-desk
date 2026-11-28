@@ -3,6 +3,8 @@ import type { ColorStyleKey } from "../core/palette";
 import type { SharedConfig } from "@chrono-desk/shared";
 
 export type FaceId = "flip" | "digital" | "analog" | "flipCalendar" | "sevenSeg" | "weatherBackdrop";
+export type FaceChoice = FaceId | "mix";
+export type TransitionId = "slide" | "fade" | "zoom" | "flip" | "mix";
 export type ProfileId = "minimal" | "balanced" | "cinematic";
 export type WakeLockMode = "always" | "auto" | "system";
 export type NightMode = "auto" | "on" | "off";
@@ -10,7 +12,10 @@ export type NightMode = "auto" | "on" | "off";
 /** Preferences stored in this browser only (one per display client). */
 export interface DeviceSettings {
   deviceId: string;
-  face: FaceId;
+  face: FaceChoice;
+  mixFaces: FaceId[]; // faces "mix" takes turns through
+  mixMinutes: number; // rotation period for face / colour mix (1–60)
+  transition: TransitionId; // screen change animation
   colorStyle: ColorStyleKey;
   tintDigits: boolean;
   timeFormat: "24" | "12";
@@ -45,6 +50,9 @@ const newId = () =>
 export const DEVICE_DEFAULTS: DeviceSettings = {
   deviceId: "",
   face: "flip",
+  mixFaces: ["flip", "digital", "analog", "sevenSeg", "weatherBackdrop"],
+  mixMinutes: 5,
+  transition: "slide",
   colorStyle: "time",
   tintDigits: true,
   timeFormat: "24",

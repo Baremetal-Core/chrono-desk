@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Polls a JSON endpoint while the component is mounted and the page is visible. Keeps the last good value. */
 export function usePolling<T>(url: string, intervalMs: number, enabled = true) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [at, setAt] = useState(0);
+  const trigger = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     if (!enabled) return;
@@ -36,6 +37,10 @@ export function usePolling<T>(url: string, intervalMs: number, enabled = true) {
         void run();
       }
     };
+    trigger.current = () => {
+      clearTimeout(timer);
+      void run();
+    };
     void run();
     document.addEventListener("visibilitychange", wake);
     return () => {
@@ -45,5 +50,7 @@ export function usePolling<T>(url: string, intervalMs: number, enabled = true) {
     };
   }, [url, intervalMs, enabled]);
 
-  return { data, error, at };
+  /** Fetch now (and restart the interval), e.g. right after an action that changes the data. */
+  const refresh = useCallback(() => trigger.current(), []);
+  return { data, error, at, refresh };
 }

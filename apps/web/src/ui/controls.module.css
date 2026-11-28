@@ -23,6 +23,8 @@
   color: var(--text-dim);
 }
 .badge {
+  white-space: nowrap;
+  flex-shrink: 0;
   font-size: 18px;
   padding: 3px 12px;
   border-radius: 999px;

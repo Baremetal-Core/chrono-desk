@@ -20,16 +20,19 @@ const isAction = (d: string) => d === "scene" || d === "script";
 
 export default function HomeApp() {
   const t = useT();
-  const { data, error } = usePolling<HaStatus>("/api/ha", 3000);
-  // Optimistic state: flip immediately, drop the override once the server catches up or after 6 s.
-  const [pending, setPending] = useState<Record<string, { state: string; until: number }>>({});
+  const { data, error, refresh } = usePolling<HaStatus>("/api/ha", 1500);
+  // Optimistic state: show the expected result at once, but fall back to the server as soon as it reports a
+  // change from the state we started at (so e.g. "on" becomes "cool"), or after 6 s.
+  const [pending, setPending] = useState<Record<string, { from: string; state: string; until: number }>>({});
 
   const toggle = async (e: HaEntity) => {
     const next = isAction(e.domain) ? e.state : e.state === "on" ? "off" : "on";
-    setPending((p) => ({ ...p, [e.id]: { state: next, until: Date.now() + 6000 } }));
+    setPending((p) => ({ ...p, [e.id]: { from: e.state, state: next, until: Date.now() + 6000 } }));
     try {
       const r = await fetch("/api/ha/toggle", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entityId: e.id }) });
       if (!r.ok) throw new Error(String(r.status));
+      // Home Assistant applies the change within a moment: re-read a few times instead of waiting for the next poll.
+      [250, 800, 1800].forEach((ms) => setTimeout(refresh, ms));
     } catch {
       setPending(({ [e.id]: _drop, ...rest }) => rest);
     }
@@ -45,7 +48,7 @@ export default function HomeApp() {
       <div className={styles.grid}>
         {data.entities.map((e) => {
           const p = pending[e.id];
-          const state = p && p.until > Date.now() ? p.state : e.state;
+          const state = p && p.until > Date.now() && e.state === p.from ? p.state : e.state;
           const unavailable = state === "unavailable" || state === "unknown";
           const on = !unavailable && state !== "off" && !isAction(e.domain);
           const Icon = ICONS[e.domain] ?? IconPower;

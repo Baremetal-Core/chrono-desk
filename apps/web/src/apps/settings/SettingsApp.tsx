@@ -3,12 +3,13 @@ import type { GeocodeResult, HaEntity, HaStatus } from "@chrono-desk/shared";
 import { useT, type Key } from "../../i18n";
 import { COLOR_STYLE_KEYS, type ColorStyleKey } from "../../core/palette";
 import { FACES } from "../../faces/registry";
-import { DEVICE_DEFAULTS, setDevice, useDevice, type NightMode, type ProfileId, type WakeLockMode } from "../../settings/device";
+import { DEVICE_DEFAULTS, setDevice, useDevice, type FaceChoice, type FaceId, type NightMode, type ProfileId, type TransitionId, type WakeLockMode } from "../../settings/device";
 import { useShared } from "../../settings/shared";
 import { useEffective } from "../../settings/effective";
 import { useWakeStatus } from "../../shell/useWakeLock";
 import { Button, Row, Segmented, Stepper, TextInput, Toggle, useAction } from "../../ui/controls";
 import { AnimationPreview } from "./Preview";
+import { IconEye, IconEyeOff } from "../../ui/icons";
 import styles from "./Settings.module.css";
 
 type Tab = "display" | "animation" | "time" | "power" | "weather" | "home" | "apps" | "about";
@@ -25,13 +26,13 @@ const TABS: { id: Tab; key: Key }[] = [
 
 const ZONES = ["Asia/Ho_Chi_Minh", "Asia/Bangkok", "Asia/Singapore", "Asia/Tokyo", "Asia/Seoul", "Australia/Sydney", "Europe/London", "Europe/Paris", "America/New_York", "America/Los_Angeles", "UTC"];
 
-const styleKey: Record<ColorStyleKey, Key> = { time: "styleTime", sunset: "styleSunset", ocean: "styleOcean", aurora: "styleAurora", neon: "styleNeon", fire: "styleFire", candy: "styleCandy" };
+const styleKey: Record<ColorStyleKey, Key> = { time: "styleTime", sunset: "styleSunset", ocean: "styleOcean", aurora: "styleAurora", neon: "styleNeon", fire: "styleFire", candy: "styleCandy", mix: "styleMix" };
 
-function Chips<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+function Chips<T extends string>({ value, selected, options, onChange }: { value?: T; selected?: T[]; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
     <div className={styles.chips}>
       {options.map((o) => (
-        <button key={o.value} className={o.value === value ? styles.chipOn : ""} onClick={() => onChange(o.value)}>
+        <button key={o.value} className={(selected ? selected.includes(o.value) : o.value === value) ? styles.chipOn : ""} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}
@@ -47,11 +48,25 @@ function Display() {
   return (
     <>
       <Row label={t("clockFace")} scope="device">
-        <Chips value={d.face} onChange={(face) => setDevice({ face })} options={FACES.map((f) => ({ value: f.id, label: t(f.nameKey) }))} />
+        <Chips<FaceChoice> value={d.face} onChange={(face) => setDevice({ face })} options={[...FACES.map((f) => ({ value: f.id as FaceChoice, label: t(f.nameKey) })), { value: "mix", label: t("faceMix") }]} />
       </Row>
+      {d.face === "mix" && (
+        <Row label={t("mixFaces")} scope="device">
+          <Chips<FaceId>
+            selected={d.mixFaces}
+            onChange={(id) => setDevice({ mixFaces: d.mixFaces.includes(id) ? (d.mixFaces.length > 1 ? d.mixFaces.filter((x) => x !== id) : d.mixFaces) : [...d.mixFaces, id] })}
+            options={FACES.map((f) => ({ value: f.id, label: t(f.nameKey) }))}
+          />
+        </Row>
+      )}
       <Row label={t("colorStyle")} scope="device">
         <Chips<ColorStyleKey> value={d.colorStyle} onChange={(colorStyle) => setDevice({ colorStyle })} options={COLOR_STYLE_KEYS.map((k) => ({ value: k, label: t(styleKey[k]) }))} />
       </Row>
+      {(d.face === "mix" || d.colorStyle === "mix") && (
+        <Row label={t("mixEvery")} hint={t("mixHint")} scope="device">
+          <Stepper value={d.mixMinutes} min={1} max={60} step={1} onChange={(mixMinutes) => setDevice({ mixMinutes })} format={(v) => `${v} ${t("minutes")}`} />
+        </Row>
+      )}
       <Row label={t("tintDigits")} scope="device">
         <Toggle value={d.tintDigits} onChange={(tintDigits) => setDevice({ tintDigits })} />
       </Row>
@@ -84,6 +99,9 @@ function Animation() {
     <>
       <Row label={t("profile")} hint={t(hints[d.animProfile])} scope="device">
         <Segmented<ProfileId> value={d.animProfile} onChange={(animProfile) => setDevice({ animProfile })} options={[{ value: "minimal", label: t("profileMinimal") }, { value: "balanced", label: t("profileBalanced") }, { value: "cinematic", label: t("profileCinematic") }]} />
+      </Row>
+      <Row label={t("transition")} scope="device">
+        <Chips<TransitionId> value={d.transition} onChange={(transition) => setDevice({ transition })} options={[{ value: "slide", label: t("transitionSlide") }, { value: "fade", label: t("transitionFade") }, { value: "zoom", label: t("transitionZoom") }, { value: "flip", label: t("transitionFlip") }, { value: "mix", label: t("transitionMix") }]} />
       </Row>
       <Row label={t("speed")} scope="device">
         <Stepper value={d.animSpeed} min={0.5} max={2} step={0.25} onChange={(animSpeed) => setDevice({ animSpeed })} format={(v) => `×${v}`} />
@@ -232,6 +250,7 @@ function HomeSettings() {
   const [status, setStatus] = useState<HaStatus | null>(null);
   const [all, setAll] = useState<HaEntity[] | null>(null);
   const [chosen, setChosen] = useState<string[]>(config.ha.entities);
+  const [showToken, setShowToken] = useState(false);
   const act = useAction();
   useEffect(() => {
     void fetch("/api/ha").then((r) => r.json()).then(setStatus).catch(() => undefined);
@@ -241,7 +260,15 @@ function HomeSettings() {
       const r = await fetch("/api/ha/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ url, ...(token ? { token } : {}), entities: chosen }) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       setToken("");
+      setShowToken(false);
+      setStatus((await (await fetch("/api/ha")).json()) as HaStatus);
       await save({}).catch(() => undefined);
+    });
+  const clearToken = () =>
+    void act.run(async () => {
+      const r = await fetch("/api/ha/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ url, token: "", entities: chosen }) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      setStatus((await r.json()) as HaStatus);
     });
   const load = () =>
     void act.run(async () => {
@@ -255,9 +282,19 @@ function HomeSettings() {
       <Row label={t("haUrl")} scope="shared">
         <TextInput value={url} onChange={setUrl} placeholder="http://homeassistant.local:8123" width={620} />
       </Row>
-      <Row label={t("haToken")} hint={status?.tokenSet ? `${t("haTokenSet")} · ${t("haTokenHint")}` : t("haTokenHint")} scope="shared">
-        <TextInput type="password" value={token} onChange={setToken} width={620} />
+      <Row label={t("haToken")} hint={status?.tokenSet ? t("haTokenSaved") : t("haTokenNone")} scope="shared">
+        <div className={styles.tokenField}>
+          <TextInput type={showToken ? "text" : "password"} value={token} onChange={setToken} placeholder={status?.tokenSet ? `•••••••••••• ${t("haTokenPlaceholder")}` : ""} width={560} />
+          <button className={styles.eye} onClick={() => setShowToken((v) => !v)} aria-label={showToken ? t("hideToken") : t("showToken")} title={showToken ? t("hideToken") : t("showToken")}>
+            {showToken ? <IconEyeOff size={36} /> : <IconEye size={36} />}
+          </button>
+        </div>
+        {status?.tokenSet && <Button onClick={clearToken}>{t("haTokenClear")}</Button>}
       </Row>
+      <div className={styles.note}>
+        <i className={`${styles.dot} ${status?.tokenSet ? styles.dotOk : ""}`} />
+        {t("haTokenHint")}
+      </div>
       <Row label={t("haPickDevices")} hint={`${chosen.length}/6`} scope="shared">
         <Button onClick={load}>{t("loadDevices")}</Button>
         <Button primary onClick={saveCfg}>
