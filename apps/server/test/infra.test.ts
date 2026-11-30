@@ -10,7 +10,7 @@ import { WebSocketServer } from "ws";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { AuthStore } from "../src/auth.js";
-import { dailyFromStatistics, energyCost, localMidnight } from "../src/energy.js";
+import { EnergyService, dailyFromStatistics, energyCost, kwhOf, localMidnight } from "../src/energy.js";
 import { deriveStatus, magicPacket, parseAgent, parseNetDev, parsePrometheus, rates } from "../src/metrics.js";
 
 let dir: string;
@@ -129,6 +129,26 @@ describe("energy", () => {
       { day: "2026-11-29", kwh: 5.5 },
       { day: "2026-11-30", kwh: 8 },
     ]);
+  });
+});
+
+describe("energy from today / this month sensors", () => {
+  it("reads both directly, converts units and estimates today's cost as the month's increment", async () => {
+    expect(kwhOf({ state: "1500", attributes: { unit_of_measurement: "Wh" } })).toBe(1.5);
+    expect(kwhOf({ state: "unavailable" })).toBeNull();
+    const energy = { enabled: true, powerEntity: "", energyEntity: "", todayEntity: "sensor.today", monthEntity: "sensor.month", currency: "VND", tariff: "tiered" as const, flatPrice: 0, tiers: [{ upTo: 50, price: 1000 }, { upTo: null, price: 2000 }], vatPercent: 0 };
+    const config = { get: () => ({ timezone: "Asia/Ho_Chi_Minh", energy }) };
+    const states = new Map([
+      ["sensor.today", { state: "4", attributes: { unit_of_measurement: "kWh" } }],
+      ["sensor.month", { state: "52", attributes: { unit_of_measurement: "kWh" } }],
+    ]);
+    const ha = { statesFor: async () => states };
+    const live = { call: async () => { throw new Error("no statistics"); } };
+    const svc = new EnergyService(config as never, ha as never, live as never, () => Date.parse("2026-11-30T12:00:00+07:00"));
+    const out = await svc.get();
+    expect(out).toMatchObject({ configured: true, error: null, todayKwh: 4, monthKwh: 52, daily: [] });
+    expect(out.monthCost).toBe(50 * 1000 + 2 * 2000);
+    expect(out.todayCost).toBe(out.monthCost! - (48 * 1000)); // 48 kWh before today
   });
 });
 

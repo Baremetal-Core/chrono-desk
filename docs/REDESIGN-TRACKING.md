@@ -201,6 +201,17 @@ Second feedback round (templates in `images/`, kept out of the repository):
 - **Energy hidden by default:** Settings › Energy › "Show energy" reveals the Energy app and energy tiles, read from
   Home Assistant power/energy sensors (e.g. Hunonic meters). Existing installs must switch it on once.
 
+Third feedback round:
+- **Full screen:** a button in the dashboard header and every app header enters/leaves full screen; leaving on
+  purpose stops "full screen on touch" from pulling the display back in.
+- **Smart home tiles (dashboard and full-screen app, shared component):** like Apple Home on macOS, the icon/switch
+  toggles instantly and the rest of the tile opens the device panel (AC, dimmable light); plain switches toggle anywhere.
+- **AC panel:** full-screen Apple Home–style thermostat: colour ring that follows the arc, "Cool to" target, indoor
+  temperature, "Updating…" while unconfirmed, mode menu pill with large options, −/+.
+- **Energy sensors:** pick sensors from Home Assistant (tap-to-select chips with live readings). Sensors that report
+  today's and this month's kWh directly (e.g. Hunonic) are supported; power and a cumulative meter are optional.
+- **Night mode in the full-screen apps** uses dim warm neutrals instead of magenta.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

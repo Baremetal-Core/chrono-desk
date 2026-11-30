@@ -68,6 +68,15 @@
   justify-content: center;
   color: #fff;
 }
+.fs {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  margin-right: 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.07);
+}
 .home {
   padding: 18px 32px;
   border-radius: 20px;

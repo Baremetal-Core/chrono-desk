@@ -718,6 +718,15 @@ function EnergySettings() {
       })
       .filter((x) => Number.isFinite(x.price) && (x.upTo == null || x.upTo > 0));
   const num = (v: string) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const [sensors, setSensors] = useState<HaEntity[] | null>(null);
+  const loadSensors = () => void act.run(async () => setSensors((await api<HaEntity[]>("/api/ha/entities")).filter((x) => x.domain === "sensor")));
+  // Load once the section is switched on, so the pickers fill without an extra tap.
+  useEffect(() => {
+    if (e.enabled && !sensors) loadSensors();
+  }, [e.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  const unitOf = (x: HaEntity) => (x.unit ?? "").toLowerCase();
+  const energyList = (sensors ?? []).filter((x) => ["kwh", "wh", "mwh"].includes(unitOf(x)) || x.deviceClass === "energy");
+  const powerList = (sensors ?? []).filter((x) => ["w", "kw"].includes(unitOf(x)) || x.deviceClass === "power");
   return (
     <>
       <Row label={t("energyShow")} hint={t("energyShowHint")} scope="shared">
@@ -725,12 +734,13 @@ function EnergySettings() {
       </Row>
       {e.enabled && (
         <>
-      <Row label={t("energyPower")} scope="shared">
-        <TextInput value={e.powerEntity} onChange={(powerEntity) => setE({ ...e, powerEntity })} placeholder="sensor.house_power" width={480} />
+      <Row label={t("energySensors")} hint={t("energySensorsHint")} scope="shared">
+        <Button onClick={loadSensors}>{t("loadSensors")}</Button>
       </Row>
-      <Row label={t("energyEnergy")} scope="shared">
-        <TextInput value={e.energyEntity} onChange={(energyEntity) => setE({ ...e, energyEntity })} placeholder="sensor.house_energy" width={480} />
-      </Row>
+      <SensorPick label={t("energyToday")} list={energyList} value={e.todayEntity} onChange={(todayEntity) => setE({ ...e, todayEntity })} />
+      <SensorPick label={t("energyMonth")} list={energyList} value={e.monthEntity} onChange={(monthEntity) => setE({ ...e, monthEntity })} />
+      <SensorPick label={`${t("energyPower")} · ${t("optional")}`} list={powerList} value={e.powerEntity} onChange={(powerEntity) => setE({ ...e, powerEntity })} />
+      <SensorPick label={`${t("energyEnergy")} · ${t("optional")}`} list={energyList} value={e.energyEntity} onChange={(energyEntity) => setE({ ...e, energyEntity })} />
       <Row label={t("energyTariff")} scope="shared">
         <Segmented<EnergyConfig["tariff"]> value={e.tariff} onChange={(tariff) => setE({ ...e, tariff })} options={[{ value: "none", label: t("tariffNone") }, { value: "flat", label: t("tariffFlat") }, { value: "tiered", label: t("tariffTiered") }]} />
       </Row>
@@ -758,6 +768,33 @@ function EnergySettings() {
         </Button>
       </Row>
       {act.msg && <div className={styles.toast}>{act.msg}</div>}
+    </>
+  );
+}
+
+/** Single choice among Home Assistant sensors, shown as chips with their current reading; tap again to clear. */
+function SensorPick({ label, list, value, onChange }: { label: string; list: HaEntity[]; value: string; onChange: (id: string) => void }) {
+  const t = useT();
+  const shown = list.length ? list : value ? [{ id: value, name: value, domain: "sensor", state: "" } as HaEntity] : [];
+  return (
+    <>
+      <Row label={label} hint={value || t("sensorNotSet")} scope="shared">
+        {null}
+      </Row>
+      {shown.length > 0 && (
+        <div className={styles.entities}>
+          {shown.map((x) => (
+            <button key={x.id} className={x.id === value ? styles.chipOn : ""} onClick={() => onChange(x.id === value ? "" : x.id)} aria-pressed={x.id === value}>
+              {x.name}
+              {x.state && (
+                <small>
+                  {x.state} {x.unit ?? ""}
+                </small>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 }

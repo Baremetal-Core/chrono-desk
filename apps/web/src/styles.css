@@ -47,15 +47,16 @@
   --md-media: #9a7f8e;
 }
 
+/* Night for the full-screen apps: dim, warm neutrals (readable; the old magenta was hard to read). */
 [data-night="true"] {
   --bg: #000;
-  --surface: #0a0508;
-  --surface-2: #120810;
-  --text: #be328c;
-  --text-dim: #781e5a;
-  --text-faint: #2c0a22;
-  --accent: #ff4696;
-  --accent-2: #dc00c8;
+  --surface: #0b0c0f;
+  --surface-2: #131519;
+  --text: #b3aca6;
+  --text-dim: #7a746f;
+  --text-faint: #2b2a2c;
+  --accent: #c9a46a;
+  --accent-2: #9a7b52;
 }
 
 *,

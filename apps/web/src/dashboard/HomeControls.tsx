@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import type { HaAction, HaEntity } from "@chrono-desk/shared";
-import { Droplets, Fan, Flame, Lightbulb, Lock, Minus, Plus, Power, Snowflake, Sparkles, Thermometer, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronsUpDown, Droplets, Fan, Flame, Lightbulb, Lock, Minus, Plus, Power, Snowflake, Sparkles, Thermometer, X, type LucideIcon } from "lucide-react";
 import { useT } from "../i18n";
 import { useTileLabels } from "./labels";
 import type { CommandState as CommandView } from "../core/haCommand";
@@ -66,7 +66,6 @@ function CmdNote({ cmd }: { cmd: CommandView }) {
 
 const SWEEP = 270;
 const START = 135; // degrees clockwise from 3 o'clock: the dial opens at the bottom
-const R = 112;
 const C = 150;
 
 const MODE_COLOR: Record<string, string> = {
@@ -80,17 +79,6 @@ const MODE_COLOR: Record<string, string> = {
 };
 export const modeColor = (m: string) => MODE_COLOR[m] ?? "#8ab9ec";
 const MODE_ICON: Record<string, LucideIcon> = { cool: Snowflake, heat: Flame, heat_cool: Sparkles, auto: Sparkles, dry: Droplets, fan_only: Fan, off: Power };
-const TICKS = Array.from({ length: 55 }, (_, i) => i);
-
-const polar = (deg: number, r = R) => {
-  const a = (deg * Math.PI) / 180;
-  return [C + r * Math.cos(a), C + r * Math.sin(a)] as const;
-};
-function arc(from: number, to: number) {
-  const [x1, y1] = polar(from);
-  const [x2, y2] = polar(to);
-  return `M ${x1} ${y1} A ${R} ${R} 0 ${to - from > 180 ? 1 : 0} 1 ${x2} ${y2}`;
-}
 
 /** Dial position (0–1) of a pointer, measured in the SVG's own coordinates so CSS scaling cannot distort it. */
 export function dialFraction(px: number, py: number): number {
@@ -100,6 +88,34 @@ export function dialFraction(px: number, py: number): number {
   deg = rel;
   return deg / SWEEP;
 }
+
+/** Full-screen panel over the dashboard or app (Apple Home style): blurred backdrop, close button top-right. */
+function FullPanel({ title, onClose, tone, children }: { title: string; onClose: () => void; tone: string; children: ReactNode }) {
+  const host = useContext(OverlayContext);
+  const t = useT();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  if (!host) return null;
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  return createPortal(
+    <div className={s.full} data-noswipe role="dialog" aria-modal="true" aria-label={title} style={{ "--mode": tone } as React.CSSProperties} onClick={stop} onPointerDown={stop} onPointerUp={stop}>
+      <button className={s.fullClose} onClick={onClose} aria-label={t("close")}>
+        <X size={30} />
+      </button>
+      {children}
+    </div>,
+    host,
+  );
+}
+
+/** Ring position (fractions of the dial box) of a point on the arc's centre line. */
+const ringPos = (f: number) => {
+  const a = ((START + f * SWEEP) * Math.PI) / 180;
+  return { left: `${50 + 45.75 * Math.cos(a)}%`, top: `${50 + 45.75 * Math.sin(a)}%` };
+};
 
 export function ThermostatSheet({ entity, cmd, run, onClose }: { entity: HaEntity; cmd: CommandView; run: (a: HaAction) => void; onClose: () => void }) {
   const t = useT();
@@ -111,9 +127,10 @@ export function ThermostatSheet({ entity, cmd, run, onClose }: { entity: HaEntit
   const [draft, setDraft] = useDraft(entity.targetTemp ?? null);
   const target = draft ?? entity.targetTemp ?? null;
   const color = modeColor(entity.state);
-  const svg = useRef<SVGSVGElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [menu, setMenu] = useState(false);
 
   const send = (v: number, delay: number) => {
     clearTimeout(timer.current);
@@ -122,12 +139,12 @@ export function ThermostatSheet({ entity, cmd, run, onClose }: { entity: HaEntit
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const fromPointer = (e: RPointerEvent) => {
-    const r = svg.current!.getBoundingClientRect();
+    const r = box.current!.getBoundingClientRect();
     const f = dialFraction(((e.clientX - r.left) / r.width) * 300, ((e.clientY - r.top) / r.height) * 300);
     return clamp(snap(lo + f * (hi - lo), step), lo, hi);
   };
   const canSet = !off && target != null;
-  const onDown = (e: RPointerEvent<SVGSVGElement>) => {
+  const onDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (!canSet) return;
     dragging.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -149,115 +166,106 @@ export function ThermostatSheet({ entity, cmd, run, onClose }: { entity: HaEntit
   };
 
   const frac = target != null ? (clamp(target, lo, hi) - lo) / (hi - lo) : 0;
-  const knob = polar(START + frac * SWEEP);
-  const cur = entity.currentTemp != null ? polar(START + ((clamp(entity.currentTemp, lo, hi) - lo) / (hi - lo)) * SWEEP, R) : null;
+  const curFrac = entity.currentTemp != null ? (clamp(entity.currentTemp, lo, hi) - lo) / (hi - lo) : null;
   const modes = (entity.hvacModes ?? []).filter((m) => m in MODE_COLOR);
-  const fmt = (v: number) => (step < 1 ? v.toFixed(1).replace(/\.0$/, "") : String(Math.round(v)));
-
-  const tick = (i: number) => {
-    const deg = START + (i / (TICKS.length - 1)) * SWEEP;
-    const major = i % 9 === 0;
-    const [x1, y1] = polar(deg, R + 24);
-    const [x2, y2] = polar(deg, R + (major ? 36 : 31));
-    return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} className={major ? s.tickMajor : s.tick} data-lit={canSet && i / (TICKS.length - 1) <= frac + 0.001} />;
-  };
-  const [minX, minY] = polar(START, R + 52);
-  const [maxX, maxY] = polar(START + SWEEP, R + 52);
+  const fmt = (v: number) => (step < 1 ? v.toFixed(1) : String(Math.round(v)));
+  const status =
+    cmd.kind === "pending" ? t("updating") : cmd.kind === "failed" ? t("cmdFailed", { e: cmd.error }) : cmd.kind === "unconfirmed" ? t("cmdUnconfirmed") : labels.hvac(entity.state);
+  const lead = entity.state === "cool" ? t("coolTo") : entity.state === "heat" ? t("heatTo") : t("keepAt");
   const ModeIcon = MODE_ICON[entity.state] ?? Thermometer;
 
   return (
-    <Sheet title={entity.name} icon={<ModeIcon size={26} color={color} />} onClose={onClose} size="large">
-      <div className={s.thermo} style={{ "--mode": color } as React.CSSProperties}>
-        <div className={s.dialWrap}>
-          <svg
-            ref={svg}
-            className={s.dial}
-            viewBox="0 0 300 300"
-            data-off={off}
-            role="slider"
-            aria-label={t("targetTemp")}
-            aria-valuemin={lo}
-            aria-valuemax={hi}
-            aria-valuenow={target ?? undefined}
-            tabIndex={0}
-            onKeyDown={(e) => (e.key === "ArrowUp" || e.key === "ArrowRight" ? nudge(1) : e.key === "ArrowDown" || e.key === "ArrowLeft" ? nudge(-1) : undefined)}
-            onPointerDown={onDown}
-            onPointerMove={onMove}
-            onPointerUp={onUp}
-            onPointerCancel={() => (dragging.current = false)}
-          >
-            <defs>
-              <linearGradient id="dialGrad" x1="0" y1="0.8" x2="1" y2="0.8">
-                <stop offset="0" stopColor="#3b82f6" />
-                <stop offset="0.45" stopColor="#2dd4bf" />
-                <stop offset="0.75" stopColor="#fbbf24" />
-                <stop offset="1" stopColor="#fb923c" />
-              </linearGradient>
-              <radialGradient id="discGrad" cx="0.4" cy="0.3" r="0.8">
-                <stop offset="0" stopColor="#3a4150" />
-                <stop offset="1" stopColor="#161a22" />
-              </radialGradient>
-            </defs>
-            {TICKS.map(tick)}
-            <text x={minX} y={minY} className={s.scale} textAnchor="middle">
-              {fmt(lo)}°
-            </text>
-            <text x={maxX} y={maxY} className={s.scale} textAnchor="middle">
-              {fmt(hi)}°
-            </text>
-            <path d={arc(START, START + SWEEP)} className={s.track} />
-            {canSet && frac > 0.001 && <path d={arc(START, START + frac * SWEEP)} className={s.value} stroke="url(#dialGrad)" />}
-            <circle cx={C} cy={C} r={R - 26} fill="url(#discGrad)" className={s.disc} />
-            {cur && <circle cx={cur[0]} cy={cur[1]} r={4.5} className={s.current} />}
-            {canSet && <circle cx={knob[0]} cy={knob[1]} r={15} className={s.knob} />}
-          </svg>
-          <div className={s.center}>
-            <span className={s.big}>{canSet ? `${fmt(target!)}°` : off ? t("off") : "—"}</span>
-            <span className={s.mode}>{labels.hvac(entity.state)}</span>
+    <FullPanel title={entity.name} onClose={onClose} tone={color}>
+      <header className={s.fullHead}>
+        <h2>{entity.name}</h2>
+        <span data-kind={cmd.kind}>{status}</span>
+      </header>
+      <div className={s.ringStage}>
+        <div
+          ref={box}
+          className={s.ring}
+          data-off={off}
+          role="slider"
+          tabIndex={0}
+          aria-label={t("targetTemp")}
+          aria-valuemin={lo}
+          aria-valuemax={hi}
+          aria-valuenow={target ?? undefined}
+          style={{ "--deg": `${frac * SWEEP}deg` } as React.CSSProperties}
+          onKeyDown={(e) => (e.key === "ArrowUp" || e.key === "ArrowRight" ? nudge(1) : e.key === "ArrowDown" || e.key === "ArrowLeft" ? nudge(-1) : undefined)}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={() => (dragging.current = false)}
+        >
+          <i className={s.ringTrack} />
+          <i className={s.cap} style={ringPos(1)} data-end />
+          {canSet && (
+            <>
+              <i className={s.ringFill} />
+              <i className={s.cap} style={ringPos(0)} />
+            </>
+          )}
+          {curFrac != null && <i className={s.curDot} style={ringPos(curFrac)} />}
+          {canSet && <i className={s.ringKnob} style={ringPos(frac)} />}
+          <div className={s.ringCenter}>
+            <span className={s.lead}>{off ? labels.hvac("off") : lead}</span>
+            <span className={s.temp}>{canSet ? fmt(target!) : "—"}</span>
+            {entity.currentTemp != null && (
+              <span className={s.indoor}>
+                <Thermometer size={26} />
+                {fmt(entity.currentTemp)}°
+              </span>
+            )}
           </div>
         </div>
-        <div className={s.side}>
-          <div className={s.stats}>
-            <div>
-              <b>{entity.currentTemp != null ? `${fmt(entity.currentTemp)}°` : "—"}</b>
-              <span>{t("tempIndoor")}</span>
-            </div>
-            <div>
-              <b>{canSet ? `${fmt(target!)}°` : "—"}</b>
-              <span>{t("targetTemp")}</span>
-            </div>
-          </div>
-          <div className={s.steppers}>
-            <button onClick={() => nudge(-1)} disabled={!canSet} aria-label="−">
-              <Minus size={34} />
+      </div>
+      <footer className={s.fullFoot}>
+        <button className={s.round} onClick={() => nudge(-1)} disabled={!canSet} aria-label="−">
+          <Minus size={34} />
+        </button>
+        <div className={s.pickWrap}>
+          {modes.length > 0 ? (
+            <button className={s.modePill} onClick={() => setMenu((v) => !v)} aria-haspopup="listbox" aria-expanded={menu}>
+              <ModeIcon size={26} color={color} />
+              <span>{labels.hvac(entity.state)}</span>
+              <ChevronsUpDown size={24} />
             </button>
-            <button onClick={() => nudge(1)} disabled={!canSet} aria-label="+">
-              <Plus size={34} />
+          ) : (
+            <button className={s.modePill} onClick={() => run({ entityId: entity.id, action: "toggle" })}>
+              <Power size={24} />
+              <span>{off ? t("turnOn") : t("turnOff")}</span>
             </button>
-          </div>
-          {modes.length > 0 && (
-            <div className={s.modes}>
+          )}
+          {menu && (
+            <div className={s.menu} role="listbox" aria-label={t("hvacMode")}>
               {modes.map((m) => {
                 const Icon = MODE_ICON[m] ?? Thermometer;
                 return (
-                  <button key={m} data-active={entity.state === m} style={{ "--c": modeColor(m) } as React.CSSProperties} onClick={() => run({ entityId: entity.id, action: "hvac_mode", value: m })}>
-                    <Icon size={26} />
-                    {labels.hvac(m)}
+                  <button
+                    key={m}
+                    role="option"
+                    aria-selected={entity.state === m}
+                    style={{ "--c": modeColor(m) } as React.CSSProperties}
+                    onClick={() => {
+                      setMenu(false);
+                      if (m !== entity.state) run({ entityId: entity.id, action: "hvac_mode", value: m });
+                    }}
+                  >
+                    <Icon size={28} />
+                    <span>{labels.hvac(m)}</span>
+                    {entity.state === m && <Check size={26} />}
                   </button>
                 );
               })}
             </div>
           )}
-          {!modes.includes("off") && (
-            <button className={s.power} data-on={!off} onClick={() => run({ entityId: entity.id, action: "toggle" })}>
-              <Power size={22} />
-              {off ? t("turnOn") : t("turnOff")}
-            </button>
-          )}
-          <CmdNote cmd={cmd} />
         </div>
-      </div>
-    </Sheet>
+        <button className={s.round} onClick={() => nudge(1)} disabled={!canSet} aria-label="+">
+          <Plus size={34} />
+        </button>
+      </footer>
+    </FullPanel>
   );
 }
 
@@ -320,7 +328,7 @@ export function LightSheet({ entity, cmd, run, onClose }: { entity: HaEntity; cm
 
 /* ---------- Read-only display ---------- */
 
-export function PairSheet({ onClose, onSettings }: { onClose: () => void; onSettings: () => void }) {
+export function PairSheet({ onClose, onSettings }: { onClose: () => void; onSettings?: () => void }) {
   const t = useT();
   return (
     <Sheet title={t("viewOnlyTitle")} icon={<Lock size={22} color="var(--md-warning)" />} onClose={onClose}>
@@ -332,9 +340,11 @@ export function PairSheet({ onClose, onSettings }: { onClose: () => void; onSett
           </li>
           <li>{t("pairStep2")}</li>
         </ol>
-        <button className={s.primary} onClick={onSettings}>
-          {t("appSettings")}
-        </button>
+        {onSettings && (
+          <button className={s.primary} onClick={onSettings}>
+            {t("appSettings")}
+          </button>
+        )}
       </div>
     </Sheet>
   );

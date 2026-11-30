@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type SyntheticEvent } from "react";
+import { useMemo, useState, type ComponentType, type CSSProperties, type SyntheticEvent } from "react";
 import type { EnergyPayload, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
@@ -55,8 +55,7 @@ import { tileIcon } from "../ui/haIcons";
 import { useAuth } from "../settings/auth";
 import { useLive } from "../settings/live";
 import { useHaCommands } from "../settings/useHaCommands";
-import { LightSheet, PairSheet, ThermostatSheet } from "./HomeControls";
-import { OPTIMISTIC_POWER } from "../core/haOptimistic";
+import { HomeTiles } from "./HomeTiles";
 import s from "./widgets.module.css";
 
 export interface WidgetViewProps<T> {
@@ -528,6 +527,7 @@ function energyTiles(e: EnergyPayload | null, t: ReturnType<typeof useT>, lang: 
   if (e.powerW != null) out.push({ ...base, id: "energy:power", name: t("powerNow"), kind: "power", value: wattText(e.powerW), detail: t("measuredTag") });
   if (e.todayKwh != null) out.push({ ...base, id: "energy:today", name: t("energyToday"), kind: "energy", value: kwhText(e.todayKwh), detail: e.todayCost != null ? `~${moneyText(e.todayCost, e.currency, lang)} · ${t("estimatedTag")}` : undefined, estimated: e.todayCost != null });
   if (e.monthCost != null) out.push({ ...base, id: "energy:month", name: t("energyCostMonth"), kind: "energy", value: `~${moneyText(e.monthCost, e.currency, lang)}`, detail: kwhText(e.monthKwh), estimated: true });
+  else if (e.monthKwh != null) out.push({ ...base, id: "energy:month", name: t("energyMonth"), kind: "energy", value: kwhText(e.monthKwh) });
   return out;
 }
 
@@ -550,119 +550,8 @@ function HomeBadge({ data }: WidgetViewProps<HomeData>) {
   );
 }
 
-const SWITCH_KINDS = new Set<HomeTile["kind"]>(["light", "switch", "fan"]);
-
-type SheetState = { kind: "pair" } | { kind: "climate" | "light"; id: string } | null;
-const LONG_PRESS_MS = 480;
-
 function HomeView({ data, onOpen }: WidgetViewProps<HomeData>) {
-  const t = useT();
-  const { can } = useAuth();
-  const { ha, run, stateOf } = useHaCommands();
-  const control = data.live && can("control");
-  const [sheet, setSheet] = useState<SheetState>(null);
-  const press = useRef<{ id: string; timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
-  const byId = new Map((ha?.entities ?? []).map((e) => [e.id, e]));
-  const sheetEntity = sheet && sheet.kind !== "pair" ? byId.get(sheet.id) : undefined;
-  const close = useCallback(() => setSheet(null), []);
-
-  const startPress = (e: React.PointerEvent, id: string, dimmable: boolean) => {
-    if (!control || !dimmable) return;
-    const timer = setTimeout(() => {
-      if (press.current?.id !== id) return;
-      press.current.fired = true;
-      setSheet({ kind: "light", id });
-    }, LONG_PRESS_MS);
-    press.current = { id, timer, x: e.clientX, y: e.clientY, fired: false };
-  };
-  const movePress = (e: React.PointerEvent) => {
-    const p = press.current;
-    if (p && !p.fired && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 12) {
-      clearTimeout(p.timer);
-      press.current = null;
-    }
-  };
-  const endPress = () => {
-    const p = press.current;
-    if (p && !p.fired) {
-      clearTimeout(p.timer);
-      press.current = null;
-    }
-  };
-  useEffect(() => () => clearTimeout(press.current?.timer), []);
-
-  return (
-    <>
-      <div className={s.tiles}>
-        {data.tiles.map((tile) => {
-          const Icon = tileIcon(tile.kind, tile.icon);
-          const cmd = stateOf(tile.id);
-          const entity = byId.get(tile.id);
-          const climate = entity?.domain === "climate" && !tile.unavailable;
-          const dimmable = entity?.domain === "light" && !!entity.dimmable && !tile.unavailable;
-          const controllable = data.live && !!entity && (tile.toggleable || climate);
-          // On/off devices show a switch, like the "My device" tiles of the design; others show their reading.
-          const switchable = SWITCH_KINDS.has(tile.kind) && !tile.unavailable;
-          const onTap = (e: React.MouseEvent) => {
-            if (!controllable) return; // read-only sensors: let the tap open the Smart Home app
-            e.stopPropagation();
-            if (press.current?.fired) {
-              press.current = null; // the long press already opened the sheet
-              return;
-            }
-            if (!control) return setSheet({ kind: "pair" });
-            if (climate) return setSheet({ kind: "climate", id: tile.id });
-            // Predictable switches take every tap (they coalesce); one-shot actions ignore repeats until confirmed.
-            if (OPTIMISTIC_POWER.has(entity!.domain) || cmd.kind !== "pending") void run(entity!, { entityId: tile.id, action: "toggle" });
-          };
-          return (
-            <div
-              key={tile.id}
-              className={s.tile}
-              data-active={tile.active}
-              data-unavailable={tile.unavailable}
-              data-kind={tile.kind}
-              data-toggle={tile.toggleable || tile.kind === "light" || tile.kind === "switch"}
-              data-switch={switchable}
-              data-cmd={cmd.kind}
-              data-tappable={controllable}
-              data-noswipe={controllable || undefined}
-              role={controllable ? "button" : undefined}
-              aria-label={controllable ? `${tile.name}: ${tile.value}` : undefined}
-              aria-busy={cmd.kind === "pending" || undefined}
-              title={control && dimmable ? t("holdForBrightness") : undefined}
-              onClick={onTap}
-              onPointerDown={(e) => startPress(e, tile.id, dimmable)}
-              onPointerMove={movePress}
-              onPointerUp={endPress}
-              onPointerCancel={endPress}
-              onContextMenu={(e) => dimmable && control && e.preventDefault()}
-            >
-              {switchable && (
-                <span className={s.tileTop} aria-hidden>
-                  <b>{tile.active ? t("on") : t("off")}</b>
-                  <i className={s.switch} data-on={tile.active} />
-                </span>
-              )}
-              <span className={s.tileIcon}>
-                <Icon size={26} strokeWidth={1.8} />
-              </span>
-              <span className={s.tileName}>{tile.name}</span>
-              <span className={s.tileLine}>
-                {!switchable && <b className={s.tileValue}>{tile.value}</b>}
-                {cmd.kind === "idle" && tile.detail && <span className={tile.estimated ? s.estimated : s.tileDetail}>{tile.detail}</span>}
-                {cmd.kind === "unconfirmed" && <span className={s.tileWarn}>{t("cmdUnconfirmed")}</span>}
-                {cmd.kind === "failed" && <span className={s.tileWarn}>{t("cmdFailed", { e: cmd.error })}</span>}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-      {sheet?.kind === "pair" && <PairSheet onClose={close} onSettings={() => (close(), onOpen?.("settings"))} />}
-      {sheet?.kind === "climate" && sheetEntity && <ThermostatSheet entity={sheetEntity} cmd={stateOf(sheetEntity.id)} run={(a) => void run(sheetEntity, a)} onClose={close} />}
-      {sheet?.kind === "light" && sheetEntity && <LightSheet entity={sheetEntity} cmd={stateOf(sheetEntity.id)} run={(a) => void run(sheetEntity, a)} onClose={close} />}
-    </>
-  );
+  return <HomeTiles tiles={data.tiles} live={data.live} variant="card" onSettings={onOpen && (() => onOpen("settings"))} />;
 }
 
 /* ---------- Registry ---------- */

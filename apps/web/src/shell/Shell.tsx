@@ -1,4 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { autoFullscreenAllowed } from "./fullscreen";
+import { FullscreenButton } from "./FullscreenButton";
 import { AnimatePresence, motion } from "motion/react";
 import { useAnimation } from "../animation/profiles";
 import { APPS, type AppId } from "../apps/registry";
@@ -138,7 +140,7 @@ export function Shell() {
     if (!dev.fullscreenOnTouch) return;
     let tries = 0;
     const go = () => {
-      if (document.fullscreenElement || tries++ > 2) return;
+      if (document.fullscreenElement || !autoFullscreenAllowed() || tries++ > 2) return;
       document.documentElement.requestFullscreen?.().catch(() => undefined);
     };
     window.addEventListener("pointerup", go);
@@ -250,6 +252,7 @@ export function Shell() {
                   <app.Icon size={46} />
                 </motion.span>
                 <h1>{t(app.nameKey)}</h1>
+                <FullscreenButton className={styles.fs} size={36} />
                 <button className={styles.home} onClick={() => home()} aria-label={t("dashboard")}>
                   {t("dashboard")}
                 </button>

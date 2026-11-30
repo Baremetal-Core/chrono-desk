@@ -71,6 +71,9 @@ export const EnergyConfigSchema = z.object({
   powerEntity: z.string().max(80).default(""),
   /** Energy sensor (kWh/Wh), ideally state_class total_increasing, for today / month / history. */
   energyEntity: z.string().max(80).default(""),
+  /** Sensors that already report today's / this month's consumption (e.g. Hunonic meters); they take precedence. */
+  todayEntity: z.string().max(80).default(""),
+  monthEntity: z.string().max(80).default(""),
   currency: z.string().regex(/^[A-Z]{3}$/).default("VND"),
   /** flat: one price per kWh; tiered: monthly blocks (e.g. EVN residential). Prices exclude VAT. */
   tariff: z.enum(["none", "flat", "tiered"]).default("none"),

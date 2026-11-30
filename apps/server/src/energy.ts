@@ -70,6 +70,15 @@ export function dailyFromStatistics(rows: unknown, tz: string): { day: string; k
  * Power (W, instantaneous, measured), energy today / this month / last 31 days (kWh, from Home Assistant's
  * long-term statistics, so meter resets and units are handled by HA) and the estimated cost.
  */
+/** kWh from a sensor state in kWh, Wh or MWh; null when unavailable. */
+export function kwhOf(s: { state: string; attributes?: Record<string, unknown> } | undefined): number | null {
+  if (!s || s.state.trim() === "") return null;
+  const v = Number(s.state);
+  if (!Number.isFinite(v)) return null;
+  const unit = String(s.attributes?.unit_of_measurement ?? "kWh").toLowerCase();
+  return unit === "wh" ? v / 1000 : unit === "mwh" ? v * 1000 : v;
+}
+
 export class EnergyService {
   private stats: { at: number; key: string; daily: { day: string; kwh: number }[]; today: number | null } | null = null;
 
@@ -111,7 +120,7 @@ export class EnergyService {
     const tz = this.config.get().timezone;
     const t = this.now();
     const base: EnergyPayload = { configured: false, error: null, powerW: null, todayKwh: null, monthKwh: null, daily: [], currency: cfg.currency, todayCost: null, monthCost: null, fetchedAt: t };
-    if (!cfg.powerEntity && !cfg.energyEntity) return base;
+    if (!cfg.powerEntity && !cfg.energyEntity && !cfg.todayEntity && !cfg.monthEntity) return base;
     const out: EnergyPayload = { ...base, configured: true };
     const errors: string[] = [];
 
@@ -146,6 +155,35 @@ export class EnergyService {
       } catch (e) {
         errors.push(e instanceof Error ? e.message : String(e));
       }
+    }
+    // Sensors that report today's / this month's total directly win over values derived from the meter.
+    const direct = [cfg.todayEntity, cfg.monthEntity].filter(Boolean);
+    if (direct.length) {
+      try {
+        const states = await this.ha.statesFor(direct);
+        const read = (id: string, label: string) => {
+          const v = kwhOf(states.get(id));
+          if (v == null) errors.push(`${label} sensor unavailable`);
+          return v;
+        };
+        if (cfg.todayEntity) out.todayKwh = read(cfg.todayEntity, "today");
+        if (cfg.monthEntity) out.monthKwh = read(cfg.monthEntity, "month");
+      } catch (e) {
+        errors.push(e instanceof Error ? e.message : String(e));
+      }
+      // History from the daily sensor's long-term statistics when there is no meter (HA handles the daily reset).
+      if (!cfg.energyEntity && cfg.todayEntity) {
+        try {
+          out.daily = (await this.statistics(cfg.todayEntity, tz)).daily;
+        } catch {
+          /* no statistics: the history chart stays empty */
+        }
+      }
+      out.monthCost = out.monthKwh != null ? energyCost(out.monthKwh, cfg) : null;
+      if (out.monthKwh != null && out.todayKwh != null) {
+        const before = energyCost(Math.max(0, out.monthKwh - out.todayKwh), cfg);
+        out.todayCost = out.monthCost != null && before != null ? out.monthCost - before : null;
+      } else if (out.todayKwh != null) out.todayCost = energyCost(out.todayKwh, cfg);
     }
     out.error = errors.length ? errors.join("; ") : null;
     return out;

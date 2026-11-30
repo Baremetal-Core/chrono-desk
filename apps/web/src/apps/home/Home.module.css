@@ -1,3 +1,10 @@
+.grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 8px;
+  touch-action: pan-y;
+}
 .app {
   position: absolute;
   inset: 0;
@@ -55,139 +62,12 @@
   color: var(--error);
   font-size: 28px;
 }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-auto-rows: 300px;
-  gap: 32px;
-}
-.grid[data-count="many"] {
-  grid-template-columns: repeat(4, 1fr);
-  grid-auto-rows: 250px;
-  gap: 24px;
-}
-.tile {
-  position: relative;
-  border-radius: 40px;
-  padding: 36px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  background: var(--surface-2);
-  border: 2px solid var(--line);
-  color: var(--text-dim);
-  text-align: left;
-  transition: background 0.3s, color 0.3s, transform 0.15s;
-}
-.tile > * {
-  pointer-events: none;
-}
-.tile > .hit,
-.tile > .adjust {
-  pointer-events: auto;
-}
-.hit {
+.overlay {
   position: absolute;
   inset: 0;
-  border-radius: inherit;
-  cursor: pointer;
+  z-index: 40;
+  pointer-events: none;
 }
-.hit:focus-visible {
-  outline: 3px solid #8ab9ec;
-}
-.tappable:active {
-  transform: scale(0.97);
-}
-.adjust {
-  z-index: 1;
-}
-.tile[data-cmd="pending"] {
-  border-color: #8ab9ec;
-}
-.on {
-  background: linear-gradient(145deg, rgba(255, 196, 0, 0.28), rgba(255, 90, 0, 0.2));
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.off {
-  border-style: dashed;
-  opacity: 0.6;
-}
-.name {
-  line-height: 1.25;
-  font-size: 32px;
-  font-weight: 600;
-  color: var(--text);
-}
-.value {
-  line-height: 1.25;
-  font-size: 44px;
-  font-weight: 700;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-.on .value {
-  color: var(--accent);
-}
-.state {
-  min-height: 34px;
-  font-size: 26px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-.pending {
-  color: #8ab9ec;
-}
-.warn {
-  color: var(--error);
-}
-.adjust {
-  position: absolute;
-  right: 28px;
-  bottom: 28px;
-  display: flex;
-  gap: 14px;
-}
-.adjust button {
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.1);
-}
-.adjust button:active {
-  background: rgba(255, 255, 255, 0.22);
-}
-.knob {
-  position: absolute;
-  top: 36px;
-  right: 36px;
-  width: 104px;
-  height: 58px;
-  border-radius: 29px;
-  background: rgba(255, 255, 255, 0.14);
-}
-.knob i {
-  position: absolute;
-  top: 5px;
-  left: 5px;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
-}
-.knobOn {
-  background: var(--accent);
-}
-.knobOn i {
-  transform: translateX(46px);
+.overlay:empty {
+  display: none;
 }

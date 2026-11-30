@@ -13,6 +13,7 @@ import { usePixelShift } from "../shell/Stage";
 import { mockScenario, resolveLayout, rowSpecs, type MockScenario } from "./model";
 import { WIDGETS, type WidgetDef } from "./widgets";
 import { OverlayContext } from "./HomeControls";
+import { FullscreenButton } from "../shell/FullscreenButton";
 import styles from "./Dashboard.module.css";
 
 // The other apps open from their cards or the launcher.
@@ -152,7 +153,8 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
                 <span>{connected ? t("homeNetwork") : !online ? t("offline") : status === "loading" ? t("loading") : t("reconnecting")}</span>
               </span>
             </div>
-            <button className={styles.iconBtn} onClick={onLauncher} aria-label={t("openLauncher")}>
+            <FullscreenButton className={styles.iconBtn} size={24} />
+          <button className={styles.iconBtn} onClick={onLauncher} aria-label={t("openLauncher")}>
               <Grid2x2 size={26} strokeWidth={1.7} />
             </button>
           </header>
