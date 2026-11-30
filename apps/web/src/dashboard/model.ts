@@ -1,6 +1,6 @@
 import type { AppId } from "../apps/registry";
 import type { Key } from "../i18n";
-import { DashboardLayoutSchema, type DashboardLayout, type DashboardWidget, type HaEntity, type HaIcon, type SystemStatus, type WidgetType } from "@chrono-desk/shared";
+import { DashboardLayoutSchema, type DashboardLayout, type DashboardWidget, type HaEntity, type HaIcon, type WidgetType } from "@chrono-desk/shared";
 
 /** What a widget can be showing. Missing data is never presented as a measured value. */
 export type WidgetState<T> =
@@ -40,42 +40,7 @@ export function resolveLayout(raw: unknown, registry: Partial<Record<WidgetType,
   return out;
 }
 
-export type DeviceStatus = "online" | "degraded" | "sleeping" | "offline" | "unreachable" | "unknown";
-
-export interface InfraDevice {
-  id: string;
-  name: string;
-  kind: "pi" | "board" | "server" | "workstation";
-  status: DeviceStatus;
-  /** Percentages 0–100; null when the provider does not report the metric. */
-  cpu: number | null;
-  mem: number | null;
-  disk: number | null;
-  tempC: number | null;
-  load: number | null;
-  updatedAt: number | null;
-}
-
-/**
- * The Chrono Desk host itself, from /api/system. A failed poll after earlier success means the host is
- * unreachable from this display — not that it is powered off.
- */
-export function hostDevice(s: SystemStatus | null, error: string | null, lastOk: number): InfraDevice | null {
-  if (!s) return null;
-  const reachable = !error;
-  return {
-    id: "host",
-    name: s.hostname,
-    kind: "pi",
-    status: reachable ? (s.cpuTempC != null && s.cpuTempC >= 80 ? "degraded" : "online") : "unreachable",
-    cpu: s.cpuPercent ?? null,
-    mem: s.memTotal > 0 ? (s.memUsed / s.memTotal) * 100 : null,
-    disk: s.diskTotal && s.diskUsed != null ? (s.diskUsed / s.diskTotal) * 100 : null,
-    tempC: s.cpuTempC,
-    load: s.load[0],
-    updatedAt: lastOk || null,
-  };
-}
+export type { DeviceStatus, InfraDeviceState as InfraDevice } from "@chrono-desk/shared";
 
 export type TileKind =
   | "light"

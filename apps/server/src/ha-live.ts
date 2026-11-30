@@ -32,6 +32,7 @@ export class HaLive {
   private pongDue = 0;
   private nextId = 1;
   private statesId = 0;
+  private readonly calls = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   lastError: string | null = null;
 
   constructor(
@@ -61,6 +62,28 @@ export class HaLive {
     this.teardown();
   }
 
+  /** One request/response command (e.g. recorder statistics). Fails when not connected. */
+  call<T = unknown>(msg: Record<string, unknown>, timeoutMs = 10_000): Promise<T> {
+    if (!this.connected || !this.ws) return Promise.reject(new Error("Home Assistant live connection is down"));
+    const id = this.nextId++;
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.calls.delete(id);
+        reject(new Error("Home Assistant did not answer in time"));
+      }, timeoutMs);
+      this.calls.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
+      this.send({ ...msg, id });
+    });
+  }
+
+  private failCalls() {
+    for (const [id, c] of this.calls) {
+      clearTimeout(c.timer);
+      c.reject(new Error("Home Assistant live connection closed"));
+      this.calls.delete(id);
+    }
+  }
+
   /** Reconnect now, e.g. after the URL or token changed. */
   restart(): void {
     this.teardown();
@@ -88,7 +111,10 @@ export class HaLive {
   private setConnected(v: boolean) {
     if (this.connected === v) return;
     this.connected = v;
-    if (!v) this.states.clear();
+    if (!v) {
+      this.states.clear();
+      this.failCalls();
+    }
     this.onChange("all");
   }
 
@@ -162,7 +188,15 @@ export class HaLive {
         this.pongDue = 0;
         this.pingTimer = setInterval(() => this.ping(), PING_EVERY_MS);
         return;
-      case "result":
+      case "result": {
+        const call = this.calls.get(m.id);
+        if (call) {
+          this.calls.delete(m.id);
+          clearTimeout(call.timer);
+          if (m.success) call.resolve(m.result);
+          else call.reject(new Error(m.error?.message ?? "Home Assistant refused the request"));
+          return;
+        }
         if (m.id === this.statesId && m.success && Array.isArray(m.result)) {
           this.states = new Map((m.result as HaState[]).map((s) => [s.entity_id, s]));
           this.retry = this.retryMinMs;
@@ -171,6 +205,7 @@ export class HaLive {
           else this.setConnected(true);
         }
         return;
+      }
       case "event": {
         const d = m.event?.data;
         if (!this.connected || typeof d?.entity_id !== "string") return;

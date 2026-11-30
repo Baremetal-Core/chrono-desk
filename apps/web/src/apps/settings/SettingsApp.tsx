@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { HA_ICONS, HA_MAX_ENTITIES, type CalendarInfo, type GeocodeResult, type HaEntity, type HaIcon, type HaStatus, type PairedDevice, type PairingCode, type Role, type SharedConfig } from "@chrono-desk/shared";
+import { HA_ICONS, HA_MAX_ENTITIES, type EnergyConfig, type InfraDeviceConfig, type CalendarInfo, type GeocodeResult, type HaEntity, type HaIcon, type HaStatus, type PairedDevice, type PairingCode, type Role, type SharedConfig } from "@chrono-desk/shared";
 import { api } from "../../settings/api";
 import { useAuth } from "../../settings/auth";
 
@@ -17,7 +17,7 @@ import { AnimationPreview } from "./Preview";
 import { IconEye, IconEyeOff } from "../../ui/icons";
 import styles from "./Settings.module.css";
 
-type Tab = "display" | "animation" | "time" | "power" | "weather" | "calendar" | "home" | "apps" | "devices" | "about";
+type Tab = "display" | "animation" | "time" | "power" | "weather" | "calendar" | "home" | "servers" | "energy" | "apps" | "devices" | "about";
 const TABS: { id: Tab; key: Key }[] = [
   { id: "display", key: "sectionDisplay" },
   { id: "animation", key: "sectionAnimation" },
@@ -26,6 +26,8 @@ const TABS: { id: Tab; key: Key }[] = [
   { id: "weather", key: "sectionWeather" },
   { id: "calendar", key: "sectionCalendar" },
   { id: "home", key: "sectionHome" },
+  { id: "servers", key: "sectionServers" },
+  { id: "energy", key: "sectionEnergy" },
   { id: "apps", key: "sectionLauncher" },
   { id: "devices", key: "sectionDevices" },
   { id: "about", key: "sectionAbout" },
@@ -385,6 +387,196 @@ function CalendarSettings() {
   );
 }
 
+type InfraForm = { showHost: boolean; devices: InfraDeviceConfig[] };
+const newDevice = (n: number): InfraDeviceConfig => ({
+  id: `device-${n}`,
+  name: `Server ${n}`,
+  kind: "server",
+  host: "",
+  tcpPort: 22,
+  healthUrl: "",
+  metrics: { provider: "none", url: "", cpuEntity: "", memEntity: "", tempEntity: "" },
+  powerEntity: "",
+  wol: { mac: "", broadcast: "255.255.255.255", port: 9 },
+  managementUrl: "",
+  services: [],
+});
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "device";
+
+/** Monitored machines (admin): reachability, metrics source, power confirmation, Wake-on-LAN, actions. */
+function ServersSettings() {
+  const t = useT();
+  const { can } = useAuth();
+  const [form, setForm] = useState<InfraForm | null>(null);
+  const [tokenSet, setTokenSet] = useState<Record<string, boolean>>({});
+  const [tokens, setTokens] = useState<Record<string, string>>({});
+  const act = useAction();
+  useEffect(() => {
+    if (!can("admin")) return;
+    void api<{ infra: InfraForm; tokens: Record<string, boolean> }>("/api/infra/config")
+      .then((r) => (setForm(r.infra), setTokenSet(r.tokens)))
+      .catch(() => undefined);
+  }, [can]);
+  if (!can("admin")) return <div className={styles.note}>{t("needAdmin")}</div>;
+  if (!form) return <div className={styles.note}>{t("loading")}</div>;
+  const set = (i: number, patch: Partial<InfraDeviceConfig>) => setForm((f) => f && { ...f, devices: f.devices.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
+  const save = () =>
+    void act.run(async () => {
+      // Ids follow names (unique), so history and tokens stay attached to the same machine.
+      const used = new Set<string>();
+      const devices = form.devices.map((d) => {
+        let id = d.id.startsWith("device-") ? slug(d.name) : d.id;
+        while (used.has(id) || id === "host") id = `${id}-2`;
+        used.add(id);
+        return { ...d, id };
+      });
+      const remap = Object.fromEntries(form.devices.map((d, i) => [d.id, devices[i]!.id]));
+      const tk = Object.fromEntries(Object.entries(tokens).map(([k, v]) => [remap[k] ?? k, v]));
+      const r = await api<{ infra: InfraForm; tokens: Record<string, boolean> }>("/api/infra/config", { method: "PUT", body: { infra: { ...form, devices }, tokens: tk } });
+      setForm(r.infra);
+      setTokenSet(r.tokens);
+      setTokens({});
+    });
+  return (
+    <>
+      <Row label={t("showHost")} scope="shared">
+        <Toggle value={form.showHost} onChange={(showHost) => setForm({ ...form, showHost })} />
+      </Row>
+      {form.devices.map((d, i) => (
+        <div key={i} className={styles.deviceCard}>
+          <Row label={t("devName")} scope="shared">
+            <TextInput value={d.name} onChange={(name) => set(i, { name })} width={360} />
+            <select className={styles.select} value={d.kind} onChange={(e) => set(i, { kind: e.target.value as InfraDeviceConfig["kind"] })} aria-label={t("devKind")}>
+              {["pi", "board", "server", "workstation"].map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </select>
+            <Button onClick={() => setForm({ ...form, devices: form.devices.filter((_, j) => j !== i) })}>{t("removeDevice")}</Button>
+          </Row>
+          <Row label={t("devHost")}>
+            <TextInput value={d.host} onChange={(host) => set(i, { host })} placeholder="192.168.1.20" width={360} />
+            <TextInput value={d.tcpPort == null ? "" : String(d.tcpPort)} onChange={(v) => set(i, { tcpPort: v ? Math.max(1, Math.min(65535, Number(v) || 22)) : null })} placeholder="22" width={140} />
+          </Row>
+          <Row label={t("devHealth")}>
+            <TextInput value={d.healthUrl} onChange={(healthUrl) => set(i, { healthUrl })} placeholder="http://192.168.1.20:5000/" width={620} />
+          </Row>
+          <Row label={t("devProvider")}>
+            <Segmented<InfraDeviceConfig["metrics"]["provider"]>
+              value={d.metrics.provider}
+              onChange={(provider) => set(i, { metrics: { ...d.metrics, provider } })}
+              options={[
+                { value: "none", label: "—" },
+                { value: "agent", label: "Agent" },
+                { value: "prometheus", label: "node_exporter" },
+                { value: "ha", label: "Home Assistant" },
+              ]}
+            />
+          </Row>
+          {(d.metrics.provider === "agent" || d.metrics.provider === "prometheus") && (
+            <Row label={t("devMetricsUrl")}>
+              <TextInput value={d.metrics.url} onChange={(url) => set(i, { metrics: { ...d.metrics, url } })} placeholder={d.metrics.provider === "agent" ? "http://192.168.1.20:9101/metrics" : "http://192.168.1.20:9100/metrics"} width={620} />
+            </Row>
+          )}
+          {d.metrics.provider === "agent" && (
+            <Row label={t("devToken")} hint={tokenSet[d.id] ? t("devTokenSet") : undefined}>
+              <TextInput type="password" value={tokens[d.id] ?? ""} onChange={(v) => setTokens((x) => ({ ...x, [d.id]: v }))} placeholder={tokenSet[d.id] ? "••••••••" : ""} width={420} />
+            </Row>
+          )}
+          {d.metrics.provider === "ha" && (
+            <Row label={t("devHaSensors")}>
+              {(["cpuEntity", "memEntity", "tempEntity"] as const).map((k) => (
+                <TextInput key={k} value={d.metrics[k]} onChange={(v) => set(i, { metrics: { ...d.metrics, [k]: v } })} placeholder={`sensor.${k.replace("Entity", "")}`} width={300} />
+              ))}
+            </Row>
+          )}
+          <Row label={t("devPower")}>
+            <TextInput value={d.powerEntity} onChange={(powerEntity) => set(i, { powerEntity })} placeholder="switch.ryzen_plug" width={420} />
+          </Row>
+          <Row label={t("devWol")}>
+            <TextInput value={d.wol.mac} onChange={(mac) => set(i, { wol: { ...d.wol, mac } })} placeholder="aa:bb:cc:dd:ee:ff" width={340} />
+            <TextInput value={d.wol.broadcast} onChange={(broadcast) => set(i, { wol: { ...d.wol, broadcast } })} placeholder="192.168.1.255" width={280} />
+          </Row>
+          <Row label={t("devManage")}>
+            <TextInput value={d.managementUrl} onChange={(managementUrl) => set(i, { managementUrl })} placeholder="https://192.168.1.20:5001/" width={620} />
+          </Row>
+          {d.metrics.provider === "agent" && (
+            <Row label={t("devServices")}>
+              <TextInput value={d.services.join(", ")} onChange={(v) => set(i, { services: v.split(/[\s,]+/).filter(Boolean).slice(0, 10) })} placeholder="smbd, docker" width={620} />
+            </Row>
+          )}
+        </div>
+      ))}
+      <Row label="">
+        <Button onClick={() => setForm({ ...form, devices: [...form.devices, newDevice(form.devices.length + 1)] })} disabled={form.devices.length >= 12}>
+          {t("addDevice")}
+        </Button>
+        <Button primary onClick={save}>
+          {t("save")}
+        </Button>
+      </Row>
+      {act.msg && <div className={styles.toast}>{act.msg}</div>}
+    </>
+  );
+}
+
+/** Energy sensors and tariff (shared). Cost is always shown as an estimate. */
+function EnergySettings() {
+  const t = useT();
+  const { config, save } = useShared();
+  const [e, setE] = useState<EnergyConfig>(config.energy);
+  const act = useAction();
+  const tiersText = e.tiers.map((x) => `${x.upTo ?? ""}=${x.price}`).join(", ");
+  const [tiersRaw, setTiersRaw] = useState(tiersText);
+  const parseTiers = (v: string) =>
+    v
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => {
+        const [a, b] = p.split("=");
+        return { upTo: a?.trim() ? Number(a) : null, price: Number(b) };
+      })
+      .filter((x) => Number.isFinite(x.price) && (x.upTo == null || x.upTo > 0));
+  const num = (v: string) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  return (
+    <>
+      <Row label={t("energyPower")} scope="shared">
+        <TextInput value={e.powerEntity} onChange={(powerEntity) => setE({ ...e, powerEntity })} placeholder="sensor.house_power" width={480} />
+      </Row>
+      <Row label={t("energyEnergy")} scope="shared">
+        <TextInput value={e.energyEntity} onChange={(energyEntity) => setE({ ...e, energyEntity })} placeholder="sensor.house_energy" width={480} />
+      </Row>
+      <Row label={t("energyTariff")} scope="shared">
+        <Segmented<EnergyConfig["tariff"]> value={e.tariff} onChange={(tariff) => setE({ ...e, tariff })} options={[{ value: "none", label: t("tariffNone") }, { value: "flat", label: t("tariffFlat") }, { value: "tiered", label: t("tariffTiered") }]} />
+      </Row>
+      {e.tariff === "flat" && (
+        <Row label={t("energyPrice")}>
+          <TextInput value={String(e.flatPrice)} onChange={(v) => setE({ ...e, flatPrice: num(v) })} width={220} />
+        </Row>
+      )}
+      {e.tariff === "tiered" && (
+        <Row label={t("energyTiers")}>
+          <TextInput value={tiersRaw} onChange={(v) => (setTiersRaw(v), setE({ ...e, tiers: parseTiers(v) }))} placeholder="50=1984, 100=2050, 200=2380, 300=2998, 400=3350, =3460" width={720} />
+        </Row>
+      )}
+      {e.tariff !== "none" && (
+        <Row label={`${t("energyVat")} · ${t("energyCurrency")}`}>
+          <TextInput value={String(e.vatPercent)} onChange={(v) => setE({ ...e, vatPercent: Math.min(100, num(v)) })} width={140} />
+          <TextInput value={e.currency} onChange={(v) => setE({ ...e, currency: v.toUpperCase().slice(0, 3) })} width={140} />
+        </Row>
+      )}
+      <Row label="">
+        <Button primary onClick={() => void act.run(() => save({ energy: e }))}>
+          {t("save")}
+        </Button>
+      </Row>
+      {act.msg && <div className={styles.toast}>{act.msg}</div>}
+    </>
+  );
+}
+
 /** Pairing this display, and (admins) managing every paired display. */
 function DevicesSettings() {
   const t = useT();
@@ -463,7 +655,7 @@ function Apps() {
     if (perDevice) setDevice({ appOrder: o });
     else void act.run(() => save({ appOrder: o }));
   };
-  const names: Record<string, Key> = { clock: "appClock", weather: "appWeather", calendar: "appCalendar", home: "appHome", system: "appSystem", settings: "appSettings" };
+  const names: Record<string, Key> = { clock: "appClock", weather: "appWeather", calendar: "appCalendar", home: "appHome", infra: "appInfra", energy: "appEnergy", system: "appSystem", settings: "appSettings" };
   return (
     <>
       <Row label={t("appOrder")} scope={perDevice ? "device" : "shared"}>
@@ -510,7 +702,7 @@ function About() {
   );
 }
 
-const VIEWS: Record<Tab, () => ReactNode> = { display: Display, animation: Animation, time: TimeLang, power: Power, weather: WeatherSettings, calendar: CalendarSettings, home: HomeSettings, apps: Apps, devices: DevicesSettings, about: About };
+const VIEWS: Record<Tab, () => ReactNode> = { display: Display, animation: Animation, time: TimeLang, power: Power, weather: WeatherSettings, calendar: CalendarSettings, home: HomeSettings, servers: ServersSettings, energy: EnergySettings, apps: Apps, devices: DevicesSettings, about: About };
 
 export default function SettingsApp() {
   const t = useT();

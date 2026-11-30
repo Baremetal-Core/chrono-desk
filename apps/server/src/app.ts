@@ -4,12 +4,14 @@ import Fastify, { type FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyRequest, preHandlerHookHandler } from "fastify";
 import { z, ZodError } from "zod";
-import { HA_MAX_ENTITIES, HaCustomSchema, type GeocodeResult, type Health, type PairedDevice, type Role } from "@chrono-desk/shared";
+import { HA_MAX_ENTITIES, HaCustomSchema, InfraConfigSchema, type GeocodeResult, type Health, type PairedDevice, type Role } from "@chrono-desk/shared";
 import { AuthStore, PairingError, roleAllows } from "./auth.js";
 import { ConfigStore, SecretStore } from "./config.js";
 import { HaError, HaService } from "./ha.js";
 import { HaLive } from "./ha-live.js";
 import { Hub } from "./stream.js";
+import { InfraError, InfraService } from "./infra.js";
+import { EnergyService } from "./energy.js";
 import { APP_VERSION, getSystemStatus } from "./system.js";
 import { WeatherService } from "./weather.js";
 
@@ -24,6 +26,8 @@ export interface AppOptions {
   haLive?: boolean;
   /** Retry floor for the HA WebSocket (tests shorten it). */
   haRetryMs?: number;
+  /** Poll monitored machines every 30 s (off in tests, which call refresh). */
+  infraPolling?: boolean;
 }
 
 declare module "fastify" {
@@ -118,8 +122,13 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   }, 3000);
   poll.unref();
   if (opts.haLive) live.start();
+
+  const infra = new InfraService(config, secrets, ha, () => getSystemStatus(opts.dataDir), app.log, () => hub.send("infra", { devices: infra.snapshot() }));
+  if (opts.infraPolling) infra.start();
+  const energy = new EnergyService(config, ha, live);
   // preClose: open event streams would otherwise keep server.close() waiting forever.
   app.addHook("preClose", async () => {
+    infra.stop();
     live.stop();
     clearInterval(poll);
     clearTimeout(haTimer);
@@ -157,6 +166,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     if (err instanceof ZodError) return reply.code(400).send({ error: "invalid body", issues: err.issues });
     if (err instanceof HaError) return reply.code(err.status).send({ error: err.message });
     if (err instanceof PairingError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof InfraError) return reply.code(err.status).send({ error: err.message });
     const code = err.statusCode && err.statusCode < 500 ? err.statusCode : 500;
     if (code === 500) app.log.error({ err: err.message }, "unhandled error");
     return reply.code(code).send({ error: code === 500 ? "internal error" : err.message });
@@ -167,9 +177,11 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   app.get("/api/config", async () => config.get());
   app.put("/api/config", { preHandler: need("admin") }, async (req) => {
     const before = config.get().weather;
-    // Home Assistant settings are only changed through /api/ha/config, so a stale client copy cannot wipe them.
+    // Home Assistant and monitored machines are only changed through their own routes, so a stale client copy
+    // cannot wipe them.
     const body = typeof req.body === "object" && req.body !== null ? req.body : {};
-    const next = await config.set({ ...body, ha: config.get().ha });
+    const next = await config.set({ ...body, ha: config.get().ha, infra: config.get().infra });
+    energy.invalidate();
     if (before.latitude !== next.weather.latitude || before.longitude !== next.weather.longitude) {
       void weather.onPlaceChanged();
     }
@@ -257,6 +269,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const initial = [
       { event: "config", data: config.get() },
       { event: "ha", data: await ha.status() },
+      { event: "infra", data: { devices: infra.snapshot() } },
     ];
     if (!hub.add(reply.raw, initial)) reply.raw.writeHead(503, { "Content-Type": "application/json" }).end('{"error":"too many streams"}');
   });
@@ -304,6 +317,43 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   app.get("/api/calendar/list", { preHandler: need("admin") }, async () => ha.listCalendars());
 
   app.get("/api/system", async () => getSystemStatus(opts.dataDir));
+
+  // Monitored machines.
+  const tokenFlags = () => Object.fromEntries(config.get().infra.devices.map((d) => [d.id, secrets.agentTokenSet(d.id)]));
+  app.get("/api/infra", async () => ({ devices: infra.snapshot() }));
+  app.get("/api/infra/:id/history", async (req) => {
+    const { id } = req.params as { id: string };
+    const { hours } = z.object({ hours: z.coerce.number().min(1).max(24).default(6) }).parse(req.query);
+    return infra.historyOf(id, hours);
+  });
+  app.get("/api/infra/config", { preHandler: need("admin") }, async () => ({ infra: config.get().infra, tokens: tokenFlags() }));
+  app.put("/api/infra/config", { preHandler: need("admin") }, async (req) => {
+    const body = z.object({ infra: InfraConfigSchema, tokens: z.record(z.string().max(200)).default({}) }).parse(req.body);
+    const ids = body.infra.devices.map((d) => d.id);
+    if (new Set(ids).size !== ids.length || ids.includes("host")) throw new InfraError("device ids must be unique and not 'host'");
+    await config.set({ ...config.get(), infra: body.infra });
+    await secrets.setAgentTokens(body.tokens, ids);
+    hub.send("config", config.get());
+    void infra.pollAll();
+    return { infra: config.get().infra, tokens: tokenFlags() };
+  });
+  app.post("/api/infra/refresh", { preHandler: need("control") }, async (req) => {
+    const { id } = z.object({ id: z.string().max(32).optional() }).parse(req.body ?? {});
+    await infra.refresh(id);
+    return { devices: infra.snapshot() };
+  });
+  app.post("/api/infra/:id/wake", { preHandler: need("control") }, async (req) => {
+    await infra.wake((req.params as { id: string }).id);
+    return { ok: true };
+  });
+  app.post("/api/infra/:id/restart", { preHandler: need("admin") }, async (req) => {
+    const { service } = z.object({ service: z.string().max(64) }).parse(req.body);
+    await infra.restart((req.params as { id: string }).id, service);
+    return { ok: true };
+  });
+
+  // Energy (Home Assistant sensors + statistics).
+  app.get("/api/energy", async () => energy.get());
 
   const webDist = opts.webDist ? path.resolve(opts.webDist) : undefined;
   if (webDist && existsSync(path.join(webDist, "index.html"))) {

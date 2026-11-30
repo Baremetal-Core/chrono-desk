@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SystemStatus } from "@chrono-desk/shared";
-import { haTiles, hostDevice, mockScenario, resolveLayout, rowWeights } from "./model";
+import { haTiles, mockScenario, resolveLayout, rowWeights } from "./model";
 
 const registry = { clock: { sizes: [5, 7, 12] }, weather: { sizes: [5] }, "home-assistant": { sizes: [12] } };
 
@@ -41,30 +40,6 @@ describe("dashboard layout", () => {
 });
 
 describe("dashboard data mapping", () => {
-  const sys: SystemStatus = {
-    hostname: "falcon",
-    uptimeSec: 10,
-    load: [0.5, 0.4, 0.3],
-    cpuPercent: null,
-    cpuTempC: null,
-    memTotal: 1000,
-    memUsed: 250,
-    diskTotal: null,
-    diskUsed: null,
-    nodeVersion: "v22",
-    appVersion: "0.1.0",
-  };
-
-  it("never reports missing metrics as zero", () => {
-    const d = hostDevice(sys, null, 123)!;
-    expect(d).toMatchObject({ status: "online", cpu: null, tempC: null, disk: null, mem: 25, updatedAt: 123 });
-  });
-
-  it("marks a host whose polls fail as unreachable, not powered off", () => {
-    expect(hostDevice(sys, "HTTP 502", 123)!.status).toBe("unreachable");
-    expect(hostDevice(null, "HTTP 502", 0)).toBeNull();
-  });
-
   it("maps typed Home Assistant entities to tiles", () => {
     const label = { on: "On", off: "Off", unavailable: "N/A", run: "Run", home: "Home", away: "Away", detected: "Detected", clear: "Clear", hvac: (m: string) => `[${m}]` };
     const tiles = haTiles(

@@ -48,6 +48,18 @@ export const IconSystem = ({ size, ...p }: P) => (
     <circle cx="32" cy="44" r="3" fill="currentColor" />
   </svg>
 );
+export const IconServers = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <rect x="10" y="10" width="44" height="18" rx="4" />
+    <rect x="10" y="36" width="44" height="18" rx="4" />
+    <path d="M18 19h.01M18 45h.01M28 19h16M28 45h16" />
+  </svg>
+);
+export const IconEnergy = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M36 6 14 36h16l-4 22 24-32H34l2-20Z" fill="currentColor" fillOpacity={0.15} />
+  </svg>
+);
 export const IconSettings = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
     <circle cx="32" cy="32" r="9" />

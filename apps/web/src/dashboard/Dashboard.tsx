@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { AlertTriangle, CalendarDays, ChevronRight, Clock3, CloudSun, House, Inbox, LayoutDashboard, LayoutGrid, Server, Settings, Wifi, WifiOff, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CalendarDays, ChevronRight, Clock3, CloudSun, House, Inbox, LayoutDashboard, LayoutGrid, Server, Settings, Wifi, WifiOff, Zap, type LucideIcon } from "lucide-react";
 import type { DashboardWidget } from "@chrono-desk/shared";
 import { APPS, type AppId } from "../apps/registry";
 import { useT } from "../i18n";
@@ -17,7 +17,8 @@ const DOCK: { id: AppId; Icon: LucideIcon }[] = [
   { id: "weather", Icon: CloudSun },
   { id: "calendar", Icon: CalendarDays },
   { id: "home", Icon: House },
-  { id: "system", Icon: Server },
+  { id: "infra", Icon: Server },
+  { id: "energy", Icon: Zap },
   { id: "settings", Icon: Settings },
 ];
 

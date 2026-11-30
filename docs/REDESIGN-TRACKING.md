@@ -8,7 +8,7 @@ The existing application remains the baseline; optional integrations must not pr
 | Responsive visual foundation | [#8](https://github.com/Baremetal-Core/chrono-desk/issues/8) | Done (on-device check in #7) | Midnight tokens, responsive Bento grid, dock, widget registry, clearly labelled mock states, reviewed screenshots and touch navigation |
 | Live core integrations | [#9](https://github.com/Baremetal-Core/chrono-desk/issues/9) | Done (real HA calendars untested) | Real clock, calendar and weather; extended forecast; compatible settings and offline behavior |
 | Authentication and Home Assistant | [#10](https://github.com/Baremetal-Core/chrono-desk/issues/10) | Done (real HA + Note 20 pairing untested) | Authenticated and authorized controls, real-time HA updates, protected secrets and tested failures |
-| Infrastructure and energy | [#11](https://github.com/Baremetal-Core/chrono-desk/issues/11) | Not started | Configurable providers, safe actions, meaningful unknown states, energy and tariff views |
+| Infrastructure and energy | [#11](https://github.com/Baremetal-Core/chrono-desk/issues/11) | Done (real machines/HA energy untested; MQTT not implemented) | Configurable providers, safe actions, meaningful unknown states, energy and tariff views |
 | Media providers | [#12](https://github.com/Baremetal-Core/chrono-desk/issues/12) | Not started | Capability-aware providers and controls; Android companion feasibility evaluated |
 | Customization and modes | [#13](https://github.com/Baremetal-Core/chrono-desk/issues/13) | Not started | Layout profiles, themes, optional automatic modes, compact and immersive faces |
 | Reliability and deployment | [#14](https://github.com/Baremetal-Core/chrono-desk/issues/14) | Not started | Reconnection, security, documentation, physical DeX profiling and soak verified |
@@ -89,6 +89,26 @@ faces and DeX verification respectively.
   browser read-only and receiving live pushes; SSE verified through Caddy 2.11 with `encode zstd gzip`.
 - Not verified: the real Home Assistant on falcon, pairing on the Note 20, behaviour across Tailscale serve.
 - Migration: after deploying, every display is read-only until paired (see runbook §7.5).
+
+### #11 Infrastructure and energy — done
+
+- Shared config `infra` (≤ 12 machines) and `energy`; `appOrder` migration appends new apps to old configs.
+- `infra.ts`: 30 s server-side checks (TCP, HTTP health, metrics), 24 h in-memory history, statuses with
+  evidence (offline only via an HA power entity), explicit reasons, Wake-on-LAN from the server, agent service
+  restart (double allow-list, admin, confirm). Providers: this host (CPU, MemAvailable, disk, temp, net),
+  `agent/chrono-agent.py` (stdlib Python, token, constant-time compare, no shell), node_exporter text, HA sensors.
+- `energy.ts`: live power, daily/hourly kWh from HA long-term statistics over the WebSocket, tiered/flat tariff
+  with VAT; costs always labelled as estimates.
+- UI: Infrastructure app (list, details, 6 h CPU/RAM/temperature/network charts with gaps for missing data,
+  actions), Energy app (measured power, today/month with estimated cost, 30-day bars, tariff line), dashboard
+  energy tiles and live infra (SSE), Settings → Servers / Energy, dock and launcher entries.
+- Evidence: 32 server tests (node_exporter/agent/net-dev parsing, rates and counter resets, magic packets, status
+  rules, tiered cost, statistics grouping, real TCP + agent + UDP WoL + role checks, energy via fake HA WebSocket)
+  and 39 web tests; the real agent run locally (auth, honest nulls, service health, restart refusal); end-to-end
+  screenshots against the real agent, an unreachable TEST-NET host, a refused port and a fake HA with statistics
+  (hand-checked tiered cost); layout re-checked at 1920×1080, 1280×800, 390×844.
+- Not done / not verified: MQTT provider (not implemented), real BeagleBone/OptiPlex/Ryzen, Wake-on-LAN on real
+  hardware, energy against the real Home Assistant.
 
 ## Dependencies and safeguards
 

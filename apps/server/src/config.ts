@@ -49,10 +49,11 @@ export class ConfigStore {
   }
 }
 
-/** Home Assistant token storage; env HA_TOKEN wins. Never expose the value. */
+/** Secrets: the Home Assistant token (env HA_TOKEN wins) and metrics-agent tokens. Values are never exposed. */
 export class SecretStore {
   private readonly file: string;
   private token = "";
+  private agents: Record<string, string> = {};
 
   constructor(
     dataDir: string,
@@ -62,8 +63,14 @@ export class SecretStore {
   }
 
   async load(): Promise<void> {
-    const raw = (await readJson(this.file)) as { haToken?: unknown } | undefined;
+    const raw = (await readJson(this.file)) as { haToken?: unknown; agentTokens?: unknown } | undefined;
     this.token = typeof raw?.haToken === "string" ? raw.haToken : "";
+    const a = raw?.agentTokens;
+    this.agents = a && typeof a === "object" ? Object.fromEntries(Object.entries(a).filter(([, v]) => typeof v === "string")) as Record<string, string> : {};
+  }
+
+  private persist(): Promise<void> {
+    return writeAtomic(this.file, JSON.stringify({ haToken: this.token, agentTokens: this.agents }) + "\n", 0o600);
   }
 
   getHaToken(): string {
@@ -75,7 +82,26 @@ export class SecretStore {
   }
 
   async setHaToken(token: string): Promise<void> {
-    await writeAtomic(this.file, JSON.stringify({ haToken: token }) + "\n", 0o600);
     this.token = token;
+    await this.persist();
+  }
+
+  getAgentToken(deviceId: string): string {
+    return this.agents[deviceId] ?? "";
+  }
+
+  agentTokenSet(deviceId: string): boolean {
+    return !!this.agents[deviceId];
+  }
+
+  /** Sets ("" clears) tokens and drops those of devices that no longer exist. */
+  async setAgentTokens(patch: Record<string, string>, keep: string[]): Promise<void> {
+    const next: Record<string, string> = {};
+    for (const id of keep) {
+      const v = id in patch ? patch[id]! : this.agents[id];
+      if (v) next[id] = v;
+    }
+    this.agents = next;
+    await this.persist();
   }
 }

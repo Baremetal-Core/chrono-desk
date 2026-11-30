@@ -201,6 +201,13 @@ export class HaService {
     }
   }
 
+  /** Current states of some entities (live or REST); entities HA does not know are absent. */
+  async statesFor(ids: string[]): Promise<Map<string, HaState>> {
+    const want = new Set(ids.filter(Boolean));
+    if (!want.size || !this.conn()) return new Map();
+    return new Map((await this.states()).filter((s) => want.has(s.entity_id)).map((s) => [s.entity_id, s]));
+  }
+
   async listEntities(): Promise<HaEntity[]> {
     return filterSelectable(await this.states());
   }

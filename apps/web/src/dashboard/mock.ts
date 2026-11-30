@@ -58,13 +58,15 @@ export function mockMedia(scenario: MockScenario): MediaInfo | null {
 export function mockServers(now: number, scenario: MockScenario): InfraDevice[] {
   const ago = (min: number) => now - min * 60_000;
   const degraded = scenario === "degraded";
+  const none = { swap: null, uptimeSec: null, netRxBps: null, netTxBps: null, services: [], checkedAt: now, wakingUntil: null, reason: null };
+  const acts = (wake = false) => ({ wake, restart: [], managementUrl: null });
   return [
-    { id: "falcon", name: "falcon", kind: "pi", status: "online", cpu: 23, mem: 41, disk: 38, tempC: 52, load: 0.62, updatedAt: ago(0) },
-    { id: "beagle", name: "beaglebone", kind: "board", status: degraded ? "degraded" : "online", cpu: degraded ? 96 : 34, mem: 72, disk: 81, tempC: degraded ? 71 : 48, load: degraded ? 3.9 : 0.8, updatedAt: ago(0) },
+    { ...none, id: "falcon", name: "falcon", kind: "pi", status: "online", cpu: 23, mem: 41, disk: 38, tempC: 52, load: 0.62, uptimeSec: 86_400 * 12, netRxBps: 120_000, netTxBps: 40_000, lastSeen: ago(0), actions: acts() },
+    { ...none, id: "beagle", name: "beaglebone", kind: "board", status: degraded ? "degraded" : "online", reason: degraded ? "cpu 96%" : null, cpu: degraded ? 96 : 34, mem: 72, disk: 81, tempC: degraded ? 71 : 48, load: degraded ? 3.9 : 0.8, lastSeen: ago(0), actions: acts() },
     degraded
-      ? { id: "optiplex", name: "optiplex", kind: "server", status: "unreachable", cpu: null, mem: null, disk: null, tempC: null, load: null, updatedAt: ago(7) }
-      : { id: "optiplex", name: "optiplex", kind: "server", status: "online", cpu: 12, mem: 63, disk: 67, tempC: null, load: 0.4, updatedAt: ago(1) },
-    { id: "ryzen", name: "ryzen", kind: "workstation", status: "offline", cpu: null, mem: null, disk: null, tempC: null, load: null, updatedAt: ago(184) },
+      ? { ...none, id: "optiplex", name: "optiplex", kind: "server", status: "unreachable", reason: "tcp 22: timeout", cpu: null, mem: null, disk: null, tempC: null, load: null, lastSeen: ago(7), actions: acts(true) }
+      : { ...none, id: "optiplex", name: "optiplex", kind: "server", status: "online", cpu: 12, mem: 63, disk: 67, tempC: null, load: 0.4, lastSeen: ago(1), actions: acts(true) },
+    { ...none, id: "ryzen", name: "ryzen", kind: "workstation", status: "offline", cpu: null, mem: null, disk: null, tempC: null, load: null, lastSeen: ago(184), actions: acts(true) },
   ];
 }
 

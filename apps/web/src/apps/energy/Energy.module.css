@@ -1,0 +1,83 @@
+.app {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 32px 64px;
+  color: var(--md-text);
+  font-variant-numeric: tabular-nums;
+}
+.msg {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 0 200px;
+  text-align: center;
+  font-size: 36px;
+  color: var(--md-text-2);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 30px 36px;
+  border-radius: 28px;
+  background: var(--md-card);
+}
+.label {
+  font-size: 26px;
+  color: var(--md-text-2);
+}
+.label em,
+.cost em {
+  margin-left: 8px;
+  font-size: 20px;
+  font-style: normal;
+  color: var(--md-text-3);
+}
+.big {
+  font-size: 84px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--md-warm);
+}
+.cost {
+  font-size: 30px;
+  font-style: italic;
+  color: var(--md-text);
+}
+.chart {
+  flex: 1;
+  padding: 28px 36px;
+  border-radius: 28px;
+  background: var(--md-card);
+}
+.chart h3 {
+  margin: 0 0 20px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--md-text-2);
+}
+.none {
+  font-size: 40px;
+  color: var(--md-text-3);
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  font-size: 22px;
+  color: var(--md-text-3);
+}
+.error {
+  color: var(--md-warning);
+}

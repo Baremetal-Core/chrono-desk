@@ -1,0 +1,153 @@
+import type { EnergyConfig, EnergyPayload } from "@chrono-desk/shared";
+import type { ConfigStore } from "./config.js";
+import type { HaService } from "./ha.js";
+import type { HaLive } from "./ha-live.js";
+
+const STATS_TTL_MS = 5 * 60_000;
+
+/**
+ * Estimated cost (incl. VAT) of `kwh` in a billing month. Tiered tariffs use cumulative monthly blocks
+ * (`upTo` in kWh, last block `upTo: null`), like EVN's residential prices. null without a tariff.
+ */
+export function energyCost(kwh: number, cfg: Pick<EnergyConfig, "tariff" | "flatPrice" | "tiers" | "vatPercent">): number | null {
+  if (cfg.tariff === "none" || kwh < 0) return null;
+  let cost = 0;
+  if (cfg.tariff === "flat") cost = kwh * cfg.flatPrice;
+  else {
+    if (!cfg.tiers.length) return null;
+    let rest = kwh;
+    let lower = 0;
+    for (const t of cfg.tiers) {
+      const cap = t.upTo == null ? Infinity : Math.max(0, t.upTo - lower);
+      const use = Math.min(rest, cap);
+      cost += use * t.price;
+      rest -= use;
+      if (t.upTo != null) lower = t.upTo;
+      if (rest <= 0) break;
+    }
+    if (rest > 0) cost += rest * cfg.tiers[cfg.tiers.length - 1]!.price; // beyond the last block
+  }
+  return cost * (1 + cfg.vatPercent / 100);
+}
+
+const fmtCache = new Map<string, Intl.DateTimeFormat>();
+function dayKey(ms: number, tz: string): string {
+  let f = fmtCache.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+    fmtCache.set(tz, f);
+  }
+  return f.format(ms); // YYYY-MM-DD
+}
+
+/** Instant of local midnight of the day containing `ms` in `tz`. */
+export function localMidnight(ms: number, tz: string): number {
+  const [y, mo, d] = dayKey(ms, tz).split("-").map(Number);
+  const guess = Date.UTC(y!, mo! - 1, d!);
+  const offset = (at: number) => {
+    const p = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }).formatToParts(at);
+    const o: Record<string, number> = {};
+    for (const x of p) if (x.type !== "literal") o[x.type] = Number(x.value);
+    return Date.UTC(o.year!, o.month! - 1, o.day!, o.hour! % 24, o.minute!, o.second!) - (at - (at % 1000));
+  };
+  return guess - offset(guess - offset(guess));
+}
+
+/** Daily totals from `recorder/statistics_during_period` rows (start in ms or ISO; `change` in kWh). */
+export function dailyFromStatistics(rows: unknown, tz: string): { day: string; kwh: number }[] {
+  if (!Array.isArray(rows)) return [];
+  const byDay = new Map<string, number>();
+  for (const r of rows as { start?: number | string; change?: number | null }[]) {
+    const start = typeof r.start === "number" ? r.start : typeof r.start === "string" ? Date.parse(r.start) : NaN;
+    if (!Number.isFinite(start) || typeof r.change !== "number" || !Number.isFinite(r.change)) continue;
+    const k = dayKey(start, tz);
+    byDay.set(k, (byDay.get(k) ?? 0) + Math.max(0, r.change));
+  }
+  return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, kwh]) => ({ day, kwh }));
+}
+
+/**
+ * Power (W, instantaneous, measured), energy today / this month / last 31 days (kWh, from Home Assistant's
+ * long-term statistics, so meter resets and units are handled by HA) and the estimated cost.
+ */
+export class EnergyService {
+  private stats: { at: number; key: string; daily: { day: string; kwh: number }[]; today: number | null } | null = null;
+
+  constructor(
+    private readonly config: ConfigStore,
+    private readonly ha: HaService,
+    private readonly live: HaLive,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  invalidate(): void {
+    this.stats = null;
+  }
+
+  private async statistics(entity: string, tz: string) {
+    const key = `${entity}|${tz}`;
+    if (this.stats && this.stats.key === key && this.now() - this.stats.at < STATS_TTL_MS) return this.stats;
+    const t = this.now();
+    const today0 = localMidnight(t, tz);
+    const start = localMidnight(today0 - 30 * 86_400_000, tz);
+    const base = { type: "recorder/statistics_during_period", statistic_ids: [entity], types: ["change"], units: { energy: "kWh" } };
+    const [days, hours] = await Promise.all([
+      this.live.call<Record<string, unknown[]>>({ ...base, start_time: new Date(start).toISOString(), period: "day" }),
+      this.live.call<Record<string, unknown[]>>({ ...base, start_time: new Date(today0).toISOString(), period: "hour" }),
+    ]);
+    const todayKey = dayKey(t, tz);
+    const daily = dailyFromStatistics(days?.[entity], tz).filter((d) => d.day !== todayKey);
+    const hourly = dailyFromStatistics(hours?.[entity], tz).find((d) => d.day === todayKey);
+    // No hourly bucket yet today: 0 if the sensor has statistics at all (just after midnight), else unknown.
+    const hasStats = (days?.[entity]?.length ?? 0) > 0 || (hours?.[entity]?.length ?? 0) > 0;
+    const today = hourly ? hourly.kwh : hasStats ? 0 : null;
+    if (today != null) daily.push({ day: todayKey, kwh: today });
+    this.stats = { at: t, key, daily, today };
+    return this.stats;
+  }
+
+  async get(): Promise<EnergyPayload> {
+    const cfg = this.config.get().energy;
+    const tz = this.config.get().timezone;
+    const t = this.now();
+    const base: EnergyPayload = { configured: false, error: null, powerW: null, todayKwh: null, monthKwh: null, daily: [], currency: cfg.currency, todayCost: null, monthCost: null, fetchedAt: t };
+    if (!cfg.powerEntity && !cfg.energyEntity) return base;
+    const out: EnergyPayload = { ...base, configured: true };
+    const errors: string[] = [];
+
+    if (cfg.powerEntity) {
+      try {
+        const s = (await this.ha.statesFor([cfg.powerEntity])).get(cfg.powerEntity);
+        const v = s ? Number(s.state) : NaN;
+        const unit = String(s?.attributes?.unit_of_measurement ?? "W");
+        if (Number.isFinite(v) && s?.state.trim() !== "") out.powerW = unit.toLowerCase() === "kw" ? v * 1000 : v;
+        else errors.push("power sensor unavailable");
+      } catch (e) {
+        errors.push(e instanceof Error ? e.message : String(e));
+      }
+    }
+
+    if (cfg.energyEntity) {
+      try {
+        const st = await this.statistics(cfg.energyEntity, tz);
+        out.daily = st.daily;
+        out.todayKwh = st.today;
+        const month = dayKey(t, tz).slice(0, 7);
+        const inMonth = st.daily.filter((d) => d.day.startsWith(month));
+        out.monthKwh = inMonth.length ? inMonth.reduce((a, d) => a + d.kwh, 0) : null;
+        if (out.monthKwh != null) {
+          out.monthCost = energyCost(out.monthKwh, cfg);
+          if (out.todayKwh != null) {
+            const before = energyCost(out.monthKwh - out.todayKwh, cfg);
+            out.todayCost = out.monthCost != null && before != null ? out.monthCost - before : null;
+          }
+        }
+        if (!st.daily.length) errors.push("no statistics for the energy sensor (it needs state_class total or total_increasing)");
+      } catch (e) {
+        errors.push(e instanceof Error ? e.message : String(e));
+      }
+    }
+    out.error = errors.length ? errors.join("; ") : null;
+    return out;
+  }
+}

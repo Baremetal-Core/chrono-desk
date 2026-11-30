@@ -31,7 +31,7 @@ export function Launcher({ onOpen, onDashboard }: { onOpen: (id: AppId) => void;
           onClick={onDashboard}
         >
           <span className={styles.icon}>
-            <LayoutDashboard size={120} strokeWidth={1.6} />
+            <LayoutDashboard size={100} strokeWidth={1.6} />
           </span>
           <span className={styles.name}>{t("dashboard")}</span>
         </motion.button>
@@ -50,7 +50,7 @@ export function Launcher({ onOpen, onDashboard }: { onOpen: (id: AppId) => void;
               onClick={() => onOpen(id)}
             >
               <motion.span layoutId={`icon-${id}`} className={styles.icon}>
-                <app.Icon size={130} />
+                <app.Icon size={110} />
               </motion.span>
               <span className={styles.name}>{t(app.nameKey)}</span>
             </motion.button>

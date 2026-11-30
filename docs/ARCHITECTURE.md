@@ -76,6 +76,16 @@ their event stream is down. Streams close while the page is hidden. Caddy passes
 Commands are explicit, validated actions (`POST /api/ha/action`): the UI shows the *confirmed* state with a
 "Sending…" marker until Home Assistant reports a change, "Not confirmed" after 8 s, or the refusal reason.
 
+## Infrastructure and energy
+
+`infra.ts` polls monitored machines from the server every 30 s (TCP, HTTP, metrics providers in `metrics.ts`:
+this host, the dependency-free `agent/chrono-agent.py`, Prometheus `node_exporter` text, Home Assistant sensors).
+Counters become rates between samples; missing values stay `null`. Status derivation is a pure function: a
+machine is only "powered off" when a Home Assistant power entity says so. Wake-on-LAN is sent from the server (UDP
+broadcast), never from a browser. Service restarts go to the agent and need both allow-lists, the admin role and
+a confirmation. `energy.ts` reads power live and kWh from Home Assistant's long-term statistics over the existing
+WebSocket (request/response calls in `ha-live.ts`), and estimates cost with a pure flat/tiered tariff function.
+
 ## Security notes
 
 * The HA token is write-only through the API and absent from every response and log.
@@ -89,4 +99,6 @@ Commands are explicit, validated actions (`POST /api/ha/action`): the UI shows t
 * **CSRF**: state-changing requests need `X-Chrono-Desk: 1` (never sent cross-origin without a CORS preflight,
   which the server does not grant) and a same-origin `Origin`, on top of SameSite=Strict.
 * No arbitrary commands: Home Assistant actions are an allow-list checked against the entity's domain and
-  attributes, limited to configured entities.
+  attributes, limited to configured entities. Infrastructure actions are Wake-on-LAN, refresh and restarting a
+  doubly allow-listed service; there is no shutdown/reboot/shell endpoint. Device URLs are admin-configured,
+  http(s) only, without following redirects, with size and time limits. Agent tokens are write-only.

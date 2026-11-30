@@ -9,6 +9,73 @@ export const HaCustomSchema = z.object({
   icon: z.enum(HA_ICONS).optional(),
 });
 
+export const APP_IDS = ["clock", "weather", "calendar", "home", "infra", "energy", "system", "settings"] as const;
+export type AppIdShared = (typeof APP_IDS)[number];
+
+const httpUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .refine((v) => v === "" || /^https?:\/\/[^\s]+$/.test(v), "must be an http(s) URL");
+const MAC_RE = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
+
+/** A monitored machine. Secrets (agent tokens) live in secrets.json, keyed by device id. */
+export const InfraDeviceSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,32}$/),
+  name: z.string().trim().min(1).max(40),
+  kind: z.enum(["pi", "board", "server", "workstation"]).default("server"),
+  /** Hostname or IP used for the TCP reachability check. */
+  host: z.string().trim().max(253).default(""),
+  tcpPort: z.number().int().min(1).max(65535).nullable().default(22),
+  /** Optional HTTP health URL (any response < 500 counts as up). */
+  healthUrl: httpUrl.default(""),
+  metrics: z
+    .object({
+      provider: z.enum(["none", "agent", "prometheus", "ha"]).default("none"),
+      /** Agent or node_exporter URL. */
+      url: httpUrl.default(""),
+      /** Home Assistant sensors (provider "ha"). */
+      cpuEntity: z.string().max(80).default(""),
+      memEntity: z.string().max(80).default(""),
+      tempEntity: z.string().max(80).default(""),
+    })
+    .default({}),
+  /** HA switch/binary_sensor that confirms power (off = powered off, not just unreachable). */
+  powerEntity: z.string().max(80).default(""),
+  wol: z
+    .object({
+      mac: z.string().trim().refine((v) => v === "" || MAC_RE.test(v), "MAC like aa:bb:cc:dd:ee:ff").default(""),
+      broadcast: z.string().trim().max(45).default("255.255.255.255"),
+      port: z.number().int().min(1).max(65535).default(9),
+    })
+    .default({}),
+  managementUrl: httpUrl.default(""),
+  /** Services the agent may restart on request (the agent has its own allow-list too). */
+  services: z.array(z.string().regex(/^[A-Za-z0-9@._-]{1,64}$/)).max(10).default([]),
+});
+export type InfraDeviceConfig = z.infer<typeof InfraDeviceSchema>;
+
+export const InfraConfigSchema = z.object({
+  /** Show the Chrono Desk host itself (metrics from this server). */
+  showHost: z.boolean().default(true),
+  devices: z.array(InfraDeviceSchema).max(12).default([]),
+});
+
+const TierSchema = z.object({ upTo: z.number().positive().nullable(), price: z.number().min(0) });
+export const EnergyConfigSchema = z.object({
+  /** Instantaneous power sensor (W or kW). */
+  powerEntity: z.string().max(80).default(""),
+  /** Energy sensor (kWh/Wh), ideally state_class total_increasing, for today / month / history. */
+  energyEntity: z.string().max(80).default(""),
+  currency: z.string().regex(/^[A-Z]{3}$/).default("VND"),
+  /** flat: one price per kWh; tiered: monthly blocks (e.g. EVN residential). Prices exclude VAT. */
+  tariff: z.enum(["none", "flat", "tiered"]).default("none"),
+  flatPrice: z.number().min(0).default(0),
+  tiers: z.array(TierSchema).max(10).default([]),
+  vatPercent: z.number().min(0).max(100).default(0),
+});
+export type EnergyConfig = z.infer<typeof EnergyConfigSchema>;
+
 /** Shared (server-side) configuration. Never contains secrets. */
 export const SharedConfigSchema = z.object({
   language: z.enum(["vi", "en"]).default("vi"),
@@ -28,9 +95,13 @@ export const SharedConfigSchema = z.object({
       custom: z.record(HaCustomSchema).default({}),
     })
     .default({}),
+  // Apps added in later versions are appended to orders saved by older ones.
   appOrder: z
-    .array(z.enum(["clock", "weather", "calendar", "home", "system", "settings"]))
-    .default(["clock", "weather", "calendar", "home", "system", "settings"]),
+    .array(z.enum(APP_IDS))
+    .default([...APP_IDS])
+    .transform((o) => [...new Set(o), ...APP_IDS.filter((id) => !o.includes(id))]),
+  infra: InfraConfigSchema.default({}),
+  energy: EnergyConfigSchema.default({}),
   showLunar: z.boolean().default(true),
   showHolidays: z.boolean().default(true),
   /** Home Assistant calendar entities shown as upcoming events (optional; needs Home Assistant). */
@@ -215,6 +286,59 @@ export interface SystemStatus {
   diskUsed: number | null;
   nodeVersion: string;
   appVersion: string;
+}
+
+export type DeviceStatus = "online" | "degraded" | "sleeping" | "offline" | "unreachable" | "unknown";
+
+/** Live view of a monitored machine. Metrics are null when the provider does not report them (never 0). */
+export interface InfraDeviceState {
+  id: string;
+  name: string;
+  kind: InfraDeviceConfig["kind"];
+  status: DeviceStatus;
+  /** Why the status is what it is, e.g. "tcp 22 refused", "agent: HTTP 401". */
+  reason: string | null;
+  cpu: number | null;
+  mem: number | null;
+  swap: number | null;
+  disk: number | null;
+  tempC: number | null;
+  load: number | null;
+  uptimeSec: number | null;
+  netRxBps: number | null;
+  netTxBps: number | null;
+  services: { name: string; ok: boolean }[];
+  /** Last time any check succeeded / metrics were read. */
+  lastSeen: number | null;
+  checkedAt: number | null;
+  /** A Wake-on-LAN packet was sent; the UI shows "waking" until this time or until the device is up. */
+  wakingUntil: number | null;
+  actions: { wake: boolean; restart: string[]; managementUrl: string | null };
+}
+/** GET /api/infra */
+export interface InfraPayload {
+  devices: InfraDeviceState[];
+}
+/** GET /api/infra/:id/history?hours= — samples every 30 s, downsampled to ≤ 240 points. */
+export interface InfraHistory {
+  id: string;
+  points: { t: number; cpu: number | null; mem: number | null; tempC: number | null; rx: number | null; tx: number | null }[];
+}
+
+/** GET /api/energy. Measured values come from sensors; cost is always an estimate. */
+export interface EnergyPayload {
+  configured: boolean;
+  error: string | null;
+  powerW: number | null;
+  todayKwh: number | null;
+  monthKwh: number | null;
+  /** Daily consumption for the last 31 days (oldest first), from Home Assistant statistics. */
+  daily: { day: string; kwh: number }[];
+  currency: string;
+  /** Estimated cost; null when no tariff is set. */
+  todayCost: number | null;
+  monthCost: number | null;
+  fetchedAt: number;
 }
 
 /** GET /api/health */

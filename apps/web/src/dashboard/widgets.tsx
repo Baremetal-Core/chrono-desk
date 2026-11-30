@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType } from "react";
-import type { SystemStatus, WeatherPayload, WidgetType } from "@chrono-desk/shared";
+import type { EnergyPayload, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
   CalendarClock,
@@ -35,12 +35,13 @@ import { aqiColor, describeWeather, iconFor } from "../core/wmo";
 import { useT, type Key } from "../i18n";
 import { useDevice } from "../settings/device";
 import { useEffective } from "../settings/effective";
-import { usePolling } from "../settings/usePolling";
 import { useWeather } from "../settings/useWeather";
 import { useCalendarEvents } from "../settings/useCalendar";
+import { useEnergy } from "../settings/useEnergy";
+import { kwhText, moneyText, wattText } from "../core/units";
 import { WeatherGlyph } from "../ui/icons";
 import { mockEvents, mockHome, mockMedia, mockServers, mockWeather, type MediaInfo } from "./mock";
-import { haTiles, hostDevice, minutesSince, type DeviceStatus, type HomeTile, type InfraDevice, type MockScenario, type WidgetState } from "./model";
+import { haTiles, minutesSince, type DeviceStatus, type HomeTile, type InfraDevice, type MockScenario, type WidgetState } from "./model";
 import { useTileLabels } from "./labels";
 import { tileIcon } from "../ui/haIcons";
 import { useAuth } from "../settings/auth";
@@ -289,12 +290,12 @@ const KIND_ICON: Record<InfraDevice["kind"], LucideIcon> = { pi: Cpu, board: Gau
 function useInfraData(mock: MockScenario | null): WidgetState<InfraDevice[]> {
   const t = useT();
   const now = useClockMinute().ms;
-  const { data, error, at } = usePolling<SystemStatus>("/api/system", 15_000, !mock);
+  const { infra } = useLive();
   if (mock === "offline") return { status: "error", message: t("integrationsDown") };
   if (mock) return { status: "ready", data: mockServers(now, mock) };
-  const host = hostDevice(data, error, at);
-  if (!host) return error ? { status: "error", message: t("serverUnreachable") } : { status: "loading" };
-  return { status: "ready", data: [host], stale: !!error };
+  if (!infra) return { status: "loading" };
+  if (!infra.devices.length) return { status: "empty", message: t("dashboardNoServers"), action: { label: "appSettings", app: "settings" } };
+  return { status: "ready", data: infra.devices };
 }
 
 function Meter({ label, Icon, value, className = "" }: { label: string; Icon: LucideIcon; value: number | null; className?: string }) {
@@ -319,7 +320,7 @@ function InfraView({ data }: WidgetViewProps<InfraDevice[]>) {
       {data.map((d) => {
         const Icon = KIND_ICON[d.kind];
         const live = d.status === "online" || d.status === "degraded";
-        const mins = minutesSince(d.updatedAt, now);
+        const mins = minutesSince(d.lastSeen, now);
         return (
           <div key={d.id} className={s.server} data-status={d.status}>
             <div className={s.serverHead}>
@@ -334,10 +335,13 @@ function InfraView({ data }: WidgetViewProps<InfraDevice[]>) {
             <Meter label="RAM" Icon={MemoryStick} value={live ? d.mem : null} />
             <Meter label="Disk" Icon={HardDrive} value={live ? d.disk : null} className={s.meterDisk} />
             <div className={s.serverFoot}>
-              <span>
-                <Thermometer size={14} />
-                {live && d.tempC != null ? `${Math.round(d.tempC)}°C` : "—"}
-              </span>
+              {!live && <span className={s.footStatus}>{d.wakingUntil && d.wakingUntil > now ? t("infraWaking") : t(STATUS_KEY[d.status])}</span>}
+              {live && (
+                <span>
+                  <Thermometer size={14} />
+                  {d.tempC != null ? `${Math.round(d.tempC)}°C` : "—"}
+                </span>
+              )}
               {live && d.load != null && (
                 <span className={s.loadAvg}>
                   {t("load")} {d.load.toFixed(2)}
@@ -365,13 +369,26 @@ function useHomeData(mock: MockScenario | null): WidgetState<HomeData> {
   const c = useClockMinute();
   const labels = useTileLabels();
   const { ha } = useLive();
+  const { energy } = useEnergy(!mock);
   if (mock === "offline") return { status: "error", message: t("integrationsDown") };
   if (mock) return { status: "ready", data: { tiles: mockHome(mock, c.lang), live: false } };
   if (!ha) return { status: "loading" };
   if (!ha.configured) return { status: "empty", message: t("dashboardNoHome"), action: { label: "appSettings", app: "settings" } };
   if (ha.error) return { status: "error", message: ha.error.startsWith("Home Assistant") ? ha.error : t("haUnreachable", { e: ha.error }) };
-  if (!ha.entities.length) return { status: "empty", message: t("haNoDevices") };
-  return { status: "ready", data: { tiles: haTiles(ha.entities, labels), live: true } };
+  const extra = energyTiles(energy, t, c.lang);
+  if (!ha.entities.length && !extra.length) return { status: "empty", message: t("haNoDevices") };
+  return { status: "ready", data: { tiles: [...extra, ...haTiles(ha.entities, labels)], live: true } };
+}
+
+/** Summary tiles from the energy service: measured power, today's energy, the month's estimated cost. */
+function energyTiles(e: EnergyPayload | null, t: ReturnType<typeof useT>, lang: "vi" | "en"): HomeTile[] {
+  if (!e?.configured) return [];
+  const base = { active: false, unavailable: false, toggleable: false, icon: null };
+  const out: HomeTile[] = [];
+  if (e.powerW != null) out.push({ ...base, id: "energy:power", name: t("powerNow"), kind: "power", value: wattText(e.powerW), detail: t("measuredTag") });
+  if (e.todayKwh != null) out.push({ ...base, id: "energy:today", name: t("energyToday"), kind: "energy", value: kwhText(e.todayKwh), detail: e.todayCost != null ? `~${moneyText(e.todayCost, e.currency, lang)} · ${t("estimatedTag")}` : undefined, estimated: e.todayCost != null });
+  if (e.monthCost != null) out.push({ ...base, id: "energy:month", name: t("energyCostMonth"), kind: "energy", value: `~${moneyText(e.monthCost, e.currency, lang)}`, detail: kwhText(e.monthKwh), estimated: true });
+  return out;
 }
 
 function HomeView({ data }: WidgetViewProps<HomeData>) {
@@ -470,7 +487,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     sizes: [6, 7, 8, 12],
     rowWeight: 1,
     minHeight: 260,
-    app: "system",
+    app: "infra",
     options: z.object({}),
     useData: useInfraData,
     View: InfraView,

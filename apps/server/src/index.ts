@@ -30,6 +30,7 @@ const app = await buildApp({
   logger: true,
   startWeather: true,
   haLive: true,
+  infraPolling: true,
 });
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {

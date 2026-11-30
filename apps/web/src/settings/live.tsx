@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { HaStatus, SharedConfig } from "@chrono-desk/shared";
+import type { HaStatus, InfraPayload, SharedConfig } from "@chrono-desk/shared";
 import { api } from "./api";
 import { useShared } from "./shared";
 
 export interface LiveState {
   /** Latest Home Assistant status pushed by the server (or polled while the stream is down). */
   ha: HaStatus | null;
+  /** Monitored machines, pushed after every server-side check (every 30 s). */
+  infra: InfraPayload | null;
   /** True while the event stream is open. */
   streaming: boolean;
   /** Fetch the Home Assistant status now (e.g. right after a command). */
@@ -23,6 +25,7 @@ const POLL_MS = 5000;
 export function LiveProvider({ children }: { children: ReactNode }) {
   const { apply } = useShared();
   const [ha, setHa] = useState<HaStatus | null>(null);
+  const [infra, setInfra] = useState<InfraPayload | null>(null);
   const [streaming, setStreaming] = useState(false);
   const streamingRef = useRef(false);
   const applyRef = useRef(apply);
@@ -31,6 +34,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const refreshHa = useCallback(() => {
     void api<HaStatus>("/api/ha")
       .then(setHa)
+      .catch(() => undefined);
+    void api<InfraPayload>("/api/infra")
+      .then(setInfra)
       .catch(() => undefined);
   }, []);
 
@@ -48,6 +54,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       s.onopen = () => mark(true);
       s.addEventListener("ha", (e) => setHa(JSON.parse((e as MessageEvent).data) as HaStatus));
       s.addEventListener("config", (e) => applyRef.current(JSON.parse((e as MessageEvent).data) as SharedConfig));
+      s.addEventListener("infra", (e) => setInfra(JSON.parse((e as MessageEvent).data) as InfraPayload));
       s.onerror = () => {
         mark(false);
         // The browser retries by itself, except after an HTTP error (e.g. 503): then try again later.
@@ -79,7 +86,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshHa]);
 
-  const value = useMemo(() => ({ ha, streaming, refreshHa }), [ha, streaming, refreshHa]);
+  const value = useMemo(() => ({ ha, infra, streaming, refreshHa }), [ha, infra, streaming, refreshHa]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

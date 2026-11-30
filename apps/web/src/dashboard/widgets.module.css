@@ -418,6 +418,13 @@
   align-items: center;
   gap: 4px;
 }
+.footStatus {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--status);
+}
 .serverFoot .updated {
   display: block;
   min-width: 0;

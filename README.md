@@ -13,7 +13,7 @@ weather, Home Assistant tiles), without the 320×240 / RAM limits.
 | | |
 |---|---|
 | Clock faces | Mechanical flip · Flip calendar · Minimal digital · Mechanical analog · Seven-segment LED · Weather backdrop |
-| Apps | Clock · Weather · Calendar · Smart Home · System monitor · Settings |
+| Apps | Dashboard · Clock · Weather · Calendar · Smart Home · Infrastructure · Energy · System monitor · Settings |
 | Animation profiles | Minimal · Balanced · Cinematic (+ speed 0.5–2×) |
 | Languages | Tiếng Việt · English |
 | Stack | React 19 + TypeScript + Vite + Motion · Fastify (Node 22) · pnpm workspace |
@@ -49,6 +49,7 @@ year-end and leap-day transitions on a virtual clock without touching the system
 apps/web/        React app (faces, apps, shell, animation system, core logic)
 apps/server/     Fastify: static hosting, shared config, weather cache, Home Assistant proxy, system stats
 packages/shared/ zod schema + API types shared by both
+agent/           optional metrics agent for monitored machines (Python, stdlib only)
 deploy/          systemd units, Caddyfile, env example
 scripts/         install / deploy / rollback / backup / restore / healthcheck / status / doctor / logs / soak
 docs/            RUNBOOK, CONFIGURATION, ARCHITECTURE, DEX test checklist

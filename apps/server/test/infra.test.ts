@@ -1,0 +1,257 @@
+import { createSocket } from "node:dgram";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer as createHttp } from "node:http";
+import { createServer as createTcp } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { WebSocketServer } from "ws";
+import type { FastifyInstance } from "fastify";
+import { buildApp } from "../src/app.js";
+import { AuthStore } from "../src/auth.js";
+import { dailyFromStatistics, energyCost, localMidnight } from "../src/energy.js";
+import { deriveStatus, magicPacket, parseAgent, parseNetDev, parsePrometheus, rates } from "../src/metrics.js";
+
+let dir: string;
+let app: FastifyInstance | undefined;
+const closers: (() => Promise<void> | void)[] = [];
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), "chrono-infra-"));
+});
+afterEach(async () => {
+  await app?.close();
+  app = undefined;
+  for (const c of closers.splice(0)) await c();
+  await rm(dir, { recursive: true, force: true });
+});
+
+async function pair(a: FastifyInstance, role: "admin" | "control") {
+  const { code } = await new AuthStore(dir).createCode(role);
+  const res = await a.inject({ method: "POST", url: "/api/auth/pair", headers: { "x-chrono-desk": "1" }, payload: { code, name: role } });
+  return { "x-chrono-desk": "1", cookie: String(res.headers["set-cookie"]).split(";")[0]! };
+}
+
+describe("metrics providers", () => {
+  it("parses node_exporter text and turns counters into rates", () => {
+    const text = (idle: number, user: number, rx: number) =>
+      [
+        "# HELP node_cpu_seconds_total x",
+        `node_cpu_seconds_total{cpu="0",mode="idle"} ${idle}`,
+        `node_cpu_seconds_total{cpu="0",mode="user"} ${user}`,
+        'node_memory_MemTotal_bytes 8e+09',
+        'node_memory_MemAvailable_bytes 6e+09',
+        'node_memory_SwapTotal_bytes 0',
+        'node_filesystem_size_bytes{device="/dev/sda1",fstype="ext4",mountpoint="/"} 1000',
+        'node_filesystem_avail_bytes{device="/dev/sda1",fstype="ext4",mountpoint="/"} 250',
+        'node_filesystem_size_bytes{mountpoint="/boot"} 10',
+        'node_hwmon_temp_celsius{chip="a",sensor="temp1"} 41.5',
+        'node_hwmon_temp_celsius{chip="a",sensor="temp2"} 47',
+        "node_load1 0.42",
+        "node_boot_time_seconds 1000",
+        "node_time_seconds 4600",
+        `node_network_receive_bytes_total{device="eth0"} ${rx}`,
+        'node_network_receive_bytes_total{device="lo"} 999999',
+        'node_network_transmit_bytes_total{device="eth0"} 100',
+      ].join("\n");
+    const a = parsePrometheus(text(100, 100, 1000), 0);
+    expect(a).toMatchObject({ mem: 25, swap: null, disk: 75, tempC: 47, load: 0.42, uptimeSec: 3600, rxBytes: 1000 });
+    const b = parsePrometheus(text(130, 170, 31_000), 10_000);
+    expect(rates(a, b)).toEqual({ cpu: 70, rxBps: 3000, txBps: 0 });
+    expect(rates(undefined, b)).toEqual({ cpu: null, rxBps: null, txBps: null });
+    // A counter reset (reboot) is not a negative rate.
+    expect(rates(b, parsePrometheus(text(1, 1, 10), 20_000)).rxBps).toBeNull();
+  });
+
+  it("parses the agent and keeps missing values null", () => {
+    const s = parseAgent({ cpu: 12.5, mem: 140, swap: null, services: [{ name: "smbd", ok: false }, { bogus: 1 }] }, 5);
+    expect(s).toMatchObject({ cpu: 12.5, mem: 100, swap: null, disk: null, tempC: null, services: [{ name: "smbd", ok: false }] });
+    expect(() => parseAgent("nope", 5)).toThrow();
+  });
+
+  it("sums real interfaces from /proc/net/dev", () => {
+    const dev = [
+      "Inter-|   Receive                                                |  Transmit",
+      " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed",
+      "    lo: 9999 1 0 0 0 0 0 0 9999 1 0 0 0 0 0 0",
+      "  eth0: 1000 10 0 0 0 0 0 0 500 5 0 0 0 0 0 0",
+      " wlan0: 24 1 0 0 0 0 0 0 6 1 0 0 0 0 0 0",
+      "docker0: 77 1 0 0 0 0 0 0 77 1 0 0 0 0 0 0",
+    ].join("\n");
+    expect(parseNetDev(dev)).toEqual({ rx: 1024, tx: 506 });
+    expect(parseNetDev("header\nheader\n")).toBeNull();
+  });
+
+  it("builds Wake-on-LAN magic packets", () => {
+    const p = magicPacket("AA:bb:cc:dd:ee:01");
+    expect(p).toHaveLength(102);
+    expect([...p.subarray(0, 6)]).toEqual([255, 255, 255, 255, 255, 255]);
+    expect(p.subarray(96).toString("hex")).toBe("aabbccddee01");
+    expect(() => magicPacket("zz:bb:cc:dd:ee:01")).toThrow();
+  });
+
+  it("never calls a device off without confirmation", () => {
+    const m = { cpu: 10, tempC: 40, services: [] };
+    expect(deriveStatus({ tcp: true, http: null, metrics: true, power: null }, m)).toBe("online");
+    expect(deriveStatus({ tcp: false, http: null, metrics: null, power: null }, m)).toBe("unreachable");
+    expect(deriveStatus({ tcp: false, http: null, metrics: null, power: false }, m)).toBe("offline");
+    expect(deriveStatus({ tcp: true, http: false, metrics: null, power: null }, m)).toBe("degraded");
+    expect(deriveStatus({ tcp: true, http: null, metrics: true, power: null }, { ...m, tempC: 85 })).toBe("degraded");
+    expect(deriveStatus({ tcp: true, http: null, metrics: true, power: null }, { ...m, services: [{ ok: false }] })).toBe("degraded");
+    expect(deriveStatus({ tcp: null, http: null, metrics: null, power: null }, m)).toBe("unknown");
+  });
+});
+
+describe("energy", () => {
+  const base = { flatPrice: 0, tiers: [], vatPercent: 0 };
+  it("estimates flat and tiered costs, including VAT and usage beyond the last block", () => {
+    expect(energyCost(10, { ...base, tariff: "none" })).toBeNull();
+    expect(energyCost(10, { ...base, tariff: "flat", flatPrice: 3000, vatPercent: 8 })).toBeCloseTo(32_400);
+    const tiered = { ...base, tariff: "tiered" as const, tiers: [{ upTo: 50, price: 1000 }, { upTo: 100, price: 2000 }, { upTo: null, price: 3000 }] };
+    expect(energyCost(30, tiered)).toBe(30_000);
+    expect(energyCost(120, tiered)).toBe(50 * 1000 + 50 * 2000 + 20 * 3000);
+    expect(energyCost(120, { ...tiered, tiers: tiered.tiers.slice(0, 2) })).toBe(50 * 1000 + 70 * 2000);
+  });
+
+  it("groups statistics into local days", () => {
+    const tz = "Asia/Ho_Chi_Minh";
+    const d1 = Date.parse("2026-11-29T00:00:00+07:00");
+    expect(localMidnight(d1 + 5 * 3600_000, tz)).toBe(d1);
+    const rows = [
+      { start: d1, change: 5.5 },
+      { start: new Date(d1 + 86_400_000).toISOString(), change: 7 },
+      { start: d1 + 86_400_000 + 3600_000, change: 1 },
+      { start: d1, change: null },
+      { start: d1, change: -3 },
+    ];
+    expect(dailyFromStatistics(rows, tz)).toEqual([
+      { day: "2026-11-29", kwh: 5.5 },
+      { day: "2026-11-30", kwh: 8 },
+    ]);
+  });
+});
+
+describe("infrastructure service", () => {
+  it("checks devices through TCP and the agent, keeps history, and guards actions by role", async () => {
+    const tcp = createTcp((s) => s.end()).listen(0, "127.0.0.1");
+    await new Promise((r) => tcp.once("listening", r));
+    closers.push(() => new Promise<void>((r) => tcp.close(() => r())));
+    const tcpPort = (tcp.address() as AddressInfo).port;
+    let agentCalls = 0;
+    const agent = createHttp((req, res) => {
+      if (req.headers.authorization !== "Bearer agent-secret-123456") return res.writeHead(401).end();
+      if (req.method === "POST" && req.url === "/restart") return res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
+      agentCalls++;
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ cpu: 33, mem: 50, tempC: 45, services: [{ name: "smbd", ok: true }] }));
+    }).listen(0, "127.0.0.1");
+    await new Promise((r) => agent.once("listening", r));
+    closers.push(() => new Promise<void>((r) => agent.close(() => r())));
+    const agentUrl = `http://127.0.0.1:${(agent.address() as AddressInfo).port}/metrics`;
+
+    const udp = createSocket("udp4");
+    const packets: Buffer[] = [];
+    udp.on("message", (m) => packets.push(m));
+    await new Promise<void>((r) => udp.bind(0, "127.0.0.1", () => r()));
+    closers.push(() => {
+      udp.close();
+    });
+
+    app = await buildApp({ dataDir: dir });
+    const admin = await pair(app, "admin");
+    const control = await pair(app, "control");
+    const infra = {
+      showHost: false,
+      devices: [
+        { id: "nas", name: "NAS", kind: "server", host: "127.0.0.1", tcpPort, metrics: { provider: "agent", url: agentUrl }, services: ["smbd"], managementUrl: "http://nas.lan:5000" },
+        { id: "ryzen", name: "Ryzen", kind: "workstation", host: "127.0.0.1", tcpPort: 1, wol: { mac: "aa:bb:cc:dd:ee:ff", broadcast: "127.0.0.1", port: (udp.address() as AddressInfo).port } },
+      ],
+    };
+    expect((await app.inject({ method: "PUT", url: "/api/infra/config", headers: control, payload: { infra } })).statusCode).toBe(403);
+    const put = await app.inject({ method: "PUT", url: "/api/infra/config", headers: admin, payload: { infra, tokens: { nas: "agent-secret-123456" } } });
+    expect(put.statusCode).toBe(200);
+    expect(put.json().tokens).toEqual({ nas: true, ryzen: false });
+    expect(put.body).not.toContain("agent-secret");
+    expect((await app.inject("/api/config")).body).not.toContain("agent-secret");
+
+    // A stale shared-config save does not drop the devices.
+    const cfg = (await app.inject("/api/config")).json();
+    await app.inject({ method: "PUT", url: "/api/config", headers: admin, payload: { ...cfg, infra: { showHost: true, devices: [] } } });
+    expect((await app.inject("/api/config")).json().infra.devices).toHaveLength(2);
+
+    const refreshed = await app.inject({ method: "POST", url: "/api/infra/refresh", headers: control, payload: {} });
+    const [nas, ryzen] = refreshed.json().devices;
+    expect(nas).toMatchObject({ id: "nas", status: "online", cpu: 33, mem: 50, tempC: 45, services: [{ name: "smbd", ok: true }], actions: { wake: false, restart: ["smbd"], managementUrl: "http://nas.lan:5000" } });
+    expect(ryzen).toMatchObject({ id: "ryzen", status: "unreachable", cpu: null, lastSeen: null, actions: { wake: true } });
+    expect(ryzen.reason).toContain("tcp 1");
+    expect(agentCalls).toBeGreaterThan(0);
+    // Saving the config polls once, the refresh polls again.
+    expect((await app.inject("/api/infra/nas/history?hours=1")).json().points.length).toBeGreaterThanOrEqual(1);
+
+    // Unpaired: read-only.
+    expect((await app.inject({ method: "POST", url: "/api/infra/ryzen/wake", headers: { "x-chrono-desk": "1" } })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/api/infra/ryzen/wake", headers: control })).statusCode).toBe(200);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(packets).toHaveLength(3);
+    expect(packets[0]!.subarray(6, 12).toString("hex")).toBe("aabbccddeeff");
+    expect((await app.inject("/api/infra")).json().devices[1].wakingUntil).toBeGreaterThan(Date.now());
+    expect((await app.inject({ method: "POST", url: "/api/infra/nas/wake", headers: control })).statusCode).toBe(400);
+
+    // Restart: admin only, allow-listed services only.
+    const restart = (h: Record<string, string>, service: string) => app!.inject({ method: "POST", url: "/api/infra/nas/restart", headers: h, payload: { service } });
+    expect((await restart(control, "smbd")).statusCode).toBe(403);
+    expect((await restart(admin, "sshd")).statusCode).toBe(403);
+    expect((await restart(admin, "smbd")).statusCode).toBe(200);
+
+    expect((await app.inject({ method: "PUT", url: "/api/infra/config", headers: admin, payload: { infra: { devices: [{ id: "host", name: "x" }] } } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: "/api/infra/config", headers: admin, payload: { infra: { devices: [{ id: "a", name: "x", healthUrl: "file:///etc/passwd" }] } } })).statusCode).toBe(400);
+  });
+
+  it("reads power and daily energy from Home Assistant and estimates cost", { timeout: 15_000 }, async () => {
+    const tz = "Asia/Ho_Chi_Minh";
+    const now = Date.now();
+    const dayMs = (n: number) => {
+      const d = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(now - n * 86_400_000) + "T00:00:00+07:00");
+      return d.getTime();
+    };
+    const seen: any[] = [];
+    const wss = new WebSocketServer({ port: 0 });
+    closers.push(() => new Promise<void>((r) => wss.close(() => r())));
+    wss.on("connection", (ws) => {
+      ws.send(JSON.stringify({ type: "auth_required" }));
+      ws.on("message", (raw) => {
+        const m = JSON.parse(String(raw));
+        const reply = (result: unknown) => ws.send(JSON.stringify({ id: m.id, type: "result", success: true, result }));
+        if (m.type === "auth") return ws.send(JSON.stringify({ type: "auth_ok" }));
+        if (m.type === "get_states") return reply([{ entity_id: "sensor.power", state: "1.25", attributes: { unit_of_measurement: "kW" } }]);
+        if (m.type === "subscribe_events") return reply(null);
+        if (m.type === "recorder/statistics_during_period") {
+          seen.push(m);
+          const rows = m.period === "day" ? [{ start: dayMs(2), change: 10 }, { start: dayMs(1), change: 12 }, { start: dayMs(0), change: 2 }] : [{ start: dayMs(0), change: 1.5 }, { start: dayMs(0) + 3600_000, change: 1 }];
+          return reply({ "sensor.energy": rows });
+        }
+      });
+    });
+    app = await buildApp({ dataDir: dir, haLive: true, haRetryMs: 50 });
+    const admin = await pair(app, "admin");
+    await app.inject({ method: "PUT", url: "/api/ha/config", headers: admin, payload: { url: `http://127.0.0.1:${(wss.address() as AddressInfo).port}`, token: "t", entities: [] } });
+    const cfg = (await app.inject("/api/config")).json();
+    await app.inject({ method: "PUT", url: "/api/config", headers: admin, payload: { ...cfg, energy: { powerEntity: "sensor.power", energyEntity: "sensor.energy", currency: "VND", tariff: "flat", flatPrice: 3000, vatPercent: 0 } } });
+    let e: any;
+    for (let i = 0; i < 40; i++) {
+      e = (await app.inject("/api/energy")).json();
+      if (e.daily.length) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(seen.map((m) => [m.period, m.statistic_ids, m.types, m.units])).toContainEqual(["day", ["sensor.energy"], ["change"], { energy: "kWh" }]);
+    expect(e).toMatchObject({ configured: true, powerW: 1250, todayKwh: 2.5 });
+    expect(e.daily.at(-1)).toEqual({ day: new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(now), kwh: 2.5 });
+    expect(e.monthCost).toBeCloseTo(e.monthKwh * 3000);
+    expect(e.todayCost).toBeCloseTo(2.5 * 3000);
+  });
+
+  it("reports energy as not configured without sensors", async () => {
+    app = await buildApp({ dataDir: dir });
+    expect((await app.inject("/api/energy")).json()).toMatchObject({ configured: false, powerW: null, monthCost: null });
+  });
+});

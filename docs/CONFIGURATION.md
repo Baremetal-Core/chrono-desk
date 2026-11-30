@@ -35,7 +35,10 @@ Unknown/missing keys take defaults; an unreadable file falls back to defaults.
 | `ha.url` | string | `""` | Home Assistant base URL, e.g. `http://homeassistant.local:8123` |
 | `ha.entities` | string[] ≤ 12 | `[]` | Entity ids shown on the dashboard and Home app (switches, lights, climate, media, scenes, sensors, presence) |
 | `ha.custom` | `{ [entityId]: { name?, icon? } }` | `{}` | Display name / icon overrides (Home Assistant is not changed) |
-| `appOrder` | array of `clock`, `weather`, `calendar`, `home`, `system`, `settings` | all, in that order | Launcher order |
+| `appOrder` | array of `clock`, `weather`, `calendar`, `home`, `infra`, `energy`, `system`, `settings` | all, in that order | Launcher order (apps added by newer versions are appended automatically) |
+| `infra.showHost` | boolean | `true` | Show the Chrono Desk server itself in Infrastructure |
+| `infra.devices[]` | ≤ 12 machines | `[]` | `id`, `name`, `kind` (`pi`/`board`/`server`/`workstation`), `host` + `tcpPort` (reachability), `healthUrl`, `metrics` (`provider`: `none`/`agent`/`prometheus`/`ha`, `url`, HA `cpuEntity`/`memEntity`/`tempEntity`), `powerEntity` (HA entity whose `off` confirms "powered off"), `wol` (`mac`, `broadcast`, `port` 9), `managementUrl`, `services` (restartable via the agent). Edited only through `PUT /api/infra/config` |
+| `energy` | object | none | `powerEntity` (W/kW), `energyEntity` (kWh, `state_class: total_increasing`), `currency` (ISO 4217), `tariff` (`none`/`flat`/`tiered`), `flatPrice`, `tiers` (`[{upTo, price}]`, cumulative monthly kWh, last `upTo: null`), `vatPercent` |
 | `showLunar` | boolean | `true` | Show the lunar calendar |
 | `showHolidays` | boolean | `true` | Show holidays |
 | `calendar.entities` | `calendar.*` ids ≤ 10 | `[]` | Home Assistant calendars whose events appear as "next up" and in the Calendar app (needs HA) |
@@ -49,7 +52,7 @@ No API returns it and it is never logged.
 | --- | --- | --- |
 | **Device-local** | Browser `localStorage` on each display (not synced, not in backups) | clock face, animation profile, animation speed, time format (12/24 h), colour theme, wake-lock mode, idle timeout, auto-return to clock, night mode, language override, pixel shift, seconds style, clock face / colour style **Mix** (faces used, change period 1–60 min), screen transition (slide, fade, zoom, 3D flip, mix) |
 | **Shared (server)** | `config.json` | language, timezone, weather location, Home Assistant URL + entity list, calendars, app order, show lunar, show holidays |
-| **Secret (server)** | `secrets.json` / `HA_TOKEN` | Home Assistant token |
+| **Secret (server)** | `secrets.json` / `HA_TOKEN` | Home Assistant token, metrics-agent tokens (per device) |
 | **Access (server)** | `devices.json`, `pairing-codes.json` (0600) | Paired displays (name, role, SHA-256 of the credential), one-time codes (hashed) |
 
 Consequence: two displays can look different (face, theme) yet show the same location, timezone and HA devices.
@@ -88,6 +91,13 @@ below is `http://127.0.0.1:8080`.
 | POST | `/api/auth/codes` | `{role}` → one-time code, valid 10 min (**admin**) | `PairingCode` |
 | GET | `/api/calendar/list` | Calendars available in Home Assistant (**admin**) | `{id,name}[]`; 400 HA not configured; 502 HA error |
 | GET | `/api/calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | Events of the selected calendars (≤ 62 days; widened by a day each side so displays in any zone get whole days; 5 min cache) | `CalendarPayload` (`configured:false` without HA/calendars; per-calendar failures in `error`) |
+| GET | `/api/infra` | States of monitored machines (also pushed as SSE `infra` after every 30 s check) | `InfraPayload` |
+| GET | `/api/infra/:id/history?hours=1..24` | Samples (30 s, ≤ 240 points; in memory, lost on restart) | `InfraHistory` |
+| GET / PUT | `/api/infra/config` | Machines + write-only agent `tokens` (`""` clears) (**admin**) | `{infra, tokens: {id: boolean}}` |
+| POST | `/api/infra/refresh` | `{id?}` re-check now (**control**) | `InfraPayload` |
+| POST | `/api/infra/:id/wake` | Wake-on-LAN from the server (3 magic packets) (**control**) | `{ok:true}`; 400 without a MAC |
+| POST | `/api/infra/:id/restart` | `{service}` via the agent; both allow-lists must contain it (**admin**, UI asks to confirm) | `{ok:true}`; 403 not allowed; 502 agent error |
+| GET | `/api/energy` | Power (measured), today / month / 31 days (HA statistics), estimated costs | `EnergyPayload` |
 | GET | `/api/system` | Host stats (CPU % since the previous call, memory from `MemAvailable`) | `SystemStatus` |
 
 Behaviour notes:
@@ -97,6 +107,19 @@ Behaviour notes:
   restarts (`weather-cache.json`). Times in the payload are epoch **milliseconds**. Forecast covers 7 days with
   wind (km/h, direction it comes from), gusts, UV (current + daily max) and sunrise/sunset; any value Open-Meteo
   does not report is `null` (older cached payloads simply lack these fields).
+- **Infrastructure**: every 30 s the server checks each machine: TCP connect (`host`:`tcpPort`), optional
+  HTTP health URL (any status < 500 is up; redirects are not followed; 3.5 s timeout; 512 kB cap) and metrics.
+  Status: `online`, `degraded` (reachable but a check failed, a service is down, ≥ 80 °C or CPU ≥ 95 %),
+  `unreachable` (no check succeeded), `offline` (**only** when `powerEntity` reports `off`), `unknown` (nothing
+  configured). Missing metrics are `null` ("—"), never 0. Wake-on-LAN packets are sent by the server, so it must be
+  on the machine's LAN (set `broadcast` to the subnet broadcast, e.g. `192.168.1.255`, if `255.255.255.255` is
+  not forwarded).
+- **Energy**: power is read live from `powerEntity`. Daily and hourly kWh come from Home Assistant's long-term
+  statistics (WebSocket `recorder/statistics_during_period`, `change`, converted to kWh), so the energy sensor
+  needs `state_class: total` or `total_increasing`, and the live connection must be up. "Today" counts completed
+  hours. Costs are estimates from the configured tariff (tiers apply to the month-to-date total; today's cost is
+  the marginal cost of today's kWh). Example tiered setting (check your supplier's current prices):
+  `50=1984, 100=2050, 200=2380, 300=2998, 400=3350, =3460` with VAT 8 %.
 - **Calendar**: events come from Home Assistant's calendar API, so recurring events arrive expanded. All-day events
   use `YYYY-MM-DD` with an exclusive end; displays bucket events into days in their own time zone. Without HA or a
   calendar selection, the clock widget shows the next holiday instead.
