@@ -26,6 +26,33 @@ export const SharedConfigSchema = z.object({
 export type SharedConfig = z.infer<typeof SharedConfigSchema>;
 export const defaultSharedConfig = (): SharedConfig => SharedConfigSchema.parse({});
 
+/** Dashboard widget types; each maps to an entry in the web widget registry. */
+export const WIDGET_TYPES = ["clock", "weather", "now-playing", "infrastructure", "home-assistant"] as const;
+export type WidgetType = (typeof WIDGET_TYPES)[number];
+
+export const DashboardWidgetSchema = z.object({
+  id: z.string().min(1),
+  type: z.enum(WIDGET_TYPES),
+  width: z.number().int().min(1).max(12),
+  options: z.record(z.unknown()).default({}),
+});
+export type DashboardWidget = z.infer<typeof DashboardWidgetSchema>;
+
+export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidget[] = [
+  { id: "primary-clock", type: "clock", width: 7, options: {} },
+  { id: "local-weather", type: "weather", width: 5, options: {} },
+  { id: "media", type: "now-playing", width: 5, options: {} },
+  { id: "servers", type: "infrastructure", width: 7, options: {} },
+  { id: "smart-home", type: "home-assistant", width: 12, options: {} },
+];
+
+export const DashboardLayoutSchema = z.object({
+  columns: z.literal(12).default(12),
+  theme: z.enum(["midnight"]).default("midnight"),
+  widgets: z.array(DashboardWidgetSchema).default(DEFAULT_DASHBOARD_WIDGETS),
+});
+export type DashboardLayout = z.infer<typeof DashboardLayoutSchema>;
+
 /** GET /api/weather */
 export interface WeatherPayload {
   fetchedAt: number; // epoch ms of last successful upstream fetch
@@ -78,6 +105,8 @@ export interface SystemStatus {
   hostname: string;
   uptimeSec: number;
   load: [number, number, number];
+  /** CPU utilisation 0–100 since the previous request; null when unknown. */
+  cpuPercent: number | null;
   cpuTempC: number | null;
   memTotal: number;
   memUsed: number;

@@ -1,0 +1,295 @@
+.dashboard {
+  position: absolute;
+  inset: 0;
+  background: var(--md-canvas);
+  color: var(--md-text);
+  font-variant-numeric: tabular-nums;
+  transition: background 1.2s;
+}
+
+.frame {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--md-gap);
+  padding: var(--md-pad);
+  transition: transform 2s ease-in-out;
+}
+
+/* ---------- Header ---------- */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: var(--md-touch);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(17px, 1.3vw, 24px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: var(--md-canvas);
+  background: var(--md-primary);
+}
+.status {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.net,
+.mock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  background: var(--md-card);
+  color: var(--md-critical);
+}
+.net[data-ok="true"] {
+  color: var(--md-healthy);
+}
+.mock {
+  color: var(--md-canvas);
+  background: var(--md-warning);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+.iconBtn {
+  width: var(--md-touch);
+  height: var(--md-touch);
+  display: grid;
+  place-items: center;
+  border-radius: var(--md-radius-sm);
+  background: var(--md-card);
+  color: var(--md-text-2);
+}
+.iconBtn:active {
+  background: var(--md-elevated);
+}
+
+/* ---------- Grid ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: var(--rows);
+  gap: var(--md-gap);
+  min-height: 0;
+}
+
+.card {
+  grid-column: span var(--span);
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(12px, 1.15vw, 22px) clamp(14px, 1.3vw, 24px);
+  border-radius: var(--md-radius);
+  background: var(--md-card);
+  overflow: hidden;
+  outline: none;
+  transition:
+    transform 0.18s ease-out,
+    background 0.18s;
+}
+.card[role="button"] {
+  cursor: pointer;
+}
+.card[role="button"]:active {
+  transform: scale(0.992);
+  background: color-mix(in srgb, var(--md-card) 80%, var(--md-elevated));
+}
+.card:focus-visible {
+  box-shadow: 0 0 0 2px var(--md-primary);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+  margin-bottom: clamp(6px, 0.7vw, 12px);
+}
+.cardTitle {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--md-text-2);
+}
+.cardTitle svg {
+  color: var(--label);
+}
+.chevron {
+  color: var(--md-text-3);
+}
+.stale {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--md-warning);
+  background: color-mix(in srgb, var(--md-warning) 14%, transparent);
+}
+
+/* Each card body is a size container so widget content scales with its own box. */
+.cardBody {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+}
+
+.placeholder {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  font-size: 15px;
+  color: var(--md-text-2);
+}
+.placeholder svg {
+  color: var(--md-text-3);
+}
+.error svg,
+.error {
+  color: var(--md-warning);
+}
+.action {
+  min-height: var(--md-touch);
+  padding: 0 22px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--md-canvas);
+  background: var(--md-primary);
+}
+.action:active {
+  filter: brightness(0.9);
+}
+.skeleton {
+  width: min(60%, 260px);
+  height: 12px;
+  border-radius: 6px;
+  background: var(--md-elevated);
+}
+.skeleton + .action {
+  min-height: var(--md-touch);
+  padding: 0 22px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--md-canvas);
+  background: var(--md-primary);
+}
+.action:active {
+  filter: brightness(0.9);
+}
+.skeleton {
+  width: min(40%, 180px);
+}
+
+/* ---------- Dock ---------- */
+.dock {
+  justify-self: center;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: calc(var(--md-radius-sm) + 6px);
+  background: var(--md-card);
+  max-width: 100%;
+  overflow-x: auto;
+  touch-action: pan-x;
+}
+.dockItem {
+  min-width: 64px;
+  min-height: var(--md-touch);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-radius: var(--md-radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--md-text-2);
+}
+.dockItem:active {
+  background: var(--md-elevated);
+}
+.dockItem[data-active] {
+  color: var(--md-text);
+  background: var(--md-elevated);
+}
+
+/* Medium widths: icons only in the dock. */
+@media (max-width: 1279px) {
+  .dockItem span {
+    display: none;
+  }
+  .dockItem {
+    padding: 0 12px;
+  }
+}
+
+/* Narrow or short screens: stack the widgets and let the page scroll. */
+@media (max-width: 899px), (max-height: 599px) {
+  .frame {
+    display: block;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  .header {
+    margin-bottom: var(--md-gap);
+  }
+  .grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+  }
+  .card {
+    grid-column: span 6;
+    min-height: var(--min-h);
+  }
+  /* Stacked cards size to their content: width-only containment. */
+  .cardBody {
+    container-type: inline-size;
+  }
+  .dock {
+    position: sticky;
+    bottom: 0;
+    margin: var(--md-gap) auto 0;
+    width: fit-content;
+  }
+}
+@media (min-width: 640px) and (max-width: 899px) {
+  .card[data-widget="weather"],
+  .card[data-widget="now-playing"] {
+    grid-column: span 3;
+  }
+}
+@media (max-width: 520px) {
+  .status .mock {
+    display: none;
+  }
+}

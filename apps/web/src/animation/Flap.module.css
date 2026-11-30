@@ -203,10 +203,11 @@
   pointer-events: none;
 }
 .pin {
+  --pin: clamp(6px, calc(var(--w, 300px) * 0.06), 18px); /* 18px on the full-size face */
   position: absolute;
-  top: calc(50% - 9px);
-  width: 18px;
-  height: 18px;
+  top: calc(50% - var(--pin) / 2);
+  width: var(--pin);
+  height: var(--pin);
   border-radius: 50%;
   z-index: 6;
   background: radial-gradient(circle at 35% 30%, #6a7080, #20232c 70%);
@@ -214,8 +215,8 @@
   pointer-events: none;
 }
 .pinL {
-  left: -6px;
+  left: calc(var(--pin) / -3);
 }
 .pinR {
-  right: -6px;
+  right: calc(var(--pin) / -3);
 }

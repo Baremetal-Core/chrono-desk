@@ -68,7 +68,7 @@ below is `http://127.0.0.1:8080`.
 | PUT | `/api/ha/config` | Save URL, entities and optional token (empty string clears it) | `HaStatus`; 400 if invalid |
 | GET | `/api/ha/entities` | Switchable entities from HA | `{id,name,domain,state}[]`; 400 not configured; 502 HA error |
 | POST | `/api/ha/toggle` | Toggle/activate a configured entity | `{ok:true}`; 400 unknown entity; 409 busy; 502 HA error |
-| GET | `/api/system` | Host stats | `SystemStatus` |
+| GET | `/api/system` | Host stats (CPU % since the previous call, memory from `MemAvailable`) | `SystemStatus` |
 
 Behaviour notes:
 
@@ -120,12 +120,32 @@ section, rows marked "This device"). "Follow server" (or "Use shared setting") r
 Not overridable on purpose: Home Assistant URL, token and device list stay shared on the server (the token must never
 reach a browser).
 
+## Dashboard and mock data
+
+The dashboard is a 12-column grid (default layout: clock 7 + weather 5, now playing 5 + infrastructure 7, smart home
+12) that fits a landscape screen without scrolling and stacks into a scrolling column below 900 px wide or 600 px
+tall. Widgets come from `apps/web/src/dashboard/widgets.tsx` (one registry entry each: sizes, data hook, view,
+options schema, expanded app); the layout schema is `DashboardLayoutSchema` in `packages/shared`.
+
+Add `?mock=demo`, `?mock=degraded` or `?mock=offline` to the URL to replace every widget's data with fictional
+samples (online/degraded/unreachable/powered-off servers, stale weather, unavailable entities, disconnected
+integrations). A **MOCK DATA** badge is shown in the header; nothing is sent anywhere. Example:
+`https://falcon.local/?mock=degraded`.
+
+Until their milestones land, *Now playing* shows "No media source connected" and *Infrastructure* shows only the
+Chrono Desk host (from `/api/system`). Missing metrics are shown as "—", never as 0.
+
 ## Navigation
 
-* Swipe **left** = next screen in the app order, swipe **right** = back (previous screen in your history, or the
-  previous app in the order if there is none). Short fast flicks count, so you can cycle quickly.
-* Swipe **up** from the clock (or tap the grid button) opens the launcher; swipe **down** returns to the clock.
-  Swipe down from the very top of an app to open the launcher.
-* Desktop: arrow keys (← back, → next, ↑ launcher, ↓ clock).
+* The **dashboard** is home. Tap a widget to open its full-screen app (the clock widget opens the immersive clock);
+  the dock and the grid button in the header open apps and the launcher.
+* Swipe **left** = next screen (dashboard, then the app order), swipe **right** = back (previous screen in your
+  history, or the previous screen in that order). Short fast flicks count, so you can cycle quickly. A swipe never
+  also "taps" the card under your finger.
+* On the immersive clock: swipe **up** (or the grid button) opens the launcher, swipe **down** (or the back button)
+  returns to the dashboard. Swipe down from the very top of an app to open the launcher. The dashboard ignores
+  vertical swipes because it scrolls on small screens.
+* "Return to dashboard after" sends idle apps back to the dashboard; the dashboard and the ambient clock stay put.
+* Desktop: arrow keys (← back, → next, ↑ launcher, ↓ dashboard).
 * **Mix** (face, colour style, screen transition) takes turns automatically. Face and colour mix rotate every N minutes
   (same on all displays at the same moment); transition mix picks a different style each change.

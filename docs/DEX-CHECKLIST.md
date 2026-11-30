@@ -6,11 +6,13 @@ Note 20 + 10.5" display. Record results in the linked issue.
 ## Setup
 - [ ] Caddy internal CA root installed on the phone (Settings → Security → Encryption & credentials → Install a certificate → CA certificate)
 - [ ] `https://<host>` opens without warnings in Chrome; "Install app" / add to home screen, launch fullscreen
-- [ ] Display is 1920×1080 landscape; the stage fills the screen (letterbox only if aspect differs)
+- [ ] Dashboard fills the screen without scrolling; text is readable from desk distance (compare `?mock=demo`)
+- [ ] If DeX stretches 16:9 onto the 3:2 panel, Settings → Screen & power → Display correction → "DeX 16:9 → 3:2" makes circles round; leave it on Default on other devices
 
 ## Touch
-- [ ] Swipe up opens the launcher; swipe down returns; grid button works
-- [ ] Tiles open/close apps; back button and "Clock" button work
+- [ ] Dashboard: tapping each card opens its app; dock buttons and the header grid button work; swiping does not open the card under the finger
+- [ ] Immersive clock: swipe up opens the launcher; swipe down returns to the dashboard
+- [ ] Launcher tiles open/close apps; back button and "Dashboard" button work
 - [ ] Calendar month swipe, day tap card; Home tiles toggle; Settings controls are comfortably tappable
 
 ## Animation (use Settings → Animation → preview, and real minute changes)

@@ -14,10 +14,11 @@ interface ViewProps {
   format: "12" | "24";
   palette: Palette;
   tint: boolean;
+  compact?: boolean;
 }
 
 /** The four flip cards plus colon and meridiem. Pure view: all sequencing comes from planClockFlip. */
-export function FlipClockView({ time, format, palette, tint }: ViewProps) {
+export function FlipClockView({ time, format, palette, tint, compact = false }: ViewProps) {
   const anim = useAnimation();
   const prev = useRef<HM | null>(null);
   const plan = useMemo(() => planClockFlip(prev.current, time, format), [time.hour, time.minute, format]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -39,7 +40,7 @@ export function FlipClockView({ time, format, palette, tint }: ViewProps) {
 
   const card = (slot: Slot) => <Flap key={slot} value={digits[slot]} delayMs={delay(slot)} durationMs={anim.flipMs} />;
   return (
-    <div className={styles.row} style={style} data-kind={plan.kind}>
+    <div className={`${styles.row} ${compact ? styles.compact : ""}`} style={style} data-kind={plan.kind}>
       <div className={styles.pair}>
         {card("h10")}
         {card("h1")}

@@ -1,0 +1,437 @@
+import { useState, type ComponentType } from "react";
+import type { HaStatus, SystemStatus, WeatherPayload, WidgetType } from "@chrono-desk/shared";
+import { z } from "zod";
+import {
+  AirVent,
+  Clock3,
+  CloudSun,
+  Cpu,
+  Fan,
+  Gauge,
+  HardDrive,
+  House,
+  Lightbulb,
+  MemoryStick,
+  Monitor,
+  Music2,
+  Pause,
+  Play,
+  Plug,
+  Server,
+  SkipBack,
+  SkipForward,
+  Sparkles,
+  Thermometer,
+  ToggleRight,
+  Tv,
+  Wind,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import type { AppId } from "../apps/registry";
+import { FlipClockView } from "../faces/flip/FlipClock";
+import { useClockMinute } from "../faces/useClock";
+import { dayMonthYear, pad2, weekdayLong } from "../core/format";
+import { lunarInfo } from "../core/lunarText";
+import { partsIn } from "../core/time";
+import { useSecond } from "../core/ticker";
+import { aqiColor, describeWeather, iconFor } from "../core/wmo";
+import { useT, type Key } from "../i18n";
+import { useDevice } from "../settings/device";
+import { useEffective } from "../settings/effective";
+import { usePolling } from "../settings/usePolling";
+import { useWeather } from "../settings/useWeather";
+import { WeatherGlyph } from "../ui/icons";
+import { mockHome, mockMedia, mockServers, mockWeather, type MediaInfo } from "./mock";
+import { haTiles, hostDevice, minutesSince, type DeviceStatus, type HomeTile, type InfraDevice, type MockScenario, type TileKind, type WidgetState } from "./model";
+import s from "./widgets.module.css";
+
+export interface WidgetViewProps<T> {
+  data: T;
+  mock: MockScenario | null;
+}
+
+/** Everything the dashboard needs to know about a widget type. */
+export interface WidgetDef<T> {
+  type: WidgetType;
+  nameKey: Key;
+  Icon: LucideIcon;
+  /** Accent colour used for the card label. */
+  accent: string;
+  /** Column spans (of 12) the widget is designed for. */
+  sizes: readonly number[];
+  /** Relative row height in the landscape grid, and fixed height (px) when stacked on narrow screens. */
+  rowWeight: number;
+  minHeight: number;
+  /** Expanded application opened by tapping the card. */
+  app?: AppId;
+  /** Per-instance options (validated; persisted with the layout in a later milestone). */
+  options: z.ZodTypeAny;
+  /** Data provider hook. Must call the same hooks on every render. */
+  useData: (mock: MockScenario | null) => WidgetState<T>;
+  View: ComponentType<WidgetViewProps<T>>;
+}
+
+const defineWidget = <T,>(d: WidgetDef<T>) => d as unknown as WidgetDef<unknown>;
+
+/* ---------- Clock & calendar ---------- */
+
+function Seconds() {
+  return <span className={s.chip}>:{pad2(useSecond() % 60)}</span>;
+}
+
+function ClockView() {
+  const c = useClockMinute();
+  const dev = useDevice();
+  const eff = useEffective();
+  const t = useT();
+  const date = { year: c.parts.year, month: c.parts.month, day: c.parts.day };
+  const lunar = eff.showLunar ? lunarInfo(date, c.lang, t) : null;
+  return (
+    <div className={s.clock}>
+      <div className={s.clockFace}>
+        <FlipClockView time={{ hour: c.parts.hour, minute: c.parts.minute }} format={c.format} palette={c.palette} tint={dev.tintDigits} compact />
+      </div>
+      <div className={s.clockMeta}>
+        <div className={s.clockDay}>{weekdayLong(date, c.lang)}</div>
+        <div className={s.clockDate}>{dayMonthYear(date, c.lang)}</div>
+        {lunar && <div className={s.clockLunar}>{lunar.primary}</div>}
+        {lunar && eff.showHolidays && lunar.extras[0] && <div className={s.clockHoliday}>{lunar.extras[0]}</div>}
+        <div className={s.chips}>
+          <span className={s.chip}>{c.tz}</span>
+          {dev.showSeconds && <Seconds />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Weather ---------- */
+
+function useWeatherData(mock: MockScenario | null): WidgetState<WeatherPayload> {
+  const { weather, offline, stale } = useWeather(!mock);
+  const now = useClockMinute().ms;
+  const t = useT();
+  if (mock === "offline") return { status: "error", message: t("integrationsDown") };
+  if (mock) {
+    const w = mockWeather(now, mock);
+    return { status: "ready", data: w, stale: w.stale };
+  }
+  if (!weather) return offline ? { status: "error", message: `${t("offline")} · ${t("noWeather")}` } : { status: "loading" };
+  return { status: "ready", data: weather, stale: stale || offline };
+}
+
+function WeatherView({ data }: WidgetViewProps<WeatherPayload>) {
+  const c = useClockMinute();
+  const t = useT();
+  const cur = data.current;
+  const today = data.daily[0];
+  const hours = data.hourly.filter((h) => h.time >= c.ms - 3600_000).slice(0, 6);
+  const aqi = data.air?.usAqi ?? null;
+  return (
+    <div className={s.weather}>
+      <div className={s.weatherTop}>
+        <div className={s.weatherNow}>
+          <div className={s.place}>{data.place.name}</div>
+          <div className={s.tempRow}>
+            <span className={s.glyph}>
+              <WeatherGlyph kind={iconFor(cur.code)} night={!cur.isDay} size={96} />
+            </span>
+            <span className={s.temp}>{Math.round(cur.temperature)}°</span>
+          </div>
+          <div className={s.cond}>{describeWeather(cur.code, c.lang)}</div>
+          {today && <div className={s.muted}>{t("highLow", { h: Math.round(today.max), l: Math.round(today.min) })}</div>}
+        </div>
+        <dl className={s.facts}>
+          <div>
+            <dt>{t("feelsLike")}</dt>
+            <dd>{Math.round(cur.apparent)}°</dd>
+          </div>
+          <div>
+            <dt>{t("humidity")}</dt>
+            <dd>{Math.round(cur.humidity)}%</dd>
+          </div>
+          {today && (
+            <div>
+              <dt>{t("rainChance")}</dt>
+              <dd>{Math.round(today.precipProb)}%</dd>
+            </div>
+          )}
+          {aqi != null && (
+            <div>
+              <dt>AQI</dt>
+              <dd style={{ color: aqiColor(aqi) }}>{Math.round(aqi)}</dd>
+            </div>
+          )}
+        </dl>
+      </div>
+      <div className={s.hours}>
+        {hours.map((h) => (
+          <div key={h.time} className={s.hour}>
+            <span>{pad2(partsIn(h.time, c.tz).hour)}:00</span>
+            <span className={s.hourGlyph}>
+              <WeatherGlyph kind={iconFor(h.code)} night={!h.isDay} size={40} />
+            </span>
+            <b>{Math.round(h.temperature)}°</b>
+            <i>{Math.round(h.precipProb)}%</i>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Now playing ---------- */
+
+const mmss = (sec: number) => `${Math.floor(sec / 60)}:${pad2(Math.floor(sec % 60))}`;
+
+function useMediaData(mock: MockScenario | null): WidgetState<MediaInfo | null> {
+  const t = useT();
+  if (mock === "offline") return { status: "error", message: t("mediaProviderDown") };
+  if (mock) return { status: "ready", data: mockMedia(mock) };
+  // Media providers (Home Assistant, Android companion…) arrive in milestone #12.
+  return { status: "empty", message: t("dashboardNoMedia") };
+}
+
+function MediaView({ data }: WidgetViewProps<MediaInfo | null>) {
+  const t = useT();
+  const [playing, setPlaying] = useState(data?.playing ?? false);
+  if (!data) {
+    return (
+      <div className={s.mediaIdle}>
+        <Music2 size={28} />
+        <span>{t("mediaIdle")}</span>
+      </div>
+    );
+  }
+  const pos = data.positionSec ?? 0;
+  const dur = data.durationSec;
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  return (
+    <div className={s.media} style={{ "--art-a": data.accent[0], "--art-b": data.accent[1] } as React.CSSProperties}>
+      <div className={s.art}>
+        <Music2 size={40} />
+      </div>
+      <div className={s.mediaInfo}>
+        <span className={s.source}>{data.source}</span>
+        <div className={s.track}>{data.title}</div>
+        <div className={s.muted}>{[data.artist, data.album].filter(Boolean).join(" · ")}</div>
+        {dur != null && (
+          <div className={s.progressRow}>
+            <span>{mmss(pos)}</span>
+            <div className={s.progress}>
+              <i style={{ width: `${(pos / dur) * 100}%` }} />
+            </div>
+            <span>{mmss(dur)}</span>
+          </div>
+        )}
+        <div className={s.controls} onClick={stop} onPointerDown={stop}>
+          <button disabled={!data.canSkip} aria-label={t("mediaPrev")}>
+            <SkipBack size={22} />
+          </button>
+          <button className={s.play} onClick={() => setPlaying((p) => !p)} aria-label={t("mediaPlayPause")}>
+            {playing ? <Pause size={24} /> : <Play size={24} />}
+          </button>
+          <button disabled={!data.canSkip} aria-label={t("mediaNext")}>
+            <SkipForward size={22} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Infrastructure ---------- */
+
+const STATUS_KEY: Record<DeviceStatus, Key> = {
+  online: "statusOnline",
+  degraded: "statusDegraded",
+  sleeping: "statusSleeping",
+  offline: "statusOffline",
+  unreachable: "statusUnreachable",
+  unknown: "statusUnknown",
+};
+const KIND_ICON: Record<InfraDevice["kind"], LucideIcon> = { pi: Cpu, board: Gauge, server: Server, workstation: Monitor };
+
+function useInfraData(mock: MockScenario | null): WidgetState<InfraDevice[]> {
+  const t = useT();
+  const now = useClockMinute().ms;
+  const { data, error, at } = usePolling<SystemStatus>("/api/system", 15_000, !mock);
+  if (mock === "offline") return { status: "error", message: t("integrationsDown") };
+  if (mock) return { status: "ready", data: mockServers(now, mock) };
+  const host = hostDevice(data, error, at);
+  if (!host) return error ? { status: "error", message: t("serverUnreachable") } : { status: "loading" };
+  return { status: "ready", data: [host], stale: !!error };
+}
+
+function Meter({ label, Icon, value, className = "" }: { label: string; Icon: LucideIcon; value: number | null; className?: string }) {
+  const level = value == null ? "" : value >= 90 ? s.hot : value >= 75 ? s.warm : "";
+  return (
+    <div className={`${s.meter} ${className}`}>
+      <span className={s.meterLabel}>
+        <Icon size={14} />
+        {label}
+      </span>
+      <div className={s.bar}>{value != null && <i className={level} style={{ width: `${Math.min(100, value)}%` }} />}</div>
+      <b>{value == null ? "—" : `${Math.round(value)}%`}</b>
+    </div>
+  );
+}
+
+function InfraView({ data }: WidgetViewProps<InfraDevice[]>) {
+  const t = useT();
+  const now = useClockMinute().ms;
+  return (
+    <div className={s.servers} style={{ "--n": Math.min(data.length, 4), "--n2": Math.min(data.length, 2) } as React.CSSProperties}>
+      {data.map((d) => {
+        const Icon = KIND_ICON[d.kind];
+        const live = d.status === "online" || d.status === "degraded";
+        const mins = minutesSince(d.updatedAt, now);
+        return (
+          <div key={d.id} className={s.server} data-status={d.status}>
+            <div className={s.serverHead}>
+              <Icon size={18} />
+              <span className={s.serverName}>{d.name}</span>
+              <span className={s.pill} title={t(STATUS_KEY[d.status])} aria-label={t(STATUS_KEY[d.status])}>
+                <i />
+                <span className={s.pillText}>{t(STATUS_KEY[d.status])}</span>
+              </span>
+            </div>
+            <Meter label="CPU" Icon={Cpu} value={live ? d.cpu : null} />
+            <Meter label="RAM" Icon={MemoryStick} value={live ? d.mem : null} />
+            <Meter label="Disk" Icon={HardDrive} value={live ? d.disk : null} className={s.meterDisk} />
+            <div className={s.serverFoot}>
+              <span>
+                <Thermometer size={14} />
+                {live && d.tempC != null ? `${Math.round(d.tempC)}°C` : "—"}
+              </span>
+              {live && d.load != null && (
+                <span className={s.loadAvg}>
+                  {t("load")} {d.load.toFixed(2)}
+                </span>
+              )}
+              <span className={s.updated}>{mins == null ? t("noDataYet") : mins === 0 ? t("updatedNow") : t("updatedAgo", { n: mins })}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- Home Assistant · smart home · energy ---------- */
+
+const TILE_ICON: Record<TileKind, LucideIcon> = {
+  light: Lightbulb,
+  switch: ToggleRight,
+  climate: AirVent,
+  fan: Fan,
+  media: Tv,
+  scene: Sparkles,
+  air: Wind,
+  power: Zap,
+  energy: Plug,
+  sensor: Gauge,
+};
+
+function useHomeData(mock: MockScenario | null): WidgetState<HomeTile[]> {
+  const t = useT();
+  const c = useClockMinute();
+  const { data, error } = usePolling<HaStatus>("/api/ha", 5000, !mock);
+  if (mock === "offline") return { status: "error", message: t("integrationsDown") };
+  if (mock) return { status: "ready", data: mockHome(mock, c.lang) };
+  if (!data) return error ? { status: "error", message: t("serverUnreachable") } : { status: "loading" };
+  if (!data.configured) return { status: "empty", message: t("dashboardNoHome"), action: { label: "appSettings", app: "settings" } };
+  if (data.error) return { status: "error", message: t("haUnreachable", { e: data.error }) };
+  if (!data.entities.length) return { status: "empty", message: t("haNoDevices") };
+  return { status: "ready", data: haTiles(data.entities, { on: t("on"), off: t("off"), unavailable: t("haUnavailable"), run: t("run") }), stale: !!error };
+}
+
+function HomeView({ data }: WidgetViewProps<HomeTile[]>) {
+  return (
+    <div className={s.tiles}>
+      {data.map((tile) => {
+        const Icon = TILE_ICON[tile.kind];
+        return (
+          <div key={tile.id} className={s.tile} data-active={tile.active} data-unavailable={tile.unavailable} data-kind={tile.kind}>
+            <Icon size={20} />
+            <span className={s.tileName}>{tile.name}</span>
+            <b className={s.tileValue}>{tile.value}</b>
+            {tile.detail && <span className={tile.estimated ? s.estimated : s.tileDetail}>{tile.detail}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- Registry ---------- */
+
+const ready = <T,>(data: T) => (): WidgetState<T> => ({ status: "ready", data });
+
+export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
+  clock: defineWidget({
+    type: "clock",
+    nameKey: "dashboardClock",
+    Icon: Clock3,
+    accent: "var(--md-warm)",
+    sizes: [5, 6, 7, 8, 12],
+    rowWeight: 1.45,
+    minHeight: 300,
+    app: "clock",
+    options: z.object({}),
+    useData: ready(null),
+    View: ClockView,
+  }),
+  weather: defineWidget({
+    type: "weather",
+    nameKey: "dashboardWeather",
+    Icon: CloudSun,
+    accent: "var(--md-primary)",
+    sizes: [4, 5, 6, 12],
+    rowWeight: 1.45,
+    minHeight: 320,
+    app: "weather",
+    options: z.object({}),
+    useData: useWeatherData,
+    View: WeatherView,
+  }),
+  "now-playing": defineWidget({
+    type: "now-playing",
+    nameKey: "dashboardMedia",
+    Icon: Music2,
+    accent: "var(--md-media)",
+    sizes: [4, 5, 6, 12],
+    rowWeight: 1,
+    minHeight: 220,
+    options: z.object({ source: z.enum(["auto", "android-companion", "home-assistant", "browser", "mock"]).default("auto") }),
+    useData: useMediaData,
+    View: MediaView,
+  }),
+  infrastructure: defineWidget({
+    type: "infrastructure",
+    nameKey: "dashboardInfrastructure",
+    Icon: Server,
+    accent: "var(--md-healthy)",
+    sizes: [6, 7, 8, 12],
+    rowWeight: 1,
+    minHeight: 260,
+    app: "system",
+    options: z.object({}),
+    useData: useInfraData,
+    View: InfraView,
+  }),
+  "home-assistant": defineWidget({
+    type: "home-assistant",
+    nameKey: "dashboardHome",
+    Icon: House,
+    accent: "var(--md-warm)",
+    sizes: [6, 12],
+    rowWeight: 0.78,
+    minHeight: 220,
+    app: "home",
+    options: z.object({}),
+    useData: useHomeData,
+    View: HomeView,
+  }),
+};

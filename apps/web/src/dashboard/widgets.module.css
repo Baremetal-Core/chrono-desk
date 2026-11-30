@@ -1,0 +1,604 @@
+.muted {
+  color: var(--md-text-2);
+  font-size: clamp(12px, 5cqh, 17px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: clamp(11px, 3.6cqh, 15px);
+  font-weight: 500;
+  color: var(--md-text-2);
+  background: var(--md-elevated);
+}
+
+/* ---------- Clock ---------- */
+.clock {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5cqw;
+}
+.clockFace {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.clockFace > div {
+  --w: clamp(34px, min(14cqw, 52cqh), 190px);
+}
+.clockMeta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4px, 2.2cqh, 12px);
+}
+.clockDay {
+  font-size: clamp(20px, 10cqh, 52px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+.clockDate {
+  font-size: clamp(14px, 6cqh, 26px);
+  color: var(--md-text-2);
+}
+.clockLunar {
+  font-size: clamp(12px, 4.6cqh, 19px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--md-warm);
+}
+.clockHoliday {
+  font-size: clamp(11px, 4cqh, 16px);
+  color: var(--md-media);
+}
+
+/* Boxy or narrow cards: clock above the date. */
+@container (aspect-ratio < 1.7) {
+  .clock {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4cqh;
+  }
+  .clockFace > div {
+    --w: clamp(34px, min(19cqw, 34cqh), 170px);
+  }
+  .clockMeta {
+    flex: none;
+    align-items: center;
+    text-align: center;
+  }
+}
+
+/* ---------- Weather ---------- */
+.weather {
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 3cqh;
+}
+.weatherTop {
+  min-height: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 4cqw;
+}
+.weatherNow {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1cqh;
+}
+.place {
+  font-size: clamp(13px, 4.6cqh, 18px);
+  font-weight: 600;
+  color: var(--md-text-2);
+}
+.tempRow {
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+}
+.glyph svg {
+  width: clamp(40px, 22cqh, 110px);
+  height: clamp(40px, 22cqh, 110px);
+}
+.temp {
+  font-size: clamp(40px, 26cqh, 120px);
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+.cond {
+  font-size: clamp(14px, 6cqh, 24px);
+  font-weight: 500;
+}
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  align-content: center;
+  gap: 2.4cqh 3cqw;
+}
+.facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.facts dt {
+  font-size: clamp(10px, 3.4cqh, 13px);
+  color: var(--md-text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.facts dd {
+  margin: 0;
+  font-size: clamp(16px, 7cqh, 28px);
+  font-weight: 600;
+}
+.hours {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  padding: 1.6cqh 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+.hour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: clamp(11px, 3.6cqh, 14px);
+  color: var(--md-text-2);
+}
+.hour b {
+  font-size: clamp(13px, 4.8cqh, 19px);
+  color: var(--md-text);
+  font-weight: 600;
+}
+.hour i {
+  font-style: normal;
+  color: var(--md-primary);
+}
+.hourGlyph svg {
+  width: clamp(22px, 10cqh, 44px);
+  height: clamp(22px, 10cqh, 44px);
+}
+
+/* ---------- Now playing ---------- */
+.media {
+  height: 100%;
+  display: flex;
+  gap: clamp(12px, 4cqw, 28px);
+  align-items: center;
+}
+.art {
+  flex: none;
+  height: min(100cqh, 42cqw);
+  aspect-ratio: 1;
+  border-radius: var(--md-radius-sm);
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.85);
+  background: linear-gradient(145deg, var(--art-a), var(--art-b));
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--art-b) 45%, transparent);
+}
+.mediaInfo {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(3px, 2cqh, 10px);
+}
+.source {
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--art-a);
+  background: color-mix(in srgb, var(--art-a) 15%, transparent);
+}
+.track {
+  font-size: clamp(17px, 10cqh, 32px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.progressRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--md-text-3);
+}
+.progress {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--md-elevated);
+  overflow: hidden;
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--art-a);
+}
+.controls {
+  display: flex;
+  gap: 8px;
+}
+.controls button {
+  width: var(--md-touch);
+  height: var(--md-touch);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--md-text);
+}
+.controls button:active {
+  background: var(--md-elevated);
+}
+.controls button:disabled {
+  opacity: 0.35;
+}
+.controls .play {
+  background: var(--md-text);
+  color: var(--md-canvas);
+}
+.mediaIdle {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 16px;
+  color: var(--md-text-2);
+}
+.mediaIdle svg {
+  color: var(--md-media);
+}
+
+/* ---------- Infrastructure ---------- */
+.servers {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 10px;
+}
+.server {
+  --status: var(--md-text-3);
+  container-type: inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--md-radius-sm);
+  background: var(--md-elevated);
+}
+.server[data-status="online"] {
+  --status: var(--md-healthy);
+}
+.server[data-status="degraded"] {
+  --status: var(--md-warning);
+}
+.server[data-status="unreachable"] {
+  --status: var(--md-critical);
+}
+.server[data-status="sleeping"] {
+  --status: var(--md-primary);
+}
+.server[data-status="offline"],
+.server[data-status="unreachable"] {
+  color: var(--md-text-2);
+}
+.serverHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.serverHead > svg {
+  flex: none;
+  color: var(--md-text-2);
+}
+.serverName {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--status);
+  white-space: nowrap;
+}
+.pill i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status);
+}
+.meter {
+  display: grid;
+  grid-template-columns: 50px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.meterLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--md-text-3);
+}
+.meter b {
+  text-align: right;
+  font-weight: 600;
+}
+.bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--md-healthy);
+}
+.bar i.warm {
+  background: var(--md-warning);
+}
+.bar i.hot {
+  background: var(--md-critical);
+}
+.serverFoot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--md-text-2);
+}
+.serverFoot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.serverFoot .updated {
+  display: block;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--md-text-3);
+}
+
+/* ---------- Home Assistant ---------- */
+.tiles {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 10px;
+}
+.tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--md-radius-sm);
+  background: var(--md-elevated);
+  color: var(--md-text-2);
+}
+.tile > svg {
+  margin-bottom: auto;
+}
+.tile[data-active="true"] {
+  color: var(--md-canvas);
+  background: var(--md-warm);
+}
+.tile[data-active="true"] .tileDetail,
+.tile[data-active="true"] .tileName {
+  color: color-mix(in srgb, var(--md-canvas) 70%, transparent);
+}
+.tile[data-kind="power"] > svg,
+.tile[data-kind="energy"] > svg {
+  color: var(--md-warm);
+}
+.tile[data-kind="air"] > svg {
+  color: var(--md-healthy);
+}
+.tile[data-unavailable="true"] {
+  opacity: 0.5;
+}
+.tileName {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tileValue {
+  font-size: clamp(16px, 13cqh, 28px);
+  font-weight: 600;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile:not([data-active="true"]) .tileValue {
+  color: var(--md-text);
+}
+.tileDetail,
+.estimated {
+  font-size: 12px;
+  color: var(--md-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.estimated {
+  font-style: italic;
+}
+
+/* ---------- Small boxes: drop secondary details rather than clip ---------- */
+@container (width < 640px) {
+  .servers {
+    grid-template-columns: repeat(var(--n2, 1), minmax(0, 1fr));
+  }
+}
+@container (width < 340px) {
+  .servers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (height < 160px) {
+  .meterDisk {
+    display: none;
+  }
+  .source {
+    display: none;
+  }
+}
+@container (height < 140px) {
+  .server {
+    padding: 8px 12px;
+    gap: 4px;
+  }
+}
+@container (height < 125px) {
+  .tile > svg,
+  .tileDetail,
+  .estimated {
+    display: none;
+  }
+  .controls button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Stacked dashboard (same breakpoint as Dashboard.module.css): cards size to content, so height-based
+   container units are unavailable; use fixed, readable sizes instead. */
+@media (max-width: 899px), (max-height: 599px) {
+  .clock {
+    flex-direction: column;
+    gap: 14px;
+    padding: 6px 0;
+  }
+  .clockFace > div {
+    --w: clamp(34px, 17cqw, 120px);
+  }
+  .clockMeta {
+    flex: none;
+    align-items: center;
+    text-align: center;
+  }
+  .clockDay {
+    font-size: 28px;
+  }
+  .clockDate {
+    font-size: 17px;
+  }
+  .clockLunar {
+    font-size: 15px;
+  }
+  .temp {
+    font-size: 64px;
+  }
+  .glyph svg {
+    width: 56px;
+    height: 56px;
+  }
+  .cond {
+    font-size: 18px;
+  }
+  .facts dd {
+    font-size: 20px;
+  }
+  .hourGlyph svg {
+    width: 30px;
+    height: 30px;
+  }
+  .hour,
+  .muted {
+    font-size: 13px;
+  }
+  .hour b {
+    font-size: 15px;
+  }
+  .track {
+    font-size: 20px;
+  }
+  .art {
+    height: auto;
+    width: min(34cqw, 160px);
+  }
+  .servers,
+  .tiles {
+    grid-auto-rows: auto;
+  }
+  .tile {
+    min-height: 96px;
+  }
+  .tileValue {
+    font-size: 20px;
+  }
+  @container (width < 520px) {
+    .weatherTop {
+      flex-direction: column;
+      gap: 14px;
+    }
+    .facts {
+      grid-template-columns: repeat(4, auto);
+      justify-content: space-between;
+    }
+  }
+}
+
+/* Narrow server panels: status keeps its colour dot (text in the tooltip), load is dropped. */
+@container (width < 230px) {
+  .pillText,
+  .loadAvg {
+    display: none;
+  }
+  .serverFoot {
+    gap: 8px;
+  }
+}
+@container (width < 140px) {
+  .updated {
+    display: none;
+  }
+}

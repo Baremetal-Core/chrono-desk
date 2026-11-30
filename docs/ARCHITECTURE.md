@@ -16,7 +16,7 @@ external services.
 | Home Assistant | Token in device NVS | Token only on the server (`secrets.json` 0600 or env); server proxies REST | Never exposed to frontend bundles |
 | Config | NVS + web page | Device prefs in localStorage; shared config JSON on the server | Multiple display clients |
 | Updates | OTA + rollback | Atomic release dirs + symlink swap + healthcheck rollback | Same safety, ops-friendly |
-| Navigation | Swipe left/right through a fixed list | Clock is home; launcher via swipe-up or button; apps are lazy modules | Per spec: launcher + independent apps |
+| Navigation | Swipe left/right through a fixed list | Dashboard is home; immersive clock one tap/swipe away; launcher, dock and lazy app modules | Personal command center: more information at a glance, clock still the anchor |
 
 ## Frontend structure (`apps/web/src`)
 
@@ -27,8 +27,21 @@ external services.
 * `faces/` – clock faces. Each face is a lazy component registered in `faces/registry.ts`; adding one is one file
   plus one registry line. Faces call `useClockMinute()` / `useClockSecond()` for the granularity they need.
 * `apps/` – independent lazy modules registered in `apps/registry.ts` (clock, weather, calendar, home, system, settings).
-* `shell/` – fixed 1920×1080 stage scaled to any display, navigation, gestures, idle policy, wake lock, pixel shift.
+* `dashboard/` – the home screen: responsive 12-column Bento grid, widget registry (`widgets.tsx`), pure data
+  mapping and layout validation (`model.ts`, tested), mock scenarios (`mock.ts`).
+* `shell/` – navigation, gestures, idle policy, wake lock, pixel shift. `Stage` applies theme/night/animation
+  variables and the optional per-device DeX correction; `ImmersiveStage` keeps the original fixed 1920×1080 canvas
+  (scaled uniformly) for the clock, launcher and full-screen apps.
 * `settings/` – device store (localStorage) and shared-config client with offline cache.
+
+### Dashboard
+
+The dashboard is real responsive layout, not a scaled canvas: CSS Grid with row weights computed from the layout,
+the Midnight design tokens (`--md-*` in `styles.css`), Lucide icons, and container queries so each widget sizes its
+content to its own card. Each widget defines a data hook that returns `loading | empty | error | ready(stale?)`;
+the card renders the matching state, so an integration that is missing or down never breaks the grid.
+Tapping a card opens its expanded app. Compact faces reuse the existing components (the clock widget is the same
+`FlipClockView` with a `compact` size).
 
 ### Animation system
 

@@ -26,7 +26,7 @@ function useScale(fixY: number) {
 }
 
 /** Subtle periodic drift of the whole picture to avoid static image retention. */
-function usePixelShift(enabled: boolean) {
+export function usePixelShift(enabled: boolean) {
   const [o, setO] = useState({ x: 0, y: 0 });
   useEffect(() => {
     if (!enabled) {
@@ -40,38 +40,46 @@ function usePixelShift(enabled: boolean) {
 }
 
 function Inner({ children }: { children: ReactNode }) {
-  const dev = useDevice();
   const clock = useClockMinute();
   const anim = useAnimation();
   const profile = useDisplayProfile();
   const fixY = profile === "dex-3x2" ? DEX_SCALE_Y : 1;
-  const { scale, h } = useScale(fixY);
-  const shift = usePixelShift(dev.pixelShift);
+  const { h } = useScale(fixY);
   return (
     <div
       className={styles.outer}
       data-night={clock.night}
       style={{
+        ...profileVars(anim),
         background: clock.night ? "#000" : "var(--bg)",
         ...(fixY !== 1 && { inset: "auto", top: 0, left: 0, width: "100vw", height: h, transform: `scaleY(${fixY})`, transformOrigin: "top left" }),
       }}
     >
-      <div
-        className={styles.stage}
-        style={{
-          ...profileVars(anim),
-          width: DESIGN_W,
-          height: DESIGN_H,
-          transform: `translate(-50%, -50%) translate(${shift.x}px, ${shift.y}px) scale(${scale})`,
-        }}
-      >
-        {children}
-      </div>
+      {children}
     </div>
   );
 }
 
-/** Fixed 1920×1080 design canvas scaled to fit any display, with animation profile and night theme applied. */
+/** Legacy immersive apps retain their original canvas while the dashboard uses the viewport. */
+export function ImmersiveStage({ children }: { children: ReactNode }) {
+  const dev = useDevice();
+  const profile = useDisplayProfile();
+  const { scale } = useScale(profile === "dex-3x2" ? DEX_SCALE_Y : 1);
+  const shift = usePixelShift(dev.pixelShift);
+  return (
+    <div
+      className={styles.stage}
+      style={{
+        width: DESIGN_W,
+        height: DESIGN_H,
+        transform: `translate(-50%, -50%) translate(${shift.x}px, ${shift.y}px) scale(${scale})`,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function Stage({ children }: { children: ReactNode }) {
   useShared();
   return (

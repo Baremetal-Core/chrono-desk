@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { filterSwitchable } from "../src/ha.js";
 import { WeatherService, STALE_AFTER_MS } from "../src/weather.js";
+import { cpuPercent, memAvailable } from "../src/system.js";
 
 const TOKEN = "super-secret-token-xyz";
 let dir: string;
@@ -236,5 +237,17 @@ describe("PUT /api/config", () => {
     const res = await app.inject({ method: "PUT", url: "/api/config", payload: { ...stale, ha: { url: "", entities: [] }, showLunar: false } });
     expect(res.json().ha).toEqual({ url: "http://ha:8123", entities: ["light.a"] });
     expect(res.json().showLunar).toBe(false);
+  });
+});
+
+describe("system metrics", () => {
+  it("computes CPU utilisation from sample deltas, unknown without elapsed time", () => {
+    expect(cpuPercent({ idle: 100, total: 200 }, { idle: 175, total: 300 })).toBeCloseTo(25);
+    expect(cpuPercent({ idle: 100, total: 200 }, { idle: 100, total: 200 })).toBeNull();
+  });
+
+  it("reads MemAvailable from /proc/meminfo", () => {
+    expect(memAvailable("MemTotal:  8000 kB\nMemFree:  100 kB\nMemAvailable:  6000 kB\n")).toBe(6000 * 1024);
+    expect(memAvailable("MemTotal: 8000 kB\n")).toBeNull();
   });
 });

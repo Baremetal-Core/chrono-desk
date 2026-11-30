@@ -1,0 +1,164 @@
+import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { AlertTriangle, CalendarDays, ChevronRight, Clock3, CloudSun, House, Inbox, LayoutDashboard, LayoutGrid, Server, Settings, Wifi, WifiOff, type LucideIcon } from "lucide-react";
+import type { DashboardWidget } from "@chrono-desk/shared";
+import { APPS, type AppId } from "../apps/registry";
+import { useT } from "../i18n";
+import { useDevice } from "../settings/device";
+import { useShared } from "../settings/shared";
+import { usePixelShift } from "../shell/Stage";
+import { mockScenario, resolveLayout, rowWeights, type MockScenario } from "./model";
+import { WIDGETS, type WidgetDef } from "./widgets";
+import styles from "./Dashboard.module.css";
+
+const DOCK: { id: AppId; Icon: LucideIcon }[] = [
+  { id: "clock", Icon: Clock3 },
+  { id: "weather", Icon: CloudSun },
+  { id: "calendar", Icon: CalendarDays },
+  { id: "home", Icon: House },
+  { id: "system", Icon: Server },
+  { id: "settings", Icon: Settings },
+];
+
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(navigator.onLine);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", on);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", on);
+    };
+  }, []);
+  return online;
+}
+
+function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; widget: DashboardWidget; mock: MockScenario | null; onOpen: (id: AppId) => void }) {
+  const t = useT();
+  const state = def.useData(mock);
+  const app = def.app;
+  const open = app ? () => onOpen(app) : undefined;
+  const onKey = (e: KeyboardEvent) => {
+    if (open && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      open();
+    }
+  };
+  const style = { "--span": widget.width, "--min-h": `${def.minHeight}px`, "--label": def.accent } as CSSProperties;
+  return (
+    <section
+      className={styles.card}
+      style={style}
+      data-widget={def.type}
+      data-state={state.status}
+      role={open ? "button" : undefined}
+      tabIndex={open ? 0 : undefined}
+      aria-label={open ? `${t("dashboardOpen")} ${t(APPS[app!].nameKey)}` : undefined}
+      onClick={open}
+      onKeyDown={onKey}
+    >
+      <header className={styles.cardHead}>
+        <span className={styles.cardTitle}>
+          <def.Icon size={16} />
+          {t(def.nameKey)}
+        </span>
+        {state.status === "ready" && state.stale && <span className={styles.stale}>{t("stale")}</span>}
+        {open && <ChevronRight className={styles.chevron} size={18} />}
+      </header>
+      <div className={styles.cardBody}>
+        {state.status === "ready" && <def.View data={state.data} mock={mock} />}
+        {state.status === "loading" && (
+          <div className={styles.placeholder}>
+            <span className={styles.skeleton} />
+            <span className={styles.skeleton} />
+            <span>{t("loading")}</span>
+          </div>
+        )}
+        {state.status === "empty" && (
+          <div className={styles.placeholder}>
+            <Inbox size={26} />
+            <span>{state.message}</span>
+            {state.action && (
+              <button
+                className={styles.action}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpen(state.action!.app);
+                }}
+              >
+                {t(state.action.label)}
+              </button>
+            )}
+          </div>
+        )}
+        {state.status === "error" && (
+          <div className={`${styles.placeholder} ${styles.error}`}>
+            <AlertTriangle size={26} />
+            <span>{state.message}</span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** The home screen: a 12-column Bento grid of widgets, a status header and a navigation dock. */
+export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void; onLauncher: () => void }) {
+  const t = useT();
+  const dev = useDevice();
+  const { status } = useShared();
+  const online = useOnline();
+  const shift = usePixelShift(dev.pixelShift);
+  const mock = useMemo(() => mockScenario(location.search), []);
+  const widgets = useMemo(() => resolveLayout(undefined, WIDGETS), []);
+  const rows = rowWeights(widgets.map((w) => ({ width: w.width, weight: WIDGETS[w.type].rowWeight })));
+  const connected = online && status === "ok";
+
+  return (
+    <main className={styles.dashboard}>
+      <div className={styles.frame} style={{ transform: `translate(${shift.x}px, ${shift.y}px)` }}>
+        <header className={styles.header}>
+          <div className={styles.brand}>
+            <span className={styles.mark}>
+              <LayoutDashboard size={20} />
+            </span>
+            Chrono Desk
+          </div>
+          <div className={styles.status}>
+            {mock && <span className={styles.mock}>{t("dashboardMock")} · {mock}</span>}
+            <span className={styles.net} data-ok={connected}>
+              {connected ? <Wifi size={16} /> : <WifiOff size={16} />}
+              {connected ? t("online") : status === "loading" && online ? t("loading") : t("offline")}
+            </span>
+          </div>
+          <button className={styles.iconBtn} onClick={onLauncher} aria-label={t("openLauncher")}>
+            <LayoutGrid size={22} />
+          </button>
+        </header>
+
+        <div className={styles.grid} style={{ "--rows": rows.map((w) => `minmax(0, ${w}fr)`).join(" ") } as CSSProperties}>
+          {widgets.map((w) => (
+            <WidgetCard key={w.id} def={WIDGETS[w.type]} widget={w} mock={mock} onOpen={onOpen} />
+          ))}
+        </div>
+
+        <nav className={styles.dock} aria-label={t("openLauncher")}>
+          <button className={styles.dockItem} data-active aria-current="page">
+            <LayoutDashboard size={22} />
+            <span>{t("dashboard")}</span>
+          </button>
+          {DOCK.map(({ id, Icon }) => (
+            <button key={id} className={styles.dockItem} onClick={() => onOpen(id)}>
+              <Icon size={22} />
+              <span>{t(APPS[id].nameKey)}</span>
+            </button>
+          ))}
+          <button className={styles.dockItem} onClick={onLauncher}>
+            <LayoutGrid size={22} />
+            <span>{t("openLauncher")}</span>
+          </button>
+        </nav>
+      </div>
+    </main>
+  );
+}

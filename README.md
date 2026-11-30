@@ -1,8 +1,10 @@
 # Chrono Desk
 
-A premium ambient clock display for a wall/desk touchscreen: mechanical flip clock, animated flip calendar,
-weather, Vietnamese lunar calendar, Home Assistant control and a tiny app launcher — built to run on a
-Raspberry Pi 5 and be shown on a Samsung Galaxy Note 20 in DeX (1920×1080, touch).
+A personal command center for a desk touchscreen: a responsive dashboard (clock & calendar, weather, now playing,
+infrastructure, smart home) around a premium mechanical flip clock, plus an animated flip calendar, Vietnamese lunar
+calendar, Home Assistant control and a tiny app launcher — built to run on a Raspberry Pi 5 and be shown on a
+Samsung Galaxy Note 20 in DeX (1920×1280 3:2 panel, touch). The redesign is tracked in
+[docs/REDESIGN-TRACKING.md](docs/REDESIGN-TRACKING.md).
 
 It is the web successor of [Chrono Node](https://github.com/Baremetal-Core/chrono-node) (the ESP32 firmware):
 same identity (Inter digits with time-of-day gradients, lunar calendar, holidays, proverbs, moon phase, Open-Meteo
@@ -35,8 +37,9 @@ pnpm build          # apps/web/dist + apps/server/dist/index.js
 pnpm start          # production server (serves apps/web/dist)
 ```
 
-Open `http://localhost:5173`. Swipe **up** (or tap the grid button, bottom right) for the launcher; swipe **down** or use
-the back button to return. **Settings → Animation** has a preview that plays minute/hour/midnight, month-end,
+Open `http://localhost:5173`. The dashboard is home: tap a widget to open its app, or use the dock. Add
+`?mock=demo` (or `degraded`, `offline`) to preview every widget with labelled sample data. On the immersive clock,
+swipe **up** for the launcher and **down** to return. **Settings → Animation** has a preview that plays minute/hour/midnight, month-end,
 year-end and leap-day transitions on a virtual clock without touching the system time.
 
 ## Layout

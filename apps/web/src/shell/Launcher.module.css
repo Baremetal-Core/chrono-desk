@@ -8,9 +8,9 @@
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, 520px);
-  grid-template-rows: repeat(2, 380px);
-  gap: 56px;
+  grid-template-columns: repeat(4, 380px);
+  grid-template-rows: repeat(2, 300px);
+  gap: 44px;
   perspective: 1400px;
 }
 .tile {

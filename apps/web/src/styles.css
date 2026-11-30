@@ -12,6 +12,39 @@
   --error: #ff5460;
   --ok: #3ddc84;
   --font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Midnight design system (dashboard). Legacy immersive apps keep the variables above. */
+  --md-canvas: #0c1017;
+  --md-card: #161d28;
+  --md-elevated: #232c3a;
+  --md-text: #e8edf4;
+  --md-text-2: #9baabc;
+  --md-text-3: #66778b;
+  --md-primary: #8ab9ec;
+  --md-healthy: #83c6a0;
+  --md-warm: #f5cd7c;
+  --md-media: #d7a9c1;
+  --md-warning: #e6ad65;
+  --md-critical: #e57373;
+  --md-radius: 22px;
+  --md-radius-sm: 14px;
+  --md-gap: clamp(10px, 1.1vw, 18px);
+  --md-pad: clamp(12px, 1.4vw, 24px);
+  --md-touch: 48px;
+}
+
+/* Night: same layout, lower contrast and warmer, dimmer ink. */
+[data-night="true"] {
+  --md-canvas: #050608;
+  --md-card: #0d1016;
+  --md-elevated: #151a22;
+  --md-text: #a9a1a6;
+  --md-text-2: #6f6a72;
+  --md-text-3: #47444b;
+  --md-primary: #8a7f9e;
+  --md-healthy: #6f8f7c;
+  --md-warm: #b39a6a;
+  --md-media: #9a7f8e;
 }
 
 [data-night="true"] {
