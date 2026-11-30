@@ -1,4 +1,4 @@
-import type { HaEntity, HaStatus } from "@chrono-desk/shared";
+import type { CalendarEvent, CalendarInfo, CalendarPayload, HaEntity, HaStatus } from "@chrono-desk/shared";
 import type { ConfigStore, SecretStore } from "./config.js";
 
 export const SWITCHABLE_DOMAINS = [
@@ -49,7 +49,46 @@ export function filterSwitchable(states: HaState[]): HaEntity[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+interface HaCalendarTime {
+  date?: string;
+  dateTime?: string;
+}
+interface HaCalendarEvent {
+  summary?: string;
+  start?: HaCalendarTime;
+  end?: HaCalendarTime;
+  location?: string | null;
+  uid?: string | null;
+  recurrence_id?: string | null;
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Converts a Home Assistant calendar event; null when it has no usable start. */
+export function normalizeEvent(e: HaCalendarEvent, calendarId: string, calendarName: string): CalendarEvent | null {
+  const allDay = !!e.start?.date && !e.start?.dateTime;
+  const start = allDay ? e.start!.date! : e.start?.dateTime;
+  if (!start || (allDay ? !DAY_RE.test(start) : Number.isNaN(Date.parse(start)))) return null;
+  let end = allDay ? e.end?.date : e.end?.dateTime;
+  if (!end || (allDay ? !DAY_RE.test(end) : Number.isNaN(Date.parse(end)))) end = start;
+  const key = e.uid ? `${e.uid}${e.recurrence_id ? `@${e.recurrence_id}` : ""}` : `${start}|${e.summary ?? ""}`;
+  return {
+    id: `${calendarId}:${key}`,
+    calendarId,
+    calendarName,
+    title: e.summary?.trim() || "—",
+    allDay,
+    start,
+    end,
+    location: e.location?.trim() || null,
+  };
+}
+
+const CALENDAR_TTL_MS = 5 * 60_000;
+const MAX_CALENDAR_RANGES = 8;
+
 export class HaService {
+  private readonly calendarCache = new Map<string, { at: number; payload: CalendarPayload }>();
   private cache: { at: number; states: HaState[] } | null = null;
   private pending: Promise<HaState[]> | null = null;
   private readonly switching = new Set<string>();
@@ -68,6 +107,7 @@ export class HaService {
 
   invalidate(): void {
     this.cache = null;
+    this.calendarCache.clear();
   }
 
   private async request(method: string, path: string, body?: unknown): Promise<unknown> {
@@ -126,6 +166,55 @@ export class HaService {
 
   async listEntities(): Promise<HaEntity[]> {
     return filterSwitchable(await this.states());
+  }
+
+  async listCalendars(): Promise<CalendarInfo[]> {
+    const list = (await this.request("GET", "/api/calendars")) as { entity_id?: string; name?: string }[] | null;
+    if (!Array.isArray(list)) throw new HaError("unexpected response from Home Assistant");
+    return list
+      .filter((c) => typeof c.entity_id === "string")
+      .map((c) => ({ id: c.entity_id!, name: c.name || c.entity_id! }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /**
+   * Events of the selected calendars between two instants. A failing calendar does not hide the others: its
+   * error is reported alongside whatever loaded. Cached briefly per range.
+   */
+  async calendarEvents(startIso: string, endIso: string): Promise<CalendarPayload> {
+    const ids = this.config.get().calendar.entities;
+    if (!this.conn() || !ids.length) return { configured: false, error: null, fetchedAt: this.now(), events: [] };
+    const key = `${ids.join(",")}|${startIso}|${endIso}`;
+    const hit = this.calendarCache.get(key);
+    if (hit && this.now() - hit.at < CALENDAR_TTL_MS) return hit.payload;
+
+    let names = new Map<string, string>();
+    try {
+      names = new Map((await this.listCalendars()).map((c) => [c.id, c.name]));
+    } catch {
+      /* names are cosmetic; fall back to entity ids */
+    }
+    const q = `?start=${encodeURIComponent(startIso)}&end=${encodeURIComponent(endIso)}`;
+    const results = await Promise.allSettled(ids.map((id) => this.request("GET", `/api/calendars/${encodeURIComponent(id)}${q}`)));
+    const events: CalendarEvent[] = [];
+    const errors: string[] = [];
+    results.forEach((r, i) => {
+      const id = ids[i]!;
+      if (r.status === "rejected") return errors.push(`${id}: ${r.reason instanceof Error ? r.reason.message : "failed"}`);
+      if (!Array.isArray(r.value)) return errors.push(`${id}: unexpected response`);
+      for (const raw of r.value as HaCalendarEvent[]) {
+        const e = normalizeEvent(raw, id, names.get(id) ?? id);
+        if (e) events.push(e);
+      }
+    });
+    events.sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || Number(b.allDay) - Number(a.allDay));
+    const payload: CalendarPayload = { configured: true, error: errors.length ? errors.join("; ") : null, fetchedAt: this.now(), events };
+    // Do not cache total failures, so recovery shows up on the next poll.
+    if (errors.length < ids.length) {
+      this.calendarCache.set(key, { at: this.now(), payload });
+      while (this.calendarCache.size > MAX_CALENDAR_RANGES) this.calendarCache.delete(this.calendarCache.keys().next().value as string);
+    }
+    return payload;
   }
 
   async toggle(entityId: string): Promise<void> {

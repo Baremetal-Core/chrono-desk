@@ -7,7 +7,7 @@ export type WidgetState<T> =
   | { status: "loading" }
   | { status: "empty"; message: string; action?: { label: Key; app: AppId } }
   | { status: "error"; message: string }
-  | { status: "ready"; data: T; stale?: boolean };
+  | { status: "ready"; data: T; stale?: boolean; /** Last successful update, shown when stale. */ updatedAt?: number };
 
 export type MockScenario = "demo" | "degraded" | "offline";
 

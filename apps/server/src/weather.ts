@@ -17,15 +17,21 @@ interface CacheFile {
 }
 
 const nums = (v: unknown): number[] => (Array.isArray(v) ? (v as number[]) : []);
+/** A reported number, or null when missing (never a made-up 0). */
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const at = (v: unknown, i: number) => (Array.isArray(v) ? num(v[i]) : null);
+const ms = (v: number | null) => (v == null ? null : v * 1000);
 
 export function buildForecastUrl(p: Place): string {
   return (
     "https://api.open-meteo.com/v1/forecast" +
     `?latitude=${p.latitude}&longitude=${p.longitude}` +
-    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,is_day" +
+    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,is_day," +
+    "wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index" +
     "&hourly=temperature_2m,precipitation_probability,weather_code,is_day" +
-    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-    "&timezone=auto&timeformat=unixtime&forecast_days=4&forecast_hours=24"
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max," +
+    "sunrise,sunset,uv_index_max,wind_speed_10m_max" +
+    "&timezone=auto&timeformat=unixtime&forecast_days=7&forecast_hours=24"
   );
 }
 
@@ -58,6 +64,10 @@ export function parseForecast(j: any, place: Place, fetchedAt: number): Omit<Wea
       humidity: c.relative_humidity_2m ?? 0,
       code: c.weather_code ?? 0,
       isDay: c.is_day === 1,
+      windSpeed: num(c.wind_speed_10m),
+      windDirection: num(c.wind_direction_10m),
+      windGusts: num(c.wind_gusts_10m),
+      uvIndex: num(c.uv_index),
     },
     hourly: ht.map((t, i) => ({
       time: t * 1000,
@@ -72,6 +82,10 @@ export function parseForecast(j: any, place: Place, fetchedAt: number): Omit<Wea
       max: nums(d.temperature_2m_max)[i] ?? 0,
       min: nums(d.temperature_2m_min)[i] ?? 0,
       precipProb: nums(d.precipitation_probability_max)[i] ?? 0,
+      sunrise: ms(at(d.sunrise, i)),
+      sunset: ms(at(d.sunset, i)),
+      uvMax: at(d.uv_index_max, i),
+      windMax: at(d.wind_speed_10m_max, i),
     })),
   };
 }

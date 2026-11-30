@@ -1,8 +1,9 @@
-import { useState, type ComponentType } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import type { HaStatus, SystemStatus, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
   AirVent,
+  CalendarClock,
   Clock3,
   CloudSun,
   Cpu,
@@ -16,6 +17,7 @@ import {
   Music2,
   Pause,
   Play,
+  PartyPopper,
   Plug,
   Server,
   SkipBack,
@@ -33,6 +35,9 @@ import { FlipClockView } from "../faces/flip/FlipClock";
 import { useClockMinute } from "../faces/useClock";
 import { dayMonthYear, pad2, weekdayLong } from "../core/format";
 import { lunarInfo } from "../core/lunarText";
+import { addDays, type YMD } from "../core/calendarPlan";
+import { nextHoliday, upcoming, whenOf, ymdKey } from "../core/events";
+import { whenText } from "../core/eventText";
 import { partsIn } from "../core/time";
 import { useSecond } from "../core/ticker";
 import { aqiColor, describeWeather, iconFor } from "../core/wmo";
@@ -41,8 +46,9 @@ import { useDevice } from "../settings/device";
 import { useEffective } from "../settings/effective";
 import { usePolling } from "../settings/usePolling";
 import { useWeather } from "../settings/useWeather";
+import { useCalendarEvents } from "../settings/useCalendar";
 import { WeatherGlyph } from "../ui/icons";
-import { mockHome, mockMedia, mockServers, mockWeather, type MediaInfo } from "./mock";
+import { mockEvents, mockHome, mockMedia, mockServers, mockWeather, type MediaInfo } from "./mock";
 import { haTiles, hostDevice, minutesSince, type DeviceStatus, type HomeTile, type InfraDevice, type MockScenario, type TileKind, type WidgetState } from "./model";
 import s from "./widgets.module.css";
 
@@ -80,7 +86,37 @@ function Seconds() {
   return <span className={s.chip}>:{pad2(useSecond() % 60)}</span>;
 }
 
-function ClockView() {
+/** The next calendar event, or else the next holiday: something useful even without Home Assistant. */
+function NextUp({ date, mock }: { date: YMD; mock: MockScenario | null }) {
+  const c = useClockMinute();
+  const eff = useEffective();
+  const t = useT();
+  const key = ymdKey(date);
+  const range = useMemo(() => ({ from: date, to: addDays(date, 7) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { payload } = useCalendarEvents(range.from, range.to, "upcoming", !mock);
+  const holiday = useMemo(() => nextHoliday(date, 45), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const events = mock ? mockEvents(c.ms, mock, c.lang) : (payload?.events ?? []);
+  const next = upcoming(events, c.ms, c.tz, 1)[0];
+  if (next) {
+    return (
+      <div className={s.next}>
+        <CalendarClock size={16} />
+        <span className={s.nextTitle}>{next.title}</span>
+        <span className={s.nextWhen}>{whenText(whenOf(next, c.ms, c.tz), c.tz, c.format, t)}</span>
+      </div>
+    );
+  }
+  if (!holiday || !eff.showHolidays) return null;
+  const name = holiday.holiday ? (c.lang === "vi" ? holiday.holiday.vi : holiday.holiday.en) : t("tetName");
+  return (
+    <div className={s.next}>
+      <PartyPopper size={16} />
+      <span className={s.nextTitle}>{t("holidayIn", { name, n: holiday.inDays })}</span>
+    </div>
+  );
+}
+
+function ClockView({ mock }: WidgetViewProps<null>) {
   const c = useClockMinute();
   const dev = useDevice();
   const eff = useEffective();
@@ -101,6 +137,7 @@ function ClockView() {
           <span className={s.chip}>{c.tz}</span>
           {dev.showSeconds && <Seconds />}
         </div>
+        <NextUp date={date} mock={mock} />
       </div>
     </div>
   );
@@ -115,10 +152,10 @@ function useWeatherData(mock: MockScenario | null): WidgetState<WeatherPayload> 
   if (mock === "offline") return { status: "error", message: t("integrationsDown") };
   if (mock) {
     const w = mockWeather(now, mock);
-    return { status: "ready", data: w, stale: w.stale };
+    return { status: "ready", data: w, stale: w.stale, updatedAt: w.fetchedAt };
   }
   if (!weather) return offline ? { status: "error", message: `${t("offline")} · ${t("noWeather")}` } : { status: "loading" };
-  return { status: "ready", data: weather, stale: stale || offline };
+  return { status: "ready", data: weather, stale: stale || offline, updatedAt: weather.fetchedAt };
 }
 
 function WeatherView({ data }: WidgetViewProps<WeatherPayload>) {
@@ -342,7 +379,7 @@ function useHomeData(mock: MockScenario | null): WidgetState<HomeTile[]> {
   if (mock) return { status: "ready", data: mockHome(mock, c.lang) };
   if (!data) return error ? { status: "error", message: t("serverUnreachable") } : { status: "loading" };
   if (!data.configured) return { status: "empty", message: t("dashboardNoHome"), action: { label: "appSettings", app: "settings" } };
-  if (data.error) return { status: "error", message: t("haUnreachable", { e: data.error }) };
+  if (data.error) return { status: "error", message: data.error.startsWith("Home Assistant") ? data.error : t("haUnreachable", { e: data.error }) };
   if (!data.entities.length) return { status: "empty", message: t("haNoDevices") };
   return { status: "ready", data: haTiles(data.entities, { on: t("on"), off: t("off"), unavailable: t("haUnavailable"), run: t("run") }), stale: !!error };
 }

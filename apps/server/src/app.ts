@@ -129,6 +129,18 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     return { ok: true };
   });
 
+  // Dates are calendar days; the range is widened by a day on each side so every time zone is covered, and
+  // displays bucket events into days in their own zone.
+  app.get("/api/calendar/events", async (req) => {
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    const { from, to } = z.object({ from: day, to: day }).parse(req.query);
+    const start = Date.parse(`${from}T00:00:00Z`) - 86_400_000;
+    const end = Date.parse(`${to}T00:00:00Z`) + 2 * 86_400_000;
+    if (!(end > start) || end - start > 70 * 86_400_000) throw new HaError("range must be at most 62 days", 400);
+    return ha.calendarEvents(new Date(start).toISOString(), new Date(end).toISOString());
+  });
+  app.get("/api/calendar/list", async () => ha.listCalendars());
+
   app.get("/api/system", async () => getSystemStatus(opts.dataDir));
 
   const webDist = opts.webDist ? path.resolve(opts.webDist) : undefined;

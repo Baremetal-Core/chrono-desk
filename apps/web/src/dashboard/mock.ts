@@ -1,4 +1,4 @@
-import type { WeatherPayload } from "@chrono-desk/shared";
+import type { CalendarEvent, WeatherPayload } from "@chrono-desk/shared";
 import type { Lang } from "../i18n";
 import type { HomeTile, InfraDevice, MockScenario } from "./model";
 
@@ -80,5 +80,17 @@ export function mockHome(scenario: MockScenario, lang: Lang): HomeTile[] {
       : { id: "switch.desk", name: vi ? "Ổ cắm bàn" : "Desk plug", kind: "switch", value: vi ? "Tắt" : "Off", active: false, unavailable: false },
     { id: "sensor.power", name: vi ? "Công suất" : "Power now", kind: "power", value: "320 W", detail: vi ? "Đo được" : "Measured", active: false, unavailable: false },
     { id: "sensor.energy", name: vi ? "Điện hôm nay" : "Energy today", kind: "energy", value: "2.8 kWh", detail: vi ? "~8.400 ₫ · ước tính" : "~8,400 ₫ · estimated", active: false, unavailable: false, estimated: true },
+  ];
+}
+
+export function mockEvents(now: number, scenario: MockScenario, lang: Lang): CalendarEvent[] {
+  if (scenario === "offline") return [];
+  const vi = lang === "vi";
+  const at = (h: number) => new Date(Math.ceil(now / HOUR) * HOUR + h * HOUR).toISOString();
+  const day = (n: number) => new Date(now + n * 24 * HOUR).toISOString().slice(0, 10);
+  const base = { calendarId: "calendar.mock", calendarName: "Mock", location: null };
+  return [
+    { ...base, id: "m1", title: vi ? "Họp nhóm (mẫu)" : "Team sync (sample)", allDay: false, start: at(2), end: at(3) },
+    { ...base, id: "m2", title: vi ? "Sinh nhật mẹ (mẫu)" : "Mom's birthday (sample)", allDay: true, start: day(2), end: day(3) },
   ];
 }

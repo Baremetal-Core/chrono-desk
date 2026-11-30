@@ -6,7 +6,7 @@ The existing application remains the baseline; optional integrations must not pr
 | Milestone | Issue | Status | Acceptance |
 |---|---|---|---|
 | Responsive visual foundation | [#8](https://github.com/Baremetal-Core/chrono-desk/issues/8) | Done (on-device check in #7) | Midnight tokens, responsive Bento grid, dock, widget registry, clearly labelled mock states, reviewed screenshots and touch navigation |
-| Live core integrations | [#9](https://github.com/Baremetal-Core/chrono-desk/issues/9) | Not started | Real clock, calendar and weather; extended forecast; compatible settings and offline behavior |
+| Live core integrations | [#9](https://github.com/Baremetal-Core/chrono-desk/issues/9) | Done (real HA calendars untested) | Real clock, calendar and weather; extended forecast; compatible settings and offline behavior |
 | Authentication and Home Assistant | [#10](https://github.com/Baremetal-Core/chrono-desk/issues/10) | Not started | Authenticated and authorized controls, real-time HA updates, protected secrets and tested failures |
 | Infrastructure and energy | [#11](https://github.com/Baremetal-Core/chrono-desk/issues/11) | Not started | Configurable providers, safe actions, meaningful unknown states, energy and tariff views |
 | Media providers | [#12](https://github.com/Baremetal-Core/chrono-desk/issues/12) | Not started | Capability-aware providers and controls; Android companion feasibility evaluated |
@@ -50,6 +50,23 @@ faces and DeX verification respectively.
 - Not verified here: real touch and frame rate on the Note 20 (#7), real Home Assistant entities.
 - Known gaps for later milestones: no upcoming calendar event yet (#9), media has no provider (#12), only the
   local host in Infrastructure (#11), dashboard HA tiles are read-only (#10), night palette tuning (#13).
+
+### #9 Live clock, calendar and weather — done
+
+- Upcoming events: shared `calendar.entities` (HA calendars, ≤ 10), `GET /api/calendar/list` and
+  `/api/calendar/events` (normalized all-day/timed, per-calendar failure isolation, 5 min cache, range validated).
+- Clock widget "next up": next event ("Tomorrow · 10:00", "Happening now · until 15:00"), else the next holiday or
+  Tết. Calendar app: event dots and the selected day's events. Settings → Calendar picker.
+- Pure, tested event logic (`core/events.ts`): local midnight incl. DST days, day bucketing per display zone,
+  upcoming ordering, next holiday.
+- Weather: 7-day forecast, wind + gusts + compass direction, UV (current/daily), sunrise/sunset; missing values are
+  `null`, old caches stay valid. Live Open-Meteo request verified. Stale weather badge shows the last update time.
+- Offline: calendar keeps the last good copy per view when the server or HA is down.
+- Compatibility: new config key defaults to `[]`; existing `config.json` and caches load unchanged.
+- Evidence: 38 web + 14 server tests, typecheck, build; end-to-end against a fake Home Assistant (states,
+  calendars, a failing calendar), screenshots of dashboard, calendar (December events), weather and settings;
+  HA-down run: only the Smart Home card shows an error, everything else keeps working.
+- Not verified: a real Home Assistant calendar (Google/CalDAV), device rendering (#7).
 
 ## Dependencies and safeguards
 

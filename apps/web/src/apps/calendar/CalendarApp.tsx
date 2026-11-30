@@ -1,5 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { addMonths, daysInMonth, isoWeek, sameYMD, weekdayOf, type YMD } from "../../core/calendarPlan";
+import { eventsByDay, ymdKey } from "../../core/events";
+import { spanText } from "../../core/eventText";
+import { useCalendarEvents } from "../../settings/useCalendar";
 import { fullDate, monthLong } from "../../core/format";
 import { holidayOn } from "../../core/holidays";
 import { fromSolar, yearName } from "../../core/lunar";
@@ -36,6 +39,11 @@ export default function CalendarApp() {
     for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
     return rows;
   }, [view]);
+
+  const monthEnd = useMemo(() => ({ ...view, day: daysInMonth(view.year, view.month) }), [view]);
+  const { payload } = useCalendarEvents(view, monthEnd, "month");
+  const byDay = useMemo(() => eventsByDay(payload?.events ?? [], c.tz), [payload, c.tz]);
+  const selEvents = sel ? (byDay.get(ymdKey(sel)) ?? []) : [];
 
   const info = sel ? lunarInfo(sel, c.lang, t) : null;
   const atToday = view.year === today.year && view.month === today.month;
@@ -92,6 +100,7 @@ export default function CalendarApp() {
                       <span className={`${styles.l} ${l.day === 1 ? styles.l1 : ""}`}>{l.day === 1 ? `${l.day}/${l.month}` : l.day}</span>
                     )}
                     {h && <i className={styles.dot} />}
+                    {byDay.has(ymdKey(d)) && <i className={styles.evDot} />}
                   </button>
                 );
               })}
@@ -107,6 +116,18 @@ export default function CalendarApp() {
             {info.lunar.leap ? ` ${t("leap")}` : ""} · {yearName(info.lunar.year)}
           </div>
           {info.holiday && <div className={styles.cardHoliday}>{(c.lang === "vi" ? info.holiday.vi : info.holiday.en).toUpperCase()}</div>}
+          {payload?.configured && (
+            <div className={styles.events}>
+              {selEvents.length === 0 && <div className={styles.noEvents}>{t("noEventsDay")}</div>}
+              {selEvents.slice(0, 4).map((e) => (
+                <div key={e.id} className={styles.event}>
+                  <span className={styles.evTime}>{spanText(e, c.tz, c.format, t)}</span>
+                  <span className={styles.evTitle}>{e.title}</span>
+                  <span className={styles.evCal}>{e.calendarName}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </button>
       )}
     </div>

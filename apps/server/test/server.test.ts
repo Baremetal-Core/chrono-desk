@@ -4,8 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
-import { filterSwitchable } from "../src/ha.js";
-import { WeatherService, STALE_AFTER_MS } from "../src/weather.js";
+import { filterSwitchable, normalizeEvent } from "../src/ha.js";
+import { WeatherService, STALE_AFTER_MS, parseForecast } from "../src/weather.js";
 import { cpuPercent, memAvailable } from "../src/system.js";
 
 const TOKEN = "super-secret-token-xyz";
@@ -237,6 +237,75 @@ describe("PUT /api/config", () => {
     const res = await app.inject({ method: "PUT", url: "/api/config", payload: { ...stale, ha: { url: "", entities: [] }, showLunar: false } });
     expect(res.json().ha).toEqual({ url: "http://ha:8123", entities: ["light.a"] });
     expect(res.json().showLunar).toBe(false);
+  });
+});
+
+describe("forecast parsing", () => {
+  const place = { name: "X", latitude: 1, longitude: 2 };
+  it("reads wind, UV and sun times, and reports missing ones as null", () => {
+    const p = parseForecast(
+      {
+        current: { temperature_2m: 30, apparent_temperature: 33, relative_humidity_2m: 60, weather_code: 2, is_day: 1, wind_speed_10m: 9, wind_direction_10m: 120, uv_index: 4.5 },
+        daily: { time: [100], weather_code: [2], temperature_2m_max: [31], temperature_2m_min: [24], precipitation_probability_max: [20], sunrise: [120], sunset: [160], uv_index_max: [null] },
+      },
+      place,
+      1,
+    );
+    expect(p.current).toMatchObject({ windSpeed: 9, windDirection: 120, windGusts: null, uvIndex: 4.5 });
+    expect(p.daily[0]).toMatchObject({ sunrise: 120_000, sunset: 160_000, uvMax: null, windMax: null });
+  });
+});
+
+describe("calendar", () => {
+  it("normalizes all-day and timed events and drops events without a start", () => {
+    expect(normalizeEvent({ summary: " Trip ", start: { date: "2026-12-01" }, end: { date: "2026-12-03" }, uid: "u1" }, "calendar.home", "Home")).toEqual({
+      id: "calendar.home:u1",
+      calendarId: "calendar.home",
+      calendarName: "Home",
+      title: "Trip",
+      allDay: true,
+      start: "2026-12-01",
+      end: "2026-12-03",
+      location: null,
+    });
+    const timed = normalizeEvent({ summary: "Call", start: { dateTime: "2026-12-01T09:00:00+07:00" }, uid: "u2", recurrence_id: "r1" }, "calendar.w", "Work")!;
+    expect(timed).toMatchObject({ allDay: false, end: "2026-12-01T09:00:00+07:00", id: "calendar.w:u2@r1" });
+    expect(normalizeEvent({ summary: "x", start: {} }, "calendar.a", "A")).toBeNull();
+    expect(normalizeEvent({ summary: "x", start: { dateTime: "nope" } }, "calendar.a", "A")).toBeNull();
+  });
+
+  it("returns events from working calendars and reports the failing one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL) => {
+        const u = String(url);
+        if (u.endsWith("/api/calendars")) return json([{ entity_id: "calendar.home", name: "Home" }]);
+        if (u.includes("/api/calendars/calendar.home?")) {
+          expect(u).toContain("start=2026-11-29T00%3A00%3A00.000Z");
+          return json([{ summary: "Dentist", start: { dateTime: "2026-12-02T09:00:00+07:00" }, end: { dateTime: "2026-12-02T10:00:00+07:00" }, uid: "d" }]);
+        }
+        if (u.includes("/api/calendars/calendar.broken?")) return json({}, 500);
+        return json([]);
+      }),
+    );
+    app = await buildApp({ dataDir: dir });
+    const q = "/api/calendar/events?from=2026-11-30&to=2026-12-06";
+    expect((await app.inject(q)).json()).toMatchObject({ configured: false, events: [] });
+
+    await app.inject({ method: "PUT", url: "/api/ha/config", payload: { url: "http://ha:8123", token: TOKEN, entities: [] } });
+    const cfg = (await app.inject("/api/config")).json();
+    const saved = await app.inject({ method: "PUT", url: "/api/config", payload: { ...cfg, calendar: { entities: ["calendar.home", "calendar.broken"] } } });
+    expect(saved.json().calendar.entities).toEqual(["calendar.home", "calendar.broken"]);
+
+    const res = (await app.inject(q)).json();
+    expect(res.configured).toBe(true);
+    expect(res.events.map((e: { title: string; calendarName: string }) => [e.title, e.calendarName])).toEqual([["Dentist", "Home"]]);
+    expect(res.error).toContain("calendar.broken");
+    expect(JSON.stringify(res)).not.toContain(TOKEN);
+
+    expect((await app.inject("/api/calendar/events?from=2026-01-01&to=2026-06-01")).statusCode).toBe(400);
+    expect((await app.inject("/api/calendar/events?from=tomorrow&to=2026-06-01")).statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: "/api/config", payload: { ...cfg, calendar: { entities: ["light.x"] } } })).statusCode).toBe(400);
   });
 });
 

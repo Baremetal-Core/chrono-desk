@@ -63,6 +63,31 @@
   color: var(--md-media);
 }
 
+.next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: clamp(2px, 1.5cqh, 10px);
+  font-size: clamp(12px, 4.4cqh, 18px);
+  color: var(--md-text);
+}
+.next svg {
+  flex: none;
+  color: var(--md-primary);
+}
+.nextTitle {
+  min-width: 0;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nextWhen {
+  flex: none;
+  color: var(--md-text-2);
+}
+
 /* Boxy or narrow cards: clock above the date. */
 @container (aspect-ratio < 1.7) {
   .clock {

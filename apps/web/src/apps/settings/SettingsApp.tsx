@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { GeocodeResult, HaEntity, HaStatus } from "@chrono-desk/shared";
+import type { CalendarInfo, GeocodeResult, HaEntity, HaStatus } from "@chrono-desk/shared";
 import { useT, type Key } from "../../i18n";
 import { COLOR_STYLE_KEYS, type ColorStyleKey } from "../../core/palette";
 import { FACES } from "../../faces/registry";
@@ -13,13 +13,14 @@ import { AnimationPreview } from "./Preview";
 import { IconEye, IconEyeOff } from "../../ui/icons";
 import styles from "./Settings.module.css";
 
-type Tab = "display" | "animation" | "time" | "power" | "weather" | "home" | "apps" | "about";
+type Tab = "display" | "animation" | "time" | "power" | "weather" | "calendar" | "home" | "apps" | "about";
 const TABS: { id: Tab; key: Key }[] = [
   { id: "display", key: "sectionDisplay" },
   { id: "animation", key: "sectionAnimation" },
   { id: "time", key: "sectionTime" },
   { id: "power", key: "sectionPower" },
   { id: "weather", key: "sectionWeather" },
+  { id: "calendar", key: "sectionCalendar" },
   { id: "home", key: "sectionHome" },
   { id: "apps", key: "sectionLauncher" },
   { id: "about", key: "sectionAbout" },
@@ -321,6 +322,50 @@ function HomeSettings() {
   );
 }
 
+/** Home Assistant calendars shown as upcoming events (shared). Needs Home Assistant to be connected. */
+function CalendarSettings() {
+  const t = useT();
+  const { config, save } = useShared();
+  const [status, setStatus] = useState<HaStatus | null>(null);
+  const [all, setAll] = useState<CalendarInfo[] | null>(null);
+  const [chosen, setChosen] = useState<string[]>(config.calendar.entities);
+  const act = useAction();
+  useEffect(() => {
+    void fetch("/api/ha").then((r) => r.json()).then(setStatus).catch(() => undefined);
+  }, []);
+  const load = () =>
+    void act.run(async () => {
+      const r = await fetch("/api/calendar/list");
+      if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${r.status}`);
+      setAll((await r.json()) as CalendarInfo[]);
+    });
+  const flip = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < 10 ? [...c, id] : c));
+  if (status && !status.configured) return <div className={styles.note}>{t("calendarNeedsHa")}</div>;
+  const list = all ?? chosen.map((id) => ({ id, name: id }));
+  return (
+    <>
+      <Row label={t("calendarPick")} hint={`${chosen.length}/10`} scope="shared">
+        <Button onClick={load}>{t("loadCalendars")}</Button>
+        <Button primary onClick={() => void act.run(() => save({ calendar: { entities: chosen } }))}>
+          {t("save")}
+        </Button>
+      </Row>
+      <div className={styles.note}>{t("calendarHint")}</div>
+      {act.msg && <div className={styles.toast}>{act.msg}</div>}
+      {all && all.length === 0 && <div className={styles.note}>{t("calendarNone")}</div>}
+      {list.length > 0 && (
+        <div className={styles.entities}>
+          {list.map((c) => (
+            <button key={c.id} className={chosen.includes(c.id) ? styles.chipOn : ""} onClick={() => flip(c.id)}>
+              {c.name} <small>{c.id}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 function Apps() {
   const t = useT();
   const d = useDevice();
@@ -383,7 +428,7 @@ function About() {
   );
 }
 
-const VIEWS: Record<Tab, () => ReactNode> = { display: Display, animation: Animation, time: TimeLang, power: Power, weather: WeatherSettings, home: HomeSettings, apps: Apps, about: About };
+const VIEWS: Record<Tab, () => ReactNode> = { display: Display, animation: Animation, time: TimeLang, power: Power, weather: WeatherSettings, calendar: CalendarSettings, home: HomeSettings, apps: Apps, about: About };
 
 export default function SettingsApp() {
   const t = useT();

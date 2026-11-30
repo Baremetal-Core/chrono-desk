@@ -6,9 +6,14 @@ import { MoonChip } from "../../faces/parts";
 import { WeatherGlyph } from "../../ui/icons";
 import { WeatherFx } from "./WeatherFx";
 import { partsIn } from "../../core/time";
+import { clockText } from "../../core/eventText";
 import styles from "./Weather.module.css";
 
 const DAY = { vi: ["CN", "T2", "T3", "T4", "T5", "T6", "T7"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
+const COMPASS = { vi: ["B", "ĐB", "Đ", "ĐN", "N", "TN", "T", "TB"], en: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] };
+/** 8-point compass name for the direction the wind comes from. */
+export const compass = (deg: number, lang: "vi" | "en") => COMPASS[lang][Math.round((((deg % 360) + 360) % 360) / 45) % 8]!;
+const uvLevel = (uv: number) => (uv < 3 ? "#83c6a0" : uv < 6 ? "#f5cd7c" : uv < 8 ? "#e6ad65" : "#e57373");
 
 export default function WeatherApp() {
   const { weather, offline, stale } = useWeather();
@@ -55,6 +60,35 @@ export default function WeatherApp() {
               <span>AQI</span>
             </div>
           )}
+          {cur.uvIndex != null && (
+            <div>
+              <b style={{ color: uvLevel(cur.uvIndex) }}>{cur.uvIndex.toFixed(1)}</b>
+              <span>{t("uvIndex")}</span>
+            </div>
+          )}
+          {cur.windSpeed != null && (
+            <div>
+              <b>
+                {Math.round(cur.windSpeed)}
+                <small> km/h{cur.windDirection != null ? ` ${compass(cur.windDirection, c.lang)}` : ""}</small>
+              </b>
+              <span>
+                {t("wind")}
+                {cur.windGusts != null ? ` · ${t("gusts", { v: Math.round(cur.windGusts) })}` : ""}
+              </span>
+            </div>
+          )}
+          {weather.daily[0]?.sunrise != null && weather.daily[0]?.sunset != null && (
+            <div>
+              <b>
+                {clockText(weather.daily[0].sunrise, c.tz, c.format)}
+                <small> – {clockText(weather.daily[0].sunset, c.tz, c.format)}</small>
+              </b>
+              <span>
+                {t("sunrise")} / {t("sunset")}
+              </span>
+            </div>
+          )}
           <div>
             <MoonChip ms={c.ms} />
             <span>{t("moon")}</span>
@@ -78,7 +112,7 @@ export default function WeatherApp() {
           {weather.daily.map((d) => (
             <div key={d.time} className={styles.day}>
               <span className={styles.dname}>{DAY[c.lang][partsIn(d.time, c.tz).weekday]}</span>
-              <WeatherGlyph kind={iconFor(d.code)} size={64} />
+              <WeatherGlyph kind={iconFor(d.code)} size={52} />
               <span className={styles.dcond}>{describeWeather(d.code, c.lang)}</span>
               <i>{Math.round(d.precipProb)}%</i>
               <b>

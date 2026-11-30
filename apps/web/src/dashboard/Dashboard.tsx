@@ -3,6 +3,8 @@ import { AlertTriangle, CalendarDays, ChevronRight, Clock3, CloudSun, House, Inb
 import type { DashboardWidget } from "@chrono-desk/shared";
 import { APPS, type AppId } from "../apps/registry";
 import { useT } from "../i18n";
+import { clockText } from "../core/eventText";
+import { useClockMinute } from "../faces/useClock";
 import { useDevice } from "../settings/device";
 import { useShared } from "../settings/shared";
 import { usePixelShift } from "../shell/Stage";
@@ -35,6 +37,7 @@ function useOnline() {
 
 function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; widget: DashboardWidget; mock: MockScenario | null; onOpen: (id: AppId) => void }) {
   const t = useT();
+  const clock = useClockMinute();
   const state = def.useData(mock);
   const app = def.app;
   const open = app ? () => onOpen(app) : undefined;
@@ -62,7 +65,12 @@ function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; wi
           <def.Icon size={16} />
           {t(def.nameKey)}
         </span>
-        {state.status === "ready" && state.stale && <span className={styles.stale}>{t("stale")}</span>}
+        {state.status === "ready" && state.stale && (
+          <span className={styles.stale}>
+            {t("stale")}
+            {state.updatedAt ? ` · ${t("updatedAt", { t: clockText(state.updatedAt, clock.tz, clock.format) })}` : ""}
+          </span>
+        )}
         {open && <ChevronRight className={styles.chevron} size={18} />}
       </header>
       <div className={styles.cardBody}>

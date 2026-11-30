@@ -37,6 +37,7 @@ Unknown/missing keys take defaults; an unreadable file falls back to defaults.
 | `appOrder` | array of `clock`, `weather`, `calendar`, `home`, `system`, `settings` | all, in that order | Launcher order |
 | `showLunar` | boolean | `true` | Show the lunar calendar |
 | `showHolidays` | boolean | `true` | Show holidays |
+| `calendar.entities` | `calendar.*` ids ≤ 10 | `[]` | Home Assistant calendars whose events appear as "next up" and in the Calendar app (needs HA) |
 
 The HA token is **not** here: it goes to `DATA_DIR/secrets.json` (mode 0600) via `PUT /api/ha/config`, or `HA_TOKEN`.
 No API returns it and it is never logged.
@@ -46,7 +47,7 @@ No API returns it and it is never logged.
 | Scope | Where | Settings |
 | --- | --- | --- |
 | **Device-local** | Browser `localStorage` on each display (not synced, not in backups) | clock face, animation profile, animation speed, time format (12/24 h), colour theme, wake-lock mode, idle timeout, auto-return to clock, night mode, language override, pixel shift, seconds style, clock face / colour style **Mix** (faces used, change period 1–60 min), screen transition (slide, fade, zoom, 3D flip, mix) |
-| **Shared (server)** | `config.json` | language, timezone, weather location, Home Assistant URL + entity list, app order, show lunar, show holidays |
+| **Shared (server)** | `config.json` | language, timezone, weather location, Home Assistant URL + entity list, calendars, app order, show lunar, show holidays |
 | **Secret (server)** | `secrets.json` / `HA_TOKEN` | Home Assistant token |
 
 Consequence: two displays can look different (face, theme) yet show the same location, timezone and HA devices.
@@ -68,13 +69,20 @@ below is `http://127.0.0.1:8080`.
 | PUT | `/api/ha/config` | Save URL, entities and optional token (empty string clears it) | `HaStatus`; 400 if invalid |
 | GET | `/api/ha/entities` | Switchable entities from HA | `{id,name,domain,state}[]`; 400 not configured; 502 HA error |
 | POST | `/api/ha/toggle` | Toggle/activate a configured entity | `{ok:true}`; 400 unknown entity; 409 busy; 502 HA error |
+| GET | `/api/calendar/list` | Calendars available in Home Assistant | `{id,name}[]`; 400 HA not configured; 502 HA error |
+| GET | `/api/calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | Events of the selected calendars (≤ 62 days; widened by a day each side so displays in any zone get whole days; 5 min cache) | `CalendarPayload` (`configured:false` without HA/calendars; per-calendar failures in `error`) |
 | GET | `/api/system` | Host stats (CPU % since the previous call, memory from `MemAvailable`) | `SystemStatus` |
 
 Behaviour notes:
 
 - **Weather**: refreshed every 15 min; on failure retried after 1, 2, 4, 8, then 15 min. `stale` is true when the
   last success is older than 30 min or the last attempt failed. `air` is `null` when older than 3 h. Cache survives
-  restarts (`weather-cache.json`). Times in the payload are epoch **milliseconds**.
+  restarts (`weather-cache.json`). Times in the payload are epoch **milliseconds**. Forecast covers 7 days with
+  wind (km/h, direction it comes from), gusts, UV (current + daily max) and sunrise/sunset; any value Open-Meteo
+  does not report is `null` (older cached payloads simply lack these fields).
+- **Calendar**: events come from Home Assistant's calendar API, so recurring events arrive expanded. All-day events
+  use `YYYY-MM-DD` with an exclusive end; displays bucket events into days in their own time zone. Without HA or a
+  calendar selection, the clock widget shows the next holiday instead.
 - **HA entity domains** listed: `switch, light, fan, input_boolean, scene, script, climate, media_player`.
   Actions: `switch/light/fan/input_boolean` → `toggle`; `scene`/`script` → `turn_on`; `climate`/`media_player` →
   `turn_off` if state ≠ `off` else `turn_on`. HA requests time out after 4 s. Errors look like

@@ -22,6 +22,12 @@ export const SharedConfigSchema = z.object({
     .default(["clock", "weather", "calendar", "home", "system", "settings"]),
   showLunar: z.boolean().default(true),
   showHolidays: z.boolean().default(true),
+  /** Home Assistant calendar entities shown as upcoming events (optional; needs Home Assistant). */
+  calendar: z
+    .object({
+      entities: z.array(z.string().regex(/^calendar\.[a-z0-9_]+$/)).max(10).default([]),
+    })
+    .default({}),
 });
 export type SharedConfig = z.infer<typeof SharedConfigSchema>;
 export const defaultSharedConfig = (): SharedConfig => SharedConfigSchema.parse({});
@@ -58,15 +64,30 @@ export interface WeatherPayload {
   fetchedAt: number; // epoch ms of last successful upstream fetch
   stale: boolean; // true when the upstream refresh is failing
   place: { name: string; latitude: number; longitude: number };
+  // Fields marked optional were added later: payloads cached by older versions lack them. null = not reported.
   current: {
     temperature: number;
     apparent: number;
     humidity: number;
     code: number; // WMO
     isDay: boolean;
+    windSpeed?: number | null; // km/h
+    windDirection?: number | null; // degrees, direction the wind comes from
+    windGusts?: number | null; // km/h
+    uvIndex?: number | null;
   };
   hourly: { time: number; temperature: number; code: number; precipProb: number; isDay: boolean }[];
-  daily: { time: number; code: number; max: number; min: number; precipProb: number }[];
+  daily: {
+    time: number;
+    code: number;
+    max: number;
+    min: number;
+    precipProb: number;
+    sunrise?: number | null; // epoch ms
+    sunset?: number | null;
+    uvMax?: number | null;
+    windMax?: number | null; // km/h
+  }[];
   air: { usAqi: number | null; pm25: number | null; fetchedAt: number } | null;
 }
 
@@ -98,6 +119,32 @@ export interface HaConfigBody {
   url: string;
   token?: string;
   entities: string[];
+}
+
+/** One event. `start`/`end` are "YYYY-MM-DD" for all-day events (end exclusive), ISO date-times otherwise. */
+export interface CalendarEvent {
+  id: string;
+  calendarId: string;
+  calendarName: string;
+  title: string;
+  allDay: boolean;
+  start: string;
+  end: string;
+  location: string | null;
+}
+/** GET /api/calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD */
+export interface CalendarPayload {
+  /** False when Home Assistant or the calendar selection is not set up. */
+  configured: boolean;
+  /** Set when some or all calendars failed; `events` then holds whatever loaded. */
+  error: string | null;
+  fetchedAt: number;
+  events: CalendarEvent[];
+}
+/** GET /api/calendar/list */
+export interface CalendarInfo {
+  id: string;
+  name: string;
 }
 
 /** GET /api/system */
