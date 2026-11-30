@@ -41,7 +41,7 @@ export default function MediaApp() {
   const [pick, setPick] = useState<string | null>(null);
   const sources = media?.sources.filter((s) => s.status !== "off") ?? [];
   const m = sources.find((s) => s.id === pick) ?? media?.active ?? sources[0] ?? null;
-  const accent = useArtAccent(m?.artUrl ?? null) ?? ["#d7a9c1", "#3b2a4a"];
+  const accent = useArtAccent(m?.artUrl ?? null) ?? ["#b4a0ff", "#3b2a4a"];
   if (!media) return <div className={styles.msg}>{t("loading")}</div>;
   if (!m) return <div className={styles.msg}>{media.sources.length ? t("mediaIdle") : t("dashboardNoMedia")}</div>;
   const c = m.capabilities;
@@ -51,27 +51,45 @@ export default function MediaApp() {
   return (
     <div className={styles.app} style={{ "--a": accent[0], "--b": accent[1] } as React.CSSProperties}>
       {m.artUrl && <img className={styles.backdrop} src={m.artUrl} alt="" />}
-      <div className={styles.art}>{m.artUrl ? <img src={m.artUrl} alt="" /> : <Music2 size={200} strokeWidth={1.2} />}</div>
-      <div className={styles.info}>
-        <span className={styles.source}>{m.source}</span>
-        <h2 className={styles.title}>{m.title ?? "—"}</h2>
-        <div className={styles.artist}>{m.artist ?? ""}</div>
-        <div className={styles.album}>{m.album ?? ""}</div>
+      <div className={styles.shade} />
+      <div className={styles.top}>
+        <div className={styles.art}>{m.artUrl ? <img src={m.artUrl} alt="" /> : <Music2 size={180} strokeWidth={1.2} />}</div>
+        <div className={styles.info}>
+          <span className={styles.source}>
+            {m.status === "playing" && <i />}
+            {m.source}
+          </span>
+          <h2 className={styles.title}>{m.title ?? "—"}</h2>
+          <div className={styles.artist}>{[m.artist, m.album].filter(Boolean).join(" · ")}</div>
+        </div>
+      </div>
+      {sources.length > 1 && (
+        <nav className={styles.rail} aria-label={t("mediaSources")}>
+          {sources.map((s) => (
+            <button key={s.id} data-on={s.id === m.id} onClick={() => setPick(s.id)}>
+              {s.artUrl ? <img src={s.artUrl} alt="" /> : <Music2 size={28} />}
+              <span>{s.source}</span>
+              {s.status === "playing" && <i />}
+            </button>
+          ))}
+        </nav>
+      )}
+      <div className={styles.bottom}>
         <Seek m={m} onSeek={control && c.seek ? (sec) => void send({ sourceId: m.id, action: "seek", value: sec }) : null} />
         {control ? (
           <div className={styles.controls}>
             <button disabled={!c.previous || busy} onClick={() => cmd("previous")} aria-label={t("mediaPrev")}>
-              <SkipBack size={56} />
+              <SkipBack size={40} fill="currentColor" />
             </button>
             <button className={styles.play} disabled={busy || !(m.status === "playing" ? c.pause : c.play)} onClick={() => cmd("toggle")} aria-label={t("mediaPlayPause")}>
-              {m.status === "playing" ? <Pause size={64} /> : <Play size={64} />}
+              {m.status === "playing" ? <Pause size={56} fill="currentColor" /> : <Play size={56} fill="currentColor" />}
             </button>
             <button disabled={!c.next || busy} onClick={() => cmd("next")} aria-label={t("mediaNext")}>
-              <SkipForward size={56} />
+              <SkipForward size={40} fill="currentColor" />
             </button>
             {c.volume && m.volume != null && (
               <label className={styles.volume} data-noswipe>
-                <Volume2 size={36} />
+                <Volume2 size={32} />
                 <input
                   type="range"
                   min={0}
@@ -88,16 +106,6 @@ export default function MediaApp() {
           <div className={styles.hint}>{t("readOnlyHint")}</div>
         )}
         {error && <div className={styles.error}>{error}</div>}
-        {sources.length > 1 && (
-          <div className={styles.sources}>
-            {sources.map((s) => (
-              <button key={s.id} className={s.id === m.id ? styles.sourceOn : ""} onClick={() => setPick(s.id)}>
-                {s.status === "playing" && <i />}
-                {s.source}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );

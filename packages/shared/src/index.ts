@@ -65,6 +65,8 @@ export const InfraConfigSchema = z.object({
 
 const TierSchema = z.object({ upTo: z.number().positive().nullable(), price: z.number().min(0) });
 export const EnergyConfigSchema = z.object({
+  /** Show the Energy app and dashboard energy tiles (off by default; the data comes from Home Assistant sensors). */
+  enabled: z.boolean().default(false),
   /** Instantaneous power sensor (W or kW). */
   powerEntity: z.string().max(80).default(""),
   /** Energy sensor (kWh/Wh), ideally state_class total_increasing, for today / month / history. */

@@ -9,7 +9,7 @@
   --md-primary: #2f6db3;
   --md-healthy: #2e8a5a;
   --md-warm: #c98a12;
-  --md-media: #a34d7c;
+  --md-media: #6a4fd0;
   --md-warning: #b8741c;
   --md-critical: #c43d3d;
 }
@@ -51,7 +51,7 @@
   --md-energy: #6d4fc2;
   --md-heat: #c2622d;
   --md-tint-weather: #8ab9ec;
-  --md-tint-media: #d7a9c1;
+  --md-tint-media: #b4a0ff;
 }
 [data-night="true"] .dashboard {
   --md-tint-weather: #1a2333;
@@ -63,7 +63,7 @@
   inset: 0;
   background:
     radial-gradient(60% 50% at 0% 0%, color-mix(in srgb, var(--md-canvas) 88%, #4f7cff), transparent 70%),
-    radial-gradient(50% 50% at 100% 100%, color-mix(in srgb, var(--md-canvas) 88%, #c2417f), transparent 70%),
+    radial-gradient(50% 50% at 100% 100%, color-mix(in srgb, var(--md-canvas) 88%, #6d5cff), transparent 70%),
     var(--md-canvas);
   color: var(--md-text);
   font-variant-numeric: tabular-nums;
@@ -247,7 +247,7 @@
   --card-bg: radial-gradient(80% 140% at 0% 0%, color-mix(in srgb, var(--md-card) 88%, #5fa8ff), transparent 60%), var(--md-card);
 }
 .card[data-widget="now-playing"] {
-  --card-bg: radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--md-card) 62%, #c2417f), transparent 62%),
+  --card-bg: radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--md-card) 62%, #6d5cff), transparent 62%),
     radial-gradient(100% 100% at 100% 100%, color-mix(in srgb, var(--md-card) 70%, #5b3fc4), transparent 60%), color-mix(in srgb, var(--md-card) 84%, #4a2a5e);
 }
 /* Weather follows the sky (set by the widget as data-sky). */

@@ -5,6 +5,7 @@ import { useTileLabels } from "../../dashboard/labels";
 import { useT } from "../../i18n";
 import { useAuth } from "../../settings/auth";
 import { useHaCommands } from "../../settings/useHaCommands";
+import { OPTIMISTIC_POWER } from "../../core/haOptimistic";
 import { tileIcon } from "../../ui/haIcons";
 import styles from "./Home.module.css";
 
@@ -63,14 +64,13 @@ export default function HomeApp() {
                   className={styles.hit}
                   aria-label={`${tile.name}: ${tile.value}`}
                   aria-busy={cmd.kind === "pending" || undefined}
-                  onClick={() => cmd.kind !== "pending" && void run(e, { entityId: e.id, action: "toggle" })}
+                  onClick={() => (OPTIMISTIC_POWER.has(e.domain) || cmd.kind !== "pending") && void run(e, { entityId: e.id, action: "toggle" })}
                 />
               )}
               <Icon size={72} strokeWidth={1.6} />
               <div className={styles.name}>{tile.name}</div>
               <div className={styles.value}>{tile.value}</div>
               <div className={styles.state}>
-                {cmd.kind === "pending" && <span className={styles.pending}>{t("cmdPending")}</span>}
                 {cmd.kind === "unconfirmed" && <span className={styles.warn}>{t("cmdUnconfirmed")}</span>}
                 {cmd.kind === "failed" && <span className={styles.warn}>{t("cmdFailed", { e: cmd.error })}</span>}
                 {cmd.kind === "idle" && tile.detail}

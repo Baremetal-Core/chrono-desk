@@ -10,7 +10,7 @@ export function Launcher({ onOpen, onDashboard }: { onOpen: (id: AppId) => void;
   const eff = useEffective();
   const anim = useAnimation();
   const t = useT();
-  const order = eff.appOrder.filter((id) => APPS[id]);
+  const order = eff.visibleApps.filter((id) => APPS[id]);
   return (
     <motion.div
       className={styles.launcher}

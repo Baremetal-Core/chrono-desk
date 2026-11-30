@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import type { HaAction, HaEntity } from "@chrono-desk/shared";
-import { Lightbulb, Lock, Minus, Plus, Power, Snowflake, X } from "lucide-react";
+import { Droplets, Fan, Flame, Lightbulb, Lock, Minus, Plus, Power, Snowflake, Sparkles, Thermometer, X, type LucideIcon } from "lucide-react";
 import { useT } from "../i18n";
 import { useTileLabels } from "./labels";
 import type { CommandState as CommandView } from "../core/haCommand";
@@ -14,7 +14,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const snap = (v: number, step: number) => Math.round(v / step) * step;
 
 /** Modal panel over the dashboard. Events stop here so they never reach the card or the swipe navigation. */
-export function Sheet({ title, icon, onClose, children }: { title: string; icon?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, icon, onClose, children, size = "normal" }: { title: string; icon?: ReactNode; onClose: () => void; children: ReactNode; size?: "normal" | "large" }) {
   const host = useContext(OverlayContext);
   const t = useT();
   useEffect(() => {
@@ -26,7 +26,7 @@ export function Sheet({ title, icon, onClose, children }: { title: string; icon?
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return createPortal(
     <div className={s.backdrop} data-noswipe onClick={(e) => (stop(e), onClose())} onPointerDown={stop} onPointerUp={stop}>
-      <div className={s.sheet} role="dialog" aria-modal="true" aria-label={title} onClick={stop}>
+      <div className={s.sheet} data-size={size} role="dialog" aria-modal="true" aria-label={title} onClick={stop}>
         <header className={s.head}>
           {icon}
           <span className={s.title}>{title}</span>
@@ -57,7 +57,6 @@ function useDraft(confirmed: number | null) {
 
 function CmdNote({ cmd }: { cmd: CommandView }) {
   const t = useT();
-  if (cmd.kind === "pending") return <div className={s.note}>{t("cmdPending")}</div>;
   if (cmd.kind === "unconfirmed") return <div className={s.warn}>{t("cmdUnconfirmed")}</div>;
   if (cmd.kind === "failed") return <div className={s.warn}>{t("cmdFailed", { e: cmd.error })}</div>;
   return null;
@@ -67,7 +66,7 @@ function CmdNote({ cmd }: { cmd: CommandView }) {
 
 const SWEEP = 270;
 const START = 135; // degrees clockwise from 3 o'clock: the dial opens at the bottom
-const R = 118;
+const R = 112;
 const C = 150;
 
 const MODE_COLOR: Record<string, string> = {
@@ -80,6 +79,8 @@ const MODE_COLOR: Record<string, string> = {
   off: "#5d6573",
 };
 export const modeColor = (m: string) => MODE_COLOR[m] ?? "#8ab9ec";
+const MODE_ICON: Record<string, LucideIcon> = { cool: Snowflake, heat: Flame, heat_cool: Sparkles, auto: Sparkles, dry: Droplets, fan_only: Fan, off: Power };
+const TICKS = Array.from({ length: 55 }, (_, i) => i);
 
 const polar = (deg: number, r = R) => {
   const a = (deg * Math.PI) / 180;
@@ -153,8 +154,19 @@ export function ThermostatSheet({ entity, cmd, run, onClose }: { entity: HaEntit
   const modes = (entity.hvacModes ?? []).filter((m) => m in MODE_COLOR);
   const fmt = (v: number) => (step < 1 ? v.toFixed(1).replace(/\.0$/, "") : String(Math.round(v)));
 
+  const tick = (i: number) => {
+    const deg = START + (i / (TICKS.length - 1)) * SWEEP;
+    const major = i % 9 === 0;
+    const [x1, y1] = polar(deg, R + 24);
+    const [x2, y2] = polar(deg, R + (major ? 36 : 31));
+    return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} className={major ? s.tickMajor : s.tick} data-lit={canSet && i / (TICKS.length - 1) <= frac + 0.001} />;
+  };
+  const [minX, minY] = polar(START, R + 52);
+  const [maxX, maxY] = polar(START + SWEEP, R + 52);
+  const ModeIcon = MODE_ICON[entity.state] ?? Thermometer;
+
   return (
-    <Sheet title={entity.name} icon={<Snowflake size={24} color={color} />} onClose={onClose}>
+    <Sheet title={entity.name} icon={<ModeIcon size={26} color={color} />} onClose={onClose} size="large">
       <div className={s.thermo} style={{ "--mode": color } as React.CSSProperties}>
         <div className={s.dialWrap}>
           <svg
@@ -175,39 +187,65 @@ export function ThermostatSheet({ entity, cmd, run, onClose }: { entity: HaEntit
             onPointerCancel={() => (dragging.current = false)}
           >
             <defs>
-              <linearGradient id="dialGrad" x1="0" y1="1" x2="1" y2="0">
-                <stop offset="0" stopColor="color-mix(in srgb, var(--mode) 55%, #ffffff)" />
-                <stop offset="1" stopColor="var(--mode)" />
+              <linearGradient id="dialGrad" x1="0" y1="0.8" x2="1" y2="0.8">
+                <stop offset="0" stopColor="#3b82f6" />
+                <stop offset="0.45" stopColor="#2dd4bf" />
+                <stop offset="0.75" stopColor="#fbbf24" />
+                <stop offset="1" stopColor="#fb923c" />
               </linearGradient>
+              <radialGradient id="discGrad" cx="0.4" cy="0.3" r="0.8">
+                <stop offset="0" stopColor="#3a4150" />
+                <stop offset="1" stopColor="#161a22" />
+              </radialGradient>
             </defs>
+            {TICKS.map(tick)}
+            <text x={minX} y={minY} className={s.scale} textAnchor="middle">
+              {fmt(lo)}°
+            </text>
+            <text x={maxX} y={maxY} className={s.scale} textAnchor="middle">
+              {fmt(hi)}°
+            </text>
             <path d={arc(START, START + SWEEP)} className={s.track} />
             {canSet && frac > 0.001 && <path d={arc(START, START + frac * SWEEP)} className={s.value} stroke="url(#dialGrad)" />}
-            {cur && <circle cx={cur[0]} cy={cur[1]} r={5} className={s.current} />}
-            {canSet && <circle cx={knob[0]} cy={knob[1]} r={17} className={s.knob} />}
+            <circle cx={C} cy={C} r={R - 26} fill="url(#discGrad)" className={s.disc} />
+            {cur && <circle cx={cur[0]} cy={cur[1]} r={4.5} className={s.current} />}
+            {canSet && <circle cx={knob[0]} cy={knob[1]} r={15} className={s.knob} />}
           </svg>
           <div className={s.center}>
-            <span className={s.mode}>{labels.hvac(entity.state)}</span>
             <span className={s.big}>{canSet ? `${fmt(target!)}°` : off ? t("off") : "—"}</span>
-            {entity.currentTemp != null && <span className={s.now}>{t("tempNow", { v: fmt(entity.currentTemp) })}</span>}
+            <span className={s.mode}>{labels.hvac(entity.state)}</span>
           </div>
         </div>
         <div className={s.side}>
+          <div className={s.stats}>
+            <div>
+              <b>{entity.currentTemp != null ? `${fmt(entity.currentTemp)}°` : "—"}</b>
+              <span>{t("tempIndoor")}</span>
+            </div>
+            <div>
+              <b>{canSet ? `${fmt(target!)}°` : "—"}</b>
+              <span>{t("targetTemp")}</span>
+            </div>
+          </div>
           <div className={s.steppers}>
             <button onClick={() => nudge(-1)} disabled={!canSet} aria-label="−">
-              <Minus size={28} />
+              <Minus size={34} />
             </button>
             <button onClick={() => nudge(1)} disabled={!canSet} aria-label="+">
-              <Plus size={28} />
+              <Plus size={34} />
             </button>
           </div>
           {modes.length > 0 && (
             <div className={s.modes}>
-              {modes.map((m) => (
-                <button key={m} data-active={entity.state === m} style={{ "--c": modeColor(m) } as React.CSSProperties} onClick={() => run({ entityId: entity.id, action: "hvac_mode", value: m })}>
-                  {m === "off" ? <Power size={18} /> : <i />}
-                  {labels.hvac(m)}
-                </button>
-              ))}
+              {modes.map((m) => {
+                const Icon = MODE_ICON[m] ?? Thermometer;
+                return (
+                  <button key={m} data-active={entity.state === m} style={{ "--c": modeColor(m) } as React.CSSProperties} onClick={() => run({ entityId: entity.id, action: "hvac_mode", value: m })}>
+                    <Icon size={26} />
+                    {labels.hvac(m)}
+                  </button>
+                );
+              })}
             </div>
           )}
           {!modes.includes("off") && (

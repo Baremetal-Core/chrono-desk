@@ -71,6 +71,8 @@ What changes for you:
    Settings → Devices & access, enter the code. Pair other displays from there (role Control or Admin).
 3. Optional setup on the admin display: Settings → Home Assistant (now up to 12 entities incl. sensors, names,
    icons), Calendar, Media sources, Servers, Energy, Dashboard layout.
+   Energy is hidden until Settings → Energy → "Show energy" is switched on (it reads Home Assistant
+   power/energy sensors, e.g. Hunonic meters).
 4. Optional: install `agent/` on other machines (§7.6) and the Android companion (`android/README.md`).
 5. Check: `scripts/healthcheck.sh`, the dashboard header says "Trực tuyến"/"Online", Smart Home shows "Live".
 

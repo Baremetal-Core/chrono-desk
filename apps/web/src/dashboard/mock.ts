@@ -49,7 +49,7 @@ export function mockMedia(scenario: MockScenario): MediaInfo | null {
     durationSec: 272,
     positionSec: 138,
     playing: true,
-    accent: ["#D7A9C1", "#7C5C9E"],
+    accent: ["#b4a0ff", "#5b4bc4"],
     canSeek: true,
     canSkip: true,
   };

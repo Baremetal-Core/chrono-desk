@@ -43,8 +43,8 @@ export function Shell() {
   const history = useRef<View[]>([]);
   const viewRef = useRef(view);
   viewRef.current = view;
-  const orderRef = useRef(eff.appOrder);
-  orderRef.current = eff.appOrder;
+  const orderRef = useRef(eff.visibleApps);
+  orderRef.current = eff.visibleApps;
   const transitionRef = useRef(dev.transition);
   transitionRef.current = dev.transition;
 

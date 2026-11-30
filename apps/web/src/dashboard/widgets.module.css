@@ -292,7 +292,7 @@
   color: rgba(255, 255, 255, 0.85);
   background:
     radial-gradient(circle at 50% 78%, color-mix(in srgb, var(--art-a) 90%, white) 0 12%, transparent 13%),
-    linear-gradient(180deg, var(--art-b) 0%, color-mix(in srgb, var(--art-a) 70%, #e0486e) 62%, #141024 63%, #0b0a16 100%);
+    linear-gradient(180deg, var(--art-b) 0%, color-mix(in srgb, var(--art-a) 70%, #7c5cff) 62%, #141024 63%, #0b0a16 100%);
   box-shadow:
     0 10px 26px rgba(0, 0, 0, 0.35),
     0 0 46px color-mix(in srgb, var(--art-a) 38%, transparent);
@@ -346,8 +346,8 @@
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: linear-gradient(90deg, #ff7eb3, #b794f6);
-  box-shadow: 0 0 12px color-mix(in srgb, #ff7eb3 50%, transparent);
+  background: linear-gradient(90deg, #6f9bff, #a78bfa);
+  box-shadow: 0 0 12px color-mix(in srgb, #8b9cff 50%, transparent);
 }
 .times {
   display: flex;
@@ -378,13 +378,17 @@
 .controls .play {
   width: 72px;
   height: 72px;
-  color: #1f1b24;
-  background: #f3edf1;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+  color: #fff;
+  background: linear-gradient(140deg, #8b7bff, #6a4fd0);
+  box-shadow: 0 10px 26px color-mix(in srgb, #7c5cff 45%, transparent);
 }
 .controls .play:active {
-  background: #fff;
   transform: scale(0.95);
+}
+[data-night="true"] .controls .play {
+  color: var(--md-canvas);
+  background: var(--md-text-2);
+  box-shadow: none;
 }
 .mediaIdle {
   height: 100%;
@@ -576,7 +580,7 @@
   }
 }
 
-/* ---------- Home Assistant ---------- */
+/* ---------- Home Assistant ("My device" tiles) ---------- */
 .tiles {
   height: 100%;
   display: grid;
@@ -586,31 +590,40 @@
 }
 .tile {
   --tone: var(--md-text-2);
+  --hot: var(--tone);
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 1fr auto auto;
-  grid-template-areas: "icon" "name" "value";
-  align-items: end;
+  grid-template-rows: auto 1fr auto auto;
+  grid-template-areas: "top" "icon" "name" "value";
+  justify-items: start;
+  align-items: center;
   column-gap: 14px;
-  row-gap: 6px;
-  padding: clamp(12px, 1.2vw, 20px);
-  border-radius: 20px;
-  background: linear-gradient(150deg, color-mix(in srgb, var(--tone) 30%, var(--md-card)), color-mix(in srgb, var(--tone) 12%, var(--md-card)));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--tone) 25%, transparent);
+  row-gap: 4px;
+  padding: clamp(12px, 1.1vw, 18px);
+  border-radius: 22px;
   color: var(--md-text);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--tone) 22%, var(--md-card)), color-mix(in srgb, var(--tone) 8%, var(--md-card)));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--md-text) 8%, transparent);
   transition:
-    background 0.25s,
-    opacity 0.25s;
+    background 0.2s,
+    box-shadow 0.2s,
+    transform 0.12s;
 }
 .tile[data-kind="light"],
-.tile[data-kind="switch"],
-.tile[data-kind="fan"] {
+.tile[data-kind="switch"] {
   --tone: var(--md-warm);
+  --hot: linear-gradient(150deg, #ffb347, #f97316);
+}
+.tile[data-kind="fan"] {
+  --tone: #5eead4;
+  --hot: linear-gradient(150deg, #2dd4bf, #0d9488);
 }
 .tile[data-kind="climate"] {
   --tone: var(--md-primary);
+  --hot: linear-gradient(150deg, #38bdf8, #2563eb);
 }
 .tile[data-kind="temperature"] {
   --tone: var(--md-heat, #f0a77a);
@@ -625,23 +638,91 @@
 }
 .tile[data-kind="media"] {
   --tone: var(--md-media);
+  --hot: linear-gradient(150deg, #8b7bff, #6a4fd0);
 }
-/* Switchable devices that are off keep only a hint of their colour. */
-.tile[data-toggle="true"][data-active="false"] {
-  background: color-mix(in srgb, var(--tone) 5%, var(--md-elevated));
-  box-shadow: none;
-}
-.tile[data-toggle="true"][data-active="true"] > svg {
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--tone) 70%, transparent));
-}
-.tile[data-toggle="true"][data-active="false"] > svg,
-.tile[data-toggle="true"][data-active="false"] .tileValue {
+.tileTop {
+  grid-area: top;
+  justify-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--md-text-2);
 }
-.tile > svg {
+.tileTop b {
+  font-weight: 600;
+}
+.switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--md-text) 18%, transparent);
+  transition: background 0.2s;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--md-text-2);
+  transition:
+    transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1),
+    background 0.2s;
+}
+.switch[data-on="true"] {
+  background: rgba(255, 255, 255, 0.4);
+}
+.switch[data-on="true"]::after {
+  transform: translateX(20px);
+  background: #fff;
+}
+.tileIcon {
   grid-area: icon;
-  align-self: start;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
   color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+}
+/* An "on" switch tile is fully coloured, as in the design. */
+.tile[data-switch="true"][data-active="true"],
+.tile[data-kind="climate"][data-active="true"] {
+  background: var(--hot);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--tone) 30%, transparent);
+  color: #fff;
+}
+.tile[data-switch="true"][data-active="true"] .tileTop,
+.tile[data-kind="climate"][data-active="true"] .tileDetail,
+.tile[data-switch="true"][data-active="true"] .tileDetail {
+  color: rgba(255, 255, 255, 0.85);
+}
+.tile[data-switch="true"][data-active="true"] .tileIcon,
+.tile[data-kind="climate"][data-active="true"] .tileIcon {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 0 18px rgba(255, 255, 255, 0.3);
+}
+.tile[data-kind="climate"][data-active="true"] .tileValue {
+  color: #fff;
+}
+/* Off switches stay dark. */
+.tile[data-switch="true"][data-active="false"],
+.tile[data-kind="climate"][data-active="false"] {
+  background: var(--md-elevated);
+  box-shadow: none;
+}
+.tile[data-switch="true"][data-active="false"] .tileIcon,
+.tile[data-kind="climate"][data-active="false"] .tileIcon {
+  color: var(--md-text-2);
+  background: color-mix(in srgb, var(--md-text) 8%, transparent);
 }
 .tile[data-unavailable="true"] {
   opacity: 0.45;
@@ -652,27 +733,50 @@
 .tile[data-tappable="true"]:active {
   transform: scale(0.97);
 }
-.tile[data-cmd="pending"] {
-  opacity: 0.7;
+/* Shown optimistically; a small pulse marks that Home Assistant has not confirmed yet. */
+.tile[data-cmd="pending"]::after {
+  content: "";
+  position: absolute;
+  bottom: 12px;
+  right: 14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 1s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile[data-cmd="pending"]::after {
+    animation: none;
+  }
 }
 .tileName {
   grid-area: name;
-  font-size: clamp(17px, 1.3vw, 23px);
+  max-width: 100%;
+  font-size: clamp(17px, 1.25vw, 22px);
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .tileLine {
   grid-area: value;
+  max-width: 100%;
   display: flex;
   align-items: baseline;
   gap: 10px;
   min-width: 0;
+  min-height: 1.2em;
 }
 .tileValue {
   flex: none;
-  font-size: clamp(15px, 1.15vw, 20px);
-  font-weight: 500;
+  font-size: clamp(15px, 1.1vw, 19px);
+  font-weight: 600;
   color: var(--tone);
 }
 .tileDetail,
@@ -683,7 +787,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--md-text-3);
+  color: var(--md-text-2);
 }
 .estimated {
   font-style: italic;
@@ -691,22 +795,26 @@
 .tileWarn {
   color: var(--md-warning);
 }
-/* Short tiles: icon beside the name and value. */
+.tile[data-active="true"] .tileWarn {
+  color: #fff3c4;
+}
+/* Short tiles: icon at the left, the switch at the right. */
 @container (height < 170px) {
   .tile {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
-    grid-template-areas: "icon name" "icon value";
+    grid-template-areas: "icon name top" "icon value top";
     align-content: center;
-    align-items: center;
     row-gap: 2px;
   }
-  .tile > svg {
-    align-self: center;
+  .tileTop {
+    justify-self: end;
+    flex-direction: column;
+    gap: 6px;
   }
-  .tileDetail,
-  .estimated {
-    display: none;
+  .tileIcon {
+    width: 44px;
+    height: 44px;
   }
 }
 
@@ -760,4 +868,12 @@
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     grid-auto-rows: 120px;
   }
+}
+
+/* Night mode: "on" tiles keep a hint of their colour instead of a bright fill. */
+[data-night="true"] .tile[data-switch="true"][data-active="true"],
+[data-night="true"] .tile[data-kind="climate"][data-active="true"] {
+  background: color-mix(in srgb, var(--tone) 28%, var(--md-card));
+  box-shadow: none;
+  color: var(--md-text);
 }

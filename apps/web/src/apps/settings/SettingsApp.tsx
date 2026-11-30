@@ -720,6 +720,11 @@ function EnergySettings() {
   const num = (v: string) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   return (
     <>
+      <Row label={t("energyShow")} hint={t("energyShowHint")} scope="shared">
+        <Toggle value={e.enabled} onChange={(enabled) => setE({ ...e, enabled })} />
+      </Row>
+      {e.enabled && (
+        <>
       <Row label={t("energyPower")} scope="shared">
         <TextInput value={e.powerEntity} onChange={(powerEntity) => setE({ ...e, powerEntity })} placeholder="sensor.house_power" width={480} />
       </Row>
@@ -744,6 +749,8 @@ function EnergySettings() {
           <TextInput value={String(e.vatPercent)} onChange={(v) => setE({ ...e, vatPercent: Math.min(100, num(v)) })} width={140} />
           <TextInput value={e.currency} onChange={(v) => setE({ ...e, currency: v.toUpperCase().slice(0, 3) })} width={140} />
         </Row>
+      )}
+        </>
       )}
       <Row label="">
         <Button primary onClick={() => void act.run(() => save({ energy: e }))}>

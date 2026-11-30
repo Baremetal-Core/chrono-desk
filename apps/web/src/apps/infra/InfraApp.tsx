@@ -133,7 +133,7 @@ export default function InfraApp() {
             <span>CPU · RAM</span>
             <Spark values={pts.map((p) => p.cpu)} color="#8ab9ec" height={130} />
             <div className={styles.overlay}>
-              <Spark values={pts.map((p) => p.mem)} color="#d7a9c1" height={130} fill={false} />
+              <Spark values={pts.map((p) => p.mem)} color="#b4a0ff" height={130} fill={false} />
             </div>
           </div>
           <div className={styles.chart}>

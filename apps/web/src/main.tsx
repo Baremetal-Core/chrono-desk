@@ -4,6 +4,7 @@ import "./fonts";
 import "./styles.css";
 import { SharedProvider } from "./settings/shared";
 import { AuthProvider } from "./settings/auth";
+import { HaCommandsProvider } from "./settings/useHaCommands";
 import { LiveProvider } from "./settings/live";
 import { Stage } from "./shell/Stage";
 import { Shell } from "./shell/Shell";
@@ -16,9 +17,11 @@ createRoot(document.getElementById("root")!).render(
     <SharedProvider>
       <AuthProvider>
         <LiveProvider>
-          <Stage>
-            <Shell />
-          </Stage>
+          <HaCommandsProvider>
+            <Stage>
+              <Shell />
+            </Stage>
+          </HaCommandsProvider>
         </LiveProvider>
       </AuthProvider>
     </SharedProvider>

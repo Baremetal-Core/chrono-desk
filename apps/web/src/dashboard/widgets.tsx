@@ -56,6 +56,7 @@ import { useAuth } from "../settings/auth";
 import { useLive } from "../settings/live";
 import { useHaCommands } from "../settings/useHaCommands";
 import { LightSheet, PairSheet, ThermostatSheet } from "./HomeControls";
+import { OPTIMISTIC_POWER } from "../core/haOptimistic";
 import s from "./widgets.module.css";
 
 export interface WidgetViewProps<T> {
@@ -369,7 +370,7 @@ function MediaPanel({ tr, control, busy, onCmd }: { tr: TrackView; control: bool
 function LiveMedia({ m }: { m: MediaState }) {
   const { can } = useAuth();
   const { send, busy } = useMediaCommand();
-  const accent = useArtAccent(m.artUrl) ?? (["#D7A9C1", "#7C5C9E"] as const);
+  const accent = useArtAccent(m.artUrl) ?? (["#b4a0ff", "#5b4bc4"] as const);
   const pos = usePosition(m);
   const c = m.capabilities;
   const playing = m.status === "playing";
@@ -506,14 +507,15 @@ function useHomeData(mock: MockScenario | null): WidgetState<HomeData> {
   const t = useT();
   const c = useClockMinute();
   const labels = useTileLabels();
-  const { ha } = useLive();
-  const { energy } = useEnergy(!mock);
+  const { ha } = useHaCommands(); // includes pending wishes, so tiles switch instantly
+  const { energyEnabled } = useEffective();
+  const { energy } = useEnergy(!mock && energyEnabled);
   if (mock === "offline") return { status: "error", message: t("integrationsDown") };
   if (mock) return { status: "ready", data: { tiles: mockHome(mock, c.lang), live: false } };
   if (!ha) return { status: "loading" };
   if (!ha.configured) return { status: "empty", message: t("dashboardNoHome"), action: { label: "appSettings", app: "settings" } };
   if (ha.error) return { status: "error", message: ha.error.startsWith("Home Assistant") ? ha.error : t("haUnreachable", { e: ha.error }) };
-  const extra = energyTiles(energy, t, c.lang);
+  const extra = energyEnabled ? energyTiles(energy, t, c.lang) : [];
   if (!ha.entities.length && !extra.length) return { status: "empty", message: t("haNoDevices") };
   return { status: "ready", data: { tiles: [...extra, ...haTiles(ha.entities, labels)], live: true } };
 }
@@ -547,6 +549,8 @@ function HomeBadge({ data }: WidgetViewProps<HomeData>) {
     </span>
   );
 }
+
+const SWITCH_KINDS = new Set<HomeTile["kind"]>(["light", "switch", "fan"]);
 
 type SheetState = { kind: "pair" } | { kind: "climate" | "light"; id: string } | null;
 const LONG_PRESS_MS = 480;
@@ -597,6 +601,8 @@ function HomeView({ data, onOpen }: WidgetViewProps<HomeData>) {
           const climate = entity?.domain === "climate" && !tile.unavailable;
           const dimmable = entity?.domain === "light" && !!entity.dimmable && !tile.unavailable;
           const controllable = data.live && !!entity && (tile.toggleable || climate);
+          // On/off devices show a switch, like the "My device" tiles of the design; others show their reading.
+          const switchable = SWITCH_KINDS.has(tile.kind) && !tile.unavailable;
           const onTap = (e: React.MouseEvent) => {
             if (!controllable) return; // read-only sensors: let the tap open the Smart Home app
             e.stopPropagation();
@@ -606,7 +612,8 @@ function HomeView({ data, onOpen }: WidgetViewProps<HomeData>) {
             }
             if (!control) return setSheet({ kind: "pair" });
             if (climate) return setSheet({ kind: "climate", id: tile.id });
-            if (cmd.kind !== "pending") void run(entity!, { entityId: tile.id, action: "toggle" });
+            // Predictable switches take every tap (they coalesce); one-shot actions ignore repeats until confirmed.
+            if (OPTIMISTIC_POWER.has(entity!.domain) || cmd.kind !== "pending") void run(entity!, { entityId: tile.id, action: "toggle" });
           };
           return (
             <div
@@ -616,6 +623,7 @@ function HomeView({ data, onOpen }: WidgetViewProps<HomeData>) {
               data-unavailable={tile.unavailable}
               data-kind={tile.kind}
               data-toggle={tile.toggleable || tile.kind === "light" || tile.kind === "switch"}
+              data-switch={switchable}
               data-cmd={cmd.kind}
               data-tappable={controllable}
               data-noswipe={controllable || undefined}
@@ -630,12 +638,19 @@ function HomeView({ data, onOpen }: WidgetViewProps<HomeData>) {
               onPointerCancel={endPress}
               onContextMenu={(e) => dimmable && control && e.preventDefault()}
             >
-              <Icon size={28} strokeWidth={1.7} />
+              {switchable && (
+                <span className={s.tileTop} aria-hidden>
+                  <b>{tile.active ? t("on") : t("off")}</b>
+                  <i className={s.switch} data-on={tile.active} />
+                </span>
+              )}
+              <span className={s.tileIcon}>
+                <Icon size={26} strokeWidth={1.8} />
+              </span>
               <span className={s.tileName}>{tile.name}</span>
               <span className={s.tileLine}>
-                <b className={s.tileValue}>{tile.value}</b>
+                {!switchable && <b className={s.tileValue}>{tile.value}</b>}
                 {cmd.kind === "idle" && tile.detail && <span className={tile.estimated ? s.estimated : s.tileDetail}>{tile.detail}</span>}
-                {cmd.kind === "pending" && <span className={s.tileDetail}>{t("cmdPending")}</span>}
                 {cmd.kind === "unconfirmed" && <span className={s.tileWarn}>{t("cmdUnconfirmed")}</span>}
                 {cmd.kind === "failed" && <span className={s.tileWarn}>{t("cmdFailed", { e: cmd.error })}</span>}
               </span>

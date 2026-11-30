@@ -187,6 +187,20 @@ Feedback round (on the Note 20):
 - **More colour:** a subtle aurora on the canvas, gradient cards (clock, media, infrastructure, home), weather that
   follows the sky (sun, night, cloud, rain, storm, snow), glowing tiles and dock. Night mode flattens all of it.
 
+Second feedback round (templates in `images/`, kept out of the repository):
+- **Instant controls:** taps switch tiles immediately; Home Assistant confirms later. A burst of taps collapses into one
+  explicit command for the final state (a quick double tap sends nothing); a tap while a command is in flight is
+  sent afterwards; refused or unconfirmed wishes revert with a notice. One app-wide queue (`HaCommandsProvider`),
+  so the Home app and the dashboard agree. Brightness, temperature and AC mode are optimistic too.
+- **AC panel:** large thermostat modelled on the template (tick ring, cold-to-warm arc, indoor/target readouts, big
+  −/+ and mode buttons).
+- **Home tiles:** "My device" style: ON/OFF switch, icon in a circle, fully coloured when on, dark when off.
+- **Media app:** template layout: blurred artwork backdrop, title beside large artwork, full-width progress, round
+  glass controls, sources rail.
+- **Pink replaced** by a readable violet for media accents.
+- **Energy hidden by default:** Settings › Energy › "Show energy" reveals the Energy app and energy tiles, read from
+  Home Assistant power/energy sensors (e.g. Hunonic meters). Existing installs must switch it on once.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

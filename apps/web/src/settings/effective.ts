@@ -16,6 +16,9 @@ export function useEffective() {
     showHolidays: pick(dev.showHolidays, config.showHolidays),
     weatherPlace: dev.weatherPlace ?? config.weather,
     appOrder,
+    /** Apps that can be opened: the order without apps switched off in settings. */
+    visibleApps: appOrder.filter((id) => id !== "energy" || config.energy.enabled),
+    energyEnabled: config.energy.enabled,
     /** Dashboard widgets for this display (its own layout, or the shared one). */
     layout: dev.dashboardLayout ?? config.dashboard.widgets,
   };
