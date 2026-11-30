@@ -10,7 +10,7 @@ The existing application remains the baseline; optional integrations must not pr
 | Authentication and Home Assistant | [#10](https://github.com/Baremetal-Core/chrono-desk/issues/10) | Done (real HA + Note 20 pairing untested) | Authenticated and authorized controls, real-time HA updates, protected secrets and tested failures |
 | Infrastructure and energy | [#11](https://github.com/Baremetal-Core/chrono-desk/issues/11) | Done (real machines/HA energy untested; MQTT not implemented) | Configurable providers, safe actions, meaningful unknown states, energy and tariff views |
 | Media providers | [#12](https://github.com/Baremetal-Core/chrono-desk/issues/12) | Done (companion compiles in CI; not tested on a phone) | Capability-aware providers and controls; Android companion feasibility evaluated |
-| Customization and modes | [#13](https://github.com/Baremetal-Core/chrono-desk/issues/13) | Not started | Layout profiles, themes, optional automatic modes, compact and immersive faces |
+| Customization and modes | [#13](https://github.com/Baremetal-Core/chrono-desk/issues/13) | Done | Layout profiles, themes, optional automatic modes, compact and immersive faces |
 | Reliability and deployment | [#14](https://github.com/Baremetal-Core/chrono-desk/issues/14) | Not started | Reconnection, security, documentation, physical DeX profiling and soak verified |
 
 Existing issues [#5](https://github.com/Baremetal-Core/chrono-desk/issues/5),
@@ -126,6 +126,20 @@ faces and DeX verification respectively.
   against a fake HA speaker with proxied artwork and a simulated phone report; screenshots of card and Media mode;
   UI play/pause confirmed by the fake HA over WebSocket.
 - Not verified: the companion on the Note 20 (One UI battery restrictions, real apps' metadata), real Spotify via HA.
+
+### #13 Customization and display modes — done
+
+- Layouts: shared default `dashboard` (validated `DashboardLayoutSchema`) plus an optional per-display layout;
+  Settings → Dashboard layout: order, width (snapped to supported sizes), hide/add widgets, clock widget face,
+  reset. No drag-and-drop (deliberately, per the spec).
+- Themes (per display, dashboard only): Midnight, Light, AMOLED, Warm, Auto day/night; night mode still dims.
+- Faces: compact digital, analog and Nixie for the clock widget (plus the existing flip); new immersive Nixie face
+  (also in Mix). Every face has a compact and an immersive form on the dashboard/clock screens.
+- Modes: pure `autoMode()` (tested) — Media mode when playback starts (opt-in), idle apps → dashboard (not
+  while Media is playing), idle dashboard → ambient clock (opt-in), night schedule unchanged.
+- Compatibility: old configs gain `dashboard` defaults and new apps in `appOrder` (server test).
+- Evidence: 44 web tests (+3 modes) and 37 server tests; screenshots of Light/Warm/AMOLED with digital/Nixie/analog
+  faces, the Nixie face and the layout editor; browser runs of ambient-after-idle and media-on-play.
 
 ## Dependencies and safeguards
 

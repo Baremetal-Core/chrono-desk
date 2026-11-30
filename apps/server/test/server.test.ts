@@ -57,6 +57,20 @@ describe("config", () => {
   });
 });
 
+describe("config compatibility", () => {
+  it("loads a config saved by an older version and adds what is new", async () => {
+    await writeFile(path.join(dir, "config.json"), JSON.stringify({ language: "en", appOrder: ["settings", "clock", "weather", "calendar", "home", "system"], ha: { url: "http://ha:8123", entities: ["light.a"] } }));
+    app = await buildApp({ dataDir: dir });
+    const c = (await app.inject("/api/config")).json();
+    expect(c.language).toBe("en");
+    expect(c.ha).toEqual({ url: "http://ha:8123", entities: ["light.a"], custom: {} });
+    expect(c.appOrder).toEqual(["settings", "clock", "weather", "calendar", "home", "system", "media", "infra", "energy"]);
+    expect(c.dashboard.widgets.map((w: { type: string }) => w.type)).toEqual(["clock", "weather", "now-playing", "infrastructure", "home-assistant"]);
+    expect(c.infra).toEqual({ showHost: true, devices: [] });
+    expect(c.calendar).toEqual({ entities: [] });
+  });
+});
+
 describe("weather cache", () => {
   const place = { name: "X", latitude: 1, longitude: 2 };
   const forecast = {

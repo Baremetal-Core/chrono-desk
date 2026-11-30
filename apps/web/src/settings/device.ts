@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
 import type { ColorStyleKey } from "../core/palette";
-import type { SharedConfig } from "@chrono-desk/shared";
+import type { DashboardWidget, SharedConfig } from "@chrono-desk/shared";
 
-export type FaceId = "flip" | "digital" | "analog" | "flipCalendar" | "sevenSeg" | "weatherBackdrop";
+export type FaceId = "flip" | "digital" | "analog" | "flipCalendar" | "sevenSeg" | "weatherBackdrop" | "nixie";
+export type ThemeId = "midnight" | "light" | "amoled" | "warm" | "auto";
 export type FaceChoice = FaceId | "mix";
 export type TransitionId = "slide" | "fade" | "zoom" | "flip" | "mix";
 export type ProfileId = "minimal" | "balanced" | "cinematic";
@@ -40,6 +41,14 @@ export interface DeviceSettings {
   showHolidays: "shared" | "on" | "off";
   weatherPlace: { name: string; latitude: number; longitude: number } | null;
   appOrder: SharedConfig["appOrder"] | null;
+  /** Dashboard look on this display ("auto": Light by day, Midnight at night). */
+  theme: ThemeId;
+  /** This display's own dashboard layout; null = the shared one. */
+  dashboardLayout: DashboardWidget[] | null;
+  /** Switch from the dashboard to the ambient clock after this much inactivity (s); 0 = never. */
+  ambientAfterSec: number;
+  /** Open Media mode when something starts playing (from the dashboard or the clock). */
+  mediaModeOnPlay: boolean;
 }
 
 const KEY = "chrono-desk.device.v1";
@@ -76,6 +85,10 @@ export const DEVICE_DEFAULTS: DeviceSettings = {
   showHolidays: "shared",
   weatherPlace: null,
   appOrder: null,
+  theme: "midnight",
+  dashboardLayout: null,
+  ambientAfterSec: 0,
+  mediaModeOnPlay: false,
 };
 
 function load(): DeviceSettings {

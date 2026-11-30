@@ -38,6 +38,7 @@ Unknown/missing keys take defaults; an unreadable file falls back to defaults.
 | `appOrder` | array of `clock`, `weather`, `calendar`, `home`, `infra`, `energy`, `system`, `settings` | all, in that order | Launcher order (apps added by newer versions are appended automatically) |
 | `infra.showHost` | boolean | `true` | Show the Chrono Desk server itself in Infrastructure |
 | `infra.devices[]` | ≤ 12 machines | `[]` | `id`, `name`, `kind` (`pi`/`board`/`server`/`workstation`), `host` + `tcpPort` (reachability), `healthUrl`, `metrics` (`provider`: `none`/`agent`/`prometheus`/`ha`, `url`, HA `cpuEntity`/`memEntity`/`tempEntity`), `powerEntity` (HA entity whose `off` confirms "powered off"), `wol` (`mac`, `broadcast`, `port` 9), `managementUrl`, `services` (restartable via the agent). Edited only through `PUT /api/infra/config` |
+| `dashboard.widgets[]` | `{id, type, width, options}` | clock 7, weather 5, now playing 5, infrastructure 7, smart home 12 | Default dashboard for every display (`type`: `clock`, `weather`, `now-playing`, `infrastructure`, `home-assistant`; widths snap to what the widget supports; clock `options.face`: `flip`/`digital`/`analog`/`nixie`) |
 | `media.haEntities` | `media_player.*` ≤ 8 | `[]` | Home Assistant players used as media sources (Spotify via HA's Spotify integration, Cast, TVs…) |
 | `media.companion` | boolean | `true` | Accept now-playing from paired Android companions |
 | `energy` | object | none | `powerEntity` (W/kW), `energyEntity` (kWh, `state_class: total_increasing`), `currency` (ISO 4217), `tariff` (`none`/`flat`/`tiered`), `flatPrice`, `tiers` (`[{upTo, price}]`, cumulative monthly kWh, last `upTo: null`), `vatPercent` |
@@ -52,7 +53,7 @@ No API returns it and it is never logged.
 
 | Scope | Where | Settings |
 | --- | --- | --- |
-| **Device-local** | Browser `localStorage` on each display (not synced, not in backups) | clock face, animation profile, animation speed, time format (12/24 h), colour theme, wake-lock mode, idle timeout, auto-return to clock, night mode, language override, pixel shift, seconds style, clock face / colour style **Mix** (faces used, change period 1–60 min), screen transition (slide, fade, zoom, 3D flip, mix) |
+| **Device-local** | Browser `localStorage` on each display (not synced, not in backups) | dashboard theme (Midnight, Light, AMOLED, Warm, Auto day/night), own dashboard layout (or the shared one), ambient clock after N s of dashboard inactivity, open Media mode when playback starts, clock face, animation profile, animation speed, time format (12/24 h), colour theme, wake-lock mode, idle timeout, auto-return to clock, night mode, language override, pixel shift, seconds style, clock face / colour style **Mix** (faces used, change period 1–60 min), screen transition (slide, fade, zoom, 3D flip, mix) |
 | **Shared (server)** | `config.json` | language, timezone, weather location, Home Assistant URL + entity list, calendars, app order, show lunar, show holidays |
 | **Secret (server)** | `secrets.json` / `HA_TOKEN` | Home Assistant token, metrics-agent tokens (per device) |
 | **Access (server)** | `devices.json`, `pairing-codes.json` (0600) | Paired displays (name, role, SHA-256 of the credential), one-time codes (hashed) |
@@ -200,7 +201,10 @@ Chrono Desk host (from `/api/system`). Missing metrics are shown as "—", never
 * On the immersive clock: swipe **up** (or the grid button) opens the launcher, swipe **down** (or the back button)
   returns to the dashboard. Swipe down from the very top of an app to open the launcher. The dashboard ignores
   vertical swipes because it scrolls on small screens.
-* "Return to dashboard after" sends idle apps back to the dashboard; the dashboard and the ambient clock stay put.
+* Automatic modes (Settings → Screen & power, all off by default except "return to dashboard"):
+  "Return to dashboard after" sends idle apps back (never Media mode while it is playing); "Switch to the clock
+  after" turns an idle dashboard into the ambient clock; "Open Media mode when playback starts" jumps from the
+  dashboard or clock to Media mode when a source starts playing. Night mode follows its schedule.
 * Desktop: arrow keys (← back, → next, ↑ launcher, ↓ dashboard).
 * **Mix** (face, colour style, screen transition) takes turns automatically. Face and colour mix rotate every N minutes
   (same on all displays at the same moment); transition mix picks a different style each change.

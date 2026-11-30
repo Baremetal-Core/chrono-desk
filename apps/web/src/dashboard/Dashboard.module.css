@@ -1,3 +1,52 @@
+/* Themes (dashboard only; immersive screens keep their own palette). Night mode overrides all of them. */
+.dashboard[data-theme="light"] {
+  --md-canvas: #eef1f5;
+  --md-card: #ffffff;
+  --md-elevated: #e6eaf0;
+  --md-text: #17202c;
+  --md-text-2: #4d5b6b;
+  --md-text-3: #7d8a99;
+  --md-primary: #2f6db3;
+  --md-healthy: #2e8a5a;
+  --md-warm: #c98a12;
+  --md-media: #a34d7c;
+  --md-warning: #b8741c;
+  --md-critical: #c43d3d;
+}
+.dashboard[data-theme="amoled"] {
+  --md-canvas: #000;
+  --md-card: #0b0d10;
+  --md-elevated: #16191e;
+}
+.dashboard[data-theme="warm"] {
+  --md-canvas: #15110d;
+  --md-card: #211a14;
+  --md-elevated: #2f261d;
+  --md-text: #f1e7da;
+  --md-text-2: #bba892;
+  --md-text-3: #85735f;
+  --md-primary: #e2b27a;
+  --md-warm: #f2b860;
+}
+[data-night="true"] .dashboard {
+  --md-canvas: #050608;
+  --md-card: #0d1016;
+  --md-elevated: #151a22;
+  --md-text: #a9a1a6;
+  --md-text-2: #6f6a72;
+  --md-text-3: #47444b;
+  --md-primary: #8a7f9e;
+  --md-healthy: #6f8f7c;
+  --md-warm: #b39a6a;
+  --md-media: #9a7f8e;
+  --md-warning: #9a7b52;
+  --md-critical: #9a5a5a;
+}
+.dashboard[data-theme="light"] .mark,
+.dashboard[data-theme="light"] .mock {
+  color: #fff;
+}
+
 .dashboard {
   position: absolute;
   inset: 0;

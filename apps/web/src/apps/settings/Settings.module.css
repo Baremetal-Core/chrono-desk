@@ -7,13 +7,15 @@
 .nav {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 28px 24px;
+  gap: 6px;
+  min-height: 0;
+  padding: 24px 24px;
   border-right: 1px solid var(--line);
 }
 .nav button {
+  flex: none;
   text-align: left;
-  padding: 26px 32px;
+  padding: 18px 32px;
   border-radius: 22px;
   font-size: 34px;
   color: var(--text-dim);

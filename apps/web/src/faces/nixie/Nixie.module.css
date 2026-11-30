@@ -1,0 +1,42 @@
+.face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  background: radial-gradient(ellipse at 50% 45%, rgba(120, 50, 10, 0.25), transparent 65%);
+}
+.row {
+  --t: 250px;
+  display: flex;
+  align-items: flex-end;
+  gap: 26px;
+}
+.colon {
+  display: flex;
+  flex-direction: column;
+  gap: 90px;
+  align-self: center;
+  margin: 0 10px;
+}
+.colon i {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffb070;
+  box-shadow: 0 0 30px #ff7a1a;
+  animation: breathe 2s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.4;
+  }
+}
+.secs {
+  --t: 110px;
+  display: flex;
+  gap: 12px;
+  margin-left: 22px;
+}

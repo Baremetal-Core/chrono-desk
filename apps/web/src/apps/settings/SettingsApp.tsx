@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { HA_ICONS, HA_MAX_ENTITIES, type EnergyConfig, type InfraDeviceConfig, type CalendarInfo, type GeocodeResult, type HaEntity, type HaIcon, type HaStatus, type PairedDevice, type PairingCode, type Role, type SharedConfig } from "@chrono-desk/shared";
+import { DEFAULT_DASHBOARD_WIDGETS, WIDGET_TYPES, type DashboardWidget, HA_ICONS, HA_MAX_ENTITIES, type EnergyConfig, type InfraDeviceConfig, type CalendarInfo, type GeocodeResult, type HaEntity, type HaIcon, type HaStatus, type PairedDevice, type PairingCode, type Role, type SharedConfig } from "@chrono-desk/shared";
 import { api } from "../../settings/api";
+import { resolveLayout } from "../../dashboard/model";
+import { WIDGETS } from "../../dashboard/widgets";
 import { useAuth } from "../../settings/auth";
 
 type HaCustom = SharedConfig["ha"]["custom"][string];
 import { useT, type Key } from "../../i18n";
 import { COLOR_STYLE_KEYS, type ColorStyleKey } from "../../core/palette";
 import { FACES } from "../../faces/registry";
-import { DEVICE_DEFAULTS, setDevice, useDevice, type FaceChoice, type FaceId, type NightMode, type ProfileId, type TransitionId, type WakeLockMode } from "../../settings/device";
+import { DEVICE_DEFAULTS, setDevice, useDevice, type ThemeId, type FaceChoice, type FaceId, type NightMode, type ProfileId, type TransitionId, type WakeLockMode } from "../../settings/device";
 import { setDisplayProfile, useDisplayProfile, type DisplayProfile } from "../../settings/displayProfile";
 import { useShared } from "../../settings/shared";
 import { useEffective } from "../../settings/effective";
@@ -17,9 +19,10 @@ import { AnimationPreview } from "./Preview";
 import { IconEye, IconEyeOff } from "../../ui/icons";
 import styles from "./Settings.module.css";
 
-type Tab = "display" | "animation" | "time" | "power" | "weather" | "calendar" | "home" | "media" | "servers" | "energy" | "apps" | "devices" | "about";
+type Tab = "display" | "layout" | "animation" | "time" | "power" | "weather" | "calendar" | "home" | "media" | "servers" | "energy" | "apps" | "devices" | "about";
 const TABS: { id: Tab; key: Key }[] = [
   { id: "display", key: "sectionDisplay" },
+  { id: "layout", key: "sectionLayout" },
   { id: "animation", key: "sectionAnimation" },
   { id: "time", key: "sectionTime" },
   { id: "power", key: "sectionPower" },
@@ -57,6 +60,19 @@ function Display() {
   const d = useDevice();
   return (
     <>
+      <Row label={t("themeLabel")} scope="device">
+        <Chips<ThemeId>
+          value={d.theme}
+          onChange={(theme) => setDevice({ theme })}
+          options={[
+            { value: "midnight", label: t("themeMidnight") },
+            { value: "light", label: t("themeLight") },
+            { value: "amoled", label: t("themeAmoled") },
+            { value: "warm", label: t("themeWarm") },
+            { value: "auto", label: t("themeAuto") },
+          ]}
+        />
+      </Row>
       <Row label={t("clockFace")} scope="device">
         <Chips<FaceChoice> value={d.face} onChange={(face) => setDevice({ face })} options={[...FACES.map((f) => ({ value: f.id as FaceChoice, label: t(f.nameKey) })), { value: "mix", label: t("faceMix") }]} />
       </Row>
@@ -179,6 +195,12 @@ function Power() {
           <Stepper value={d.idleSleepSec} min={60} max={3600} step={60} onChange={(idleSleepSec) => setDevice({ idleSleepSec })} format={(v) => secFmt(v, t)} />
         </Row>
       )}
+      <Row label={t("ambientAfter")} scope="device">
+        <Stepper value={d.ambientAfterSec} min={0} max={1800} step={60} onChange={(ambientAfterSec) => setDevice({ ambientAfterSec })} format={(v) => (v ? secFmt(v, t) : t("ambientNever"))} />
+      </Row>
+      <Row label={t("mediaModeOnPlay")} scope="device">
+        <Toggle value={d.mediaModeOnPlay} onChange={(mediaModeOnPlay) => setDevice({ mediaModeOnPlay })} />
+      </Row>
       <Row label={t("returnToClock")} scope="device">
         <Stepper value={d.returnToClockSec} min={0} max={300} step={15} onChange={(returnToClockSec) => setDevice({ returnToClockSec })} format={(v) => secFmt(v, t)} />
       </Row>
@@ -522,6 +544,80 @@ function ServersSettings() {
   );
 }
 
+/** Dashboard widgets: order, width, shown/hidden, clock face. Shared default or this display's own layout. */
+function LayoutSettings() {
+  const t = useT();
+  const d = useDevice();
+  const eff = useEffective();
+  const { config, save } = useShared();
+  const act = useAction();
+  const perDevice = d.dashboardLayout !== null;
+  const layout = resolveLayout({ widgets: eff.layout }, WIDGETS);
+  const commit = (widgets: DashboardWidget[]) => (perDevice ? setDevice({ dashboardLayout: widgets }) : void act.run(() => save({ dashboard: { ...config.dashboard, widgets } })));
+  const move = (i: number, dir: -1 | 1) => {
+    const w = [...layout];
+    const j = i + dir;
+    if (j < 0 || j >= w.length) return;
+    [w[i], w[j]] = [w[j]!, w[i]!];
+    commit(w);
+  };
+  const hidden = WIDGET_TYPES.filter((type) => !layout.some((w) => w.type === type));
+  const clock = layout.find((w) => w.type === "clock");
+  return (
+    <>
+      <Row label={t("sectionLayout")} scope={perDevice ? "device" : "shared"}>
+        <Segmented<"shared" | "device">
+          value={perDevice ? "device" : "shared"}
+          onChange={(v) => setDevice({ dashboardLayout: v === "device" ? layout : null })}
+          options={[{ value: "shared", label: t("followServer") }, { value: "device", label: t("thisDeviceOnly") }]}
+        />
+        <Button onClick={() => (perDevice ? setDevice({ dashboardLayout: DEFAULT_DASHBOARD_WIDGETS }) : commit(DEFAULT_DASHBOARD_WIDGETS))}>{t("layoutReset")}</Button>
+      </Row>
+      {layout.map((w, i) => {
+        const def = WIDGETS[w.type];
+        return (
+          <Row key={w.id} label={t(def.nameKey)} hint={t("layoutWidth", { n: w.width })}>
+            <Segmented<string> value={String(w.width)} onChange={(v) => commit(layout.map((x) => (x.id === w.id ? { ...x, width: Number(v) } : x)))} options={def.sizes.map((n) => ({ value: String(n), label: String(n) }))} />
+            <Button onClick={() => move(i, -1)} disabled={i === 0}>
+              {t("moveUp")}
+            </Button>
+            <Button onClick={() => move(i, 1)} disabled={i === layout.length - 1}>
+              {t("moveDown")}
+            </Button>
+            <Button onClick={() => commit(layout.filter((x) => x.id !== w.id))} disabled={layout.length === 1}>
+              {t("removeDevice")}
+            </Button>
+          </Row>
+        );
+      })}
+      {hidden.length > 0 && (
+        <Row label={t("layoutHidden")}>
+          {hidden.map((type) => (
+            <Button key={type} onClick={() => commit([...layout, { id: `${type}-${Date.now().toString(36)}`, type, width: WIDGETS[type].sizes.at(-1)!, options: {} }])}>
+              {t("layoutAdd")}: {t(WIDGETS[type].nameKey)}
+            </Button>
+          ))}
+        </Row>
+      )}
+      {clock && (
+        <Row label={t("clockWidgetFace")}>
+          <Segmented<string>
+            value={String((clock.options as { face?: string }).face ?? "flip")}
+            onChange={(face) => commit(layout.map((x) => (x.id === clock.id ? { ...x, options: { ...x.options, face } } : x)))}
+            options={[
+              { value: "flip", label: t("faceFlip") },
+              { value: "digital", label: t("faceDigital") },
+              { value: "analog", label: t("faceAnalog") },
+              { value: "nixie", label: t("faceNixie") },
+            ]}
+          />
+        </Row>
+      )}
+      {act.msg && <div className={styles.toast}>{act.msg}</div>}
+    </>
+  );
+}
+
 /** Media sources (shared): Home Assistant media players and the Android companion. */
 function MediaSettings() {
   const t = useT();
@@ -742,7 +838,7 @@ function About() {
   );
 }
 
-const VIEWS: Record<Tab, () => ReactNode> = { display: Display, animation: Animation, time: TimeLang, power: Power, weather: WeatherSettings, calendar: CalendarSettings, home: HomeSettings, media: MediaSettings, servers: ServersSettings, energy: EnergySettings, apps: Apps, devices: DevicesSettings, about: About };
+const VIEWS: Record<Tab, () => ReactNode> = { display: Display, layout: LayoutSettings, animation: Animation, time: TimeLang, power: Power, weather: WeatherSettings, calendar: CalendarSettings, home: HomeSettings, media: MediaSettings, servers: ServersSettings, energy: EnergySettings, apps: Apps, devices: DevicesSettings, about: About };
 
 export default function SettingsApp() {
   const t = useT();
@@ -751,7 +847,7 @@ export default function SettingsApp() {
   const View = VIEWS[tab];
   return (
     <div className={styles.app}>
-      <nav className={styles.nav}>
+      <nav className={`${styles.nav} scroll`}>
         {TABS.map((x) => (
           <button key={x.id} className={x.id === tab ? styles.navOn : ""} onClick={() => setTab(x.id)}>
             {t(x.key)}

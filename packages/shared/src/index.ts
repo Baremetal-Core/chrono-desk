@@ -102,6 +102,8 @@ export const SharedConfigSchema = z.object({
     .transform((o) => [...new Set(o), ...APP_IDS.filter((id) => !o.includes(id))]),
   infra: InfraConfigSchema.default({}),
   energy: EnergyConfigSchema.default({}),
+  /** Default dashboard layout for all displays (a display may use its own). */
+  dashboard: z.lazy(() => DashboardLayoutSchema).default({}),
   media: z
     .object({
       /** Home Assistant media_player entities used as sources (Spotify, Cast, TVs…). */

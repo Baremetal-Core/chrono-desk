@@ -7,6 +7,7 @@ import { clockText } from "../core/eventText";
 import { useClockMinute } from "../faces/useClock";
 import { useDevice } from "../settings/device";
 import { useShared } from "../settings/shared";
+import { useEffective } from "../settings/effective";
 import { usePixelShift } from "../shell/Stage";
 import { mockScenario, resolveLayout, rowWeights, type MockScenario } from "./model";
 import { WIDGETS, type WidgetDef } from "./widgets";
@@ -76,7 +77,7 @@ function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; wi
         {open && <ChevronRight className={styles.chevron} size={18} />}
       </header>
       <div className={styles.cardBody}>
-        {state.status === "ready" && <def.View data={state.data} mock={mock} />}
+        {state.status === "ready" && <def.View data={state.data} mock={mock} options={widget.options} />}
         {state.status === "loading" && (
           <div className={styles.placeholder}>
             <span className={styles.skeleton} />
@@ -119,13 +120,16 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
   const { status } = useShared();
   const online = useOnline();
   const shift = usePixelShift(dev.pixelShift);
+  const eff = useEffective();
+  const { night } = useClockMinute();
+  const theme = dev.theme === "auto" ? (night ? "midnight" : "light") : dev.theme;
   const mock = useMemo(() => mockScenario(location.search), []);
-  const widgets = useMemo(() => resolveLayout(undefined, WIDGETS), []);
+  const widgets = useMemo(() => resolveLayout({ widgets: eff.layout }, WIDGETS), [eff.layout]);
   const rows = rowWeights(widgets.map((w) => ({ width: w.width, weight: WIDGETS[w.type].rowWeight })));
   const connected = online && status === "ok";
 
   return (
-    <main className={styles.dashboard}>
+    <main className={styles.dashboard} data-theme={theme}>
       <div className={styles.frame} style={{ transform: `translate(${shift.x}px, ${shift.y}px)` }}>
         <header className={styles.header}>
           <div className={styles.brand}>

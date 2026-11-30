@@ -12,6 +12,8 @@ import { ImmersiveStage } from "./Stage";
 import { layerOff, layerOn, pickTransition, type Concrete, type Nav } from "./transitions";
 import { useActivity } from "./useActivity";
 import { useWakeLock } from "./useWakeLock";
+import { autoMode } from "./modes";
+import { useLive } from "../settings/live";
 import styles from "./Shell.module.css";
 
 type View = "dashboard" | "launcher" | AppId;
@@ -85,19 +87,47 @@ export function Shell() {
     if (i >= 0) navigate(order[(i + 1) % order.length]!, "x", 1);
   }, [navigate]);
 
-  // Idle policy: apps return to the dashboard (the ambient clock stays) and, in Auto Sleep mode, sleep. One cheap 1 s check.
-  const homeRef = useRef(home);
-  homeRef.current = home;
+  // Automatic modes (all opt-in, see modes.ts) and, in Auto Sleep mode, sleep. One cheap 1 s check, plus a check
+  // whenever the media state changes so "open Media mode on play" reacts at once.
+  const { media } = useLive();
+  const active = media?.active ?? null;
+  const mediaRef = useRef<{ prev: typeof active | undefined; cur: typeof active | undefined }>({ prev: undefined, cur: undefined });
+  const applyMode = useCallback(
+    (target: ReturnType<typeof autoMode>) => {
+      if (target === "dashboard") home("fade");
+      else if (target === "clock") navigate("clock", "y", 1, true, "fade");
+      else if (target === "media") navigate("media", "y", 1, true, "fade");
+    },
+    [home, navigate],
+  );
+  const modeInput = (idleSec: number) => ({
+    view: viewRef.current,
+    idleSec,
+    returnAfterSec: dev.returnToClockSec,
+    ambientAfterSec: dev.ambientAfterSec,
+    mediaModeOnPlay: dev.mediaModeOnPlay,
+    prevMedia: mediaRef.current.prev,
+    media: mediaRef.current.cur,
+  });
+  const modeRef = useRef(modeInput);
+  modeRef.current = modeInput;
+  useEffect(() => {
+    const m = mediaRef.current;
+    if (media === null) return; // not loaded yet
+    m.prev = m.cur;
+    m.cur = active ? { ...active } : null;
+    applyMode(autoMode({ ...modeRef.current(idleFor()), prevMedia: m.prev, media: m.cur }));
+  }, [media, active?.id, active?.status, applyMode, idleFor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const id = setInterval(() => {
       const idle = idleFor();
-      const v = viewRef.current;
-      if (dev.returnToClockSec > 0 && v !== "clock" && v !== "dashboard" && idle > dev.returnToClockSec) homeRef.current("fade");
+      // Time-based rules only: a stale "playback started" must not fire again.
+      applyMode(autoMode({ ...modeRef.current(idle), prevMedia: mediaRef.current.cur, media: mediaRef.current.cur }));
       if (dev.wakeLock === "auto" && idle > dev.idleSleepSec) setSleeping(true);
       if (idle > 6) setHint(false);
     }, 1000);
     return () => clearInterval(id);
-  }, [dev.returnToClockSec, dev.wakeLock, dev.idleSleepSec, idleFor]);
+  }, [dev.wakeLock, dev.idleSleepSec, idleFor, applyMode]);
 
   useEffect(() => {
     if (dev.wakeLock !== "auto") setSleeping(false);

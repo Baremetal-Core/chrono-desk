@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import type { AppId } from "../apps/registry";
 import { FlipClockView } from "../faces/flip/FlipClock";
+import { CompactAnalog, CompactDigital, CompactNixie } from "./compactFaces";
 import { useClockMinute } from "../faces/useClock";
 import { dayMonthYear, pad2, weekdayLong } from "../core/format";
 import { lunarInfo } from "../core/lunarText";
@@ -53,6 +54,8 @@ import s from "./widgets.module.css";
 export interface WidgetViewProps<T> {
   data: T;
   mock: MockScenario | null;
+  /** This instance's options from the layout (validate with the widget's `options` schema). */
+  options?: Record<string, unknown>;
 }
 
 /** Everything the dashboard needs to know about a widget type. */
@@ -114,7 +117,10 @@ function NextUp({ date, mock }: { date: YMD; mock: MockScenario | null }) {
   );
 }
 
-function ClockView({ mock }: WidgetViewProps<null>) {
+const ClockOptions = z.object({ face: z.enum(["flip", "digital", "analog", "nixie"]).default("flip") });
+
+function ClockView({ mock, options }: WidgetViewProps<null>) {
+  const { face } = ClockOptions.catch({ face: "flip" }).parse(options ?? {});
   const c = useClockMinute();
   const dev = useDevice();
   const eff = useEffective();
@@ -123,8 +129,11 @@ function ClockView({ mock }: WidgetViewProps<null>) {
   const lunar = eff.showLunar ? lunarInfo(date, c.lang, t) : null;
   return (
     <div className={s.clock}>
-      <div className={s.clockFace}>
-        <FlipClockView time={{ hour: c.parts.hour, minute: c.parts.minute }} format={c.format} palette={c.palette} tint={dev.tintDigits} compact />
+      <div className={s.clockFace} data-face={face}>
+        {face === "flip" && <FlipClockView time={{ hour: c.parts.hour, minute: c.parts.minute }} format={c.format} palette={c.palette} tint={dev.tintDigits} compact />}
+        {face === "digital" && <CompactDigital hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
+        {face === "analog" && <CompactAnalog hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
+        {face === "nixie" && <CompactNixie hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
       </div>
       <div className={s.clockMeta}>
         <div className={s.clockDay}>{weekdayLong(date, c.lang)}</div>
@@ -511,7 +520,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     rowWeight: 1.45,
     minHeight: 300,
     app: "clock",
-    options: z.object({}),
+    options: ClockOptions,
     useData: ready(null),
     View: ClockView,
   }),

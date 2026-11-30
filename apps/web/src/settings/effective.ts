@@ -16,5 +16,7 @@ export function useEffective() {
     showHolidays: pick(dev.showHolidays, config.showHolidays),
     weatherPlace: dev.weatherPlace ?? config.weather,
     appOrder,
+    /** Dashboard widgets for this display (its own layout, or the shared one). */
+    layout: dev.dashboardLayout ?? config.dashboard.widgets,
   };
 }
