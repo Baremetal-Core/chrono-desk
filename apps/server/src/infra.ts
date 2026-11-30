@@ -176,7 +176,7 @@ export class InfraService {
         rxBytes: net?.rx ?? null,
         txBytes: net?.tx ?? null,
       };
-      this.record({ id: HOST_ID, name: s.hostname, kind: "pi" }, sample, { tcp: null, http: null, metrics: true, power: null }, null, null);
+      this.record({ id: HOST_ID, name: s.hostname, note: "Chrono Desk", kind: "pi" }, sample, { tcp: null, http: null, metrics: true, power: null }, null, null);
     } catch (err) {
       this.log.warn({ err: errText(err) }, "host metrics failed");
     }
@@ -270,6 +270,7 @@ export class InfraService {
     this.state.set(d.id, {
       id: d.id,
       name: d.name,
+      note: d.note || null,
       kind: d.kind,
       status,
       reason: status === "online" ? null : (reason ?? degradedReason(r.cpu, sample)),

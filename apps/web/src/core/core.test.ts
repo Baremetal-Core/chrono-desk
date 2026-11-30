@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { daysToTet, fromSolar, yearName } from "./lunar";
 import { moonAt } from "./moon";
 import { paletteForMinute, nightPalette, mixIndex } from "./palette";
-import { partsIn } from "./time";
+import { gmtOffset, partsIn, zoneLabel } from "./time";
 import { holidayOn, tetDay } from "./holidays";
 
 describe("lunar", () => {
@@ -104,5 +104,18 @@ describe("mix rotation", () => {
     expect(mixIndex(1_000_000, 5, 6)).toBe(mixIndex(1_000_000, 5, 6));
     expect(mixIndex(7, 0, 3)).toBe(1); // an invalid period behaves like 1 minute
     expect(mixIndex(7, 5, 0)).toBe(0); // no items: never NaN
+  });
+});
+
+describe("time zone labels", () => {
+  it("formats the zone name and its current GMT offset", () => {
+    expect(zoneLabel("Asia/Ho_Chi_Minh")).toBe("Asia / Ho Chi Minh");
+    expect(zoneLabel("America/Argentina/Buenos_Aires")).toBe("America / Argentina / Buenos Aires");
+    expect(gmtOffset("Asia/Ho_Chi_Minh", Date.UTC(2026, 10, 30))).toBe("GMT+7");
+    expect(gmtOffset("Asia/Kolkata", Date.UTC(2026, 10, 30))).toBe("GMT+5:30");
+    // Offsets follow daylight saving time.
+    expect(gmtOffset("Europe/Berlin", Date.UTC(2026, 0, 15))).toBe("GMT+1");
+    expect(gmtOffset("Europe/Berlin", Date.UTC(2026, 6, 15))).toBe("GMT+2");
+    expect(gmtOffset("Not/AZone", 0)).toBe("");
   });
 });

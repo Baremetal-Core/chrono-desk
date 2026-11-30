@@ -42,9 +42,18 @@
   --md-warning: #9a7b52;
   --md-critical: #9a5a5a;
 }
-.dashboard[data-theme="light"] .mark,
 .dashboard[data-theme="light"] .mock {
   color: #fff;
+}
+.dashboard[data-theme="light"] {
+  --md-energy: #6d4fc2;
+  --md-heat: #c2622d;
+  --md-tint-weather: #8ab9ec;
+  --md-tint-media: #d7a9c1;
+}
+[data-night="true"] .dashboard {
+  --md-tint-weather: #1a2333;
+  --md-tint-media: #231a22;
 }
 
 .dashboard {
@@ -69,48 +78,53 @@
 .header {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 18px;
   min-height: var(--md-touch);
+  padding: 0 clamp(2px, 0.4vw, 8px);
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: clamp(17px, 1.3vw, 24px);
-  font-weight: 600;
+  gap: 14px;
+  font-size: clamp(20px, 1.5vw, 28px);
+  font-weight: 500;
   letter-spacing: -0.01em;
 }
+.brand i {
+  font-style: normal;
+  color: var(--md-primary);
+}
 .mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  color: var(--md-canvas);
-  background: var(--md-primary);
+  color: var(--md-text);
 }
 .status {
   flex: 1;
   display: flex;
-  justify-content: center;
-  gap: 10px;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14px;
 }
-.net,
-.mock {
+.net {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  font-size: 14px;
-  font-weight: 500;
-  background: var(--md-card);
+  gap: 12px;
+  font-size: clamp(14px, 1.05vw, 19px);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--md-text-2);
+}
+.net svg {
   color: var(--md-critical);
 }
-.net[data-ok="true"] {
+.net[data-ok="true"] svg {
   color: var(--md-healthy);
 }
+.net:not([data-ok="true"]) {
+  color: var(--md-critical);
+}
 .mock {
+  padding: 6px 12px;
+  border-radius: 999px;
   color: var(--md-canvas);
   background: var(--md-warning);
   font-weight: 700;
@@ -124,11 +138,10 @@
   display: grid;
   place-items: center;
   border-radius: var(--md-radius-sm);
-  background: var(--md-card);
   color: var(--md-text-2);
 }
 .iconBtn:active {
-  background: var(--md-elevated);
+  background: var(--md-card);
 }
 
 /* ---------- Grid ---------- */
@@ -146,7 +159,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: clamp(12px, 1.15vw, 22px) clamp(14px, 1.3vw, 24px);
+  padding: clamp(14px, 1.4vw, 28px) clamp(16px, 1.5vw, 28px);
   border-radius: var(--md-radius);
   background: var(--md-card);
   overflow: hidden;
@@ -169,25 +182,46 @@
 .cardHead {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 22px;
-  margin-bottom: clamp(6px, 0.7vw, 12px);
+  gap: 14px;
+  min-height: 28px;
+  margin-bottom: clamp(10px, 1.2vw, 22px);
+  font-size: clamp(14px, 1.05vw, 19px);
 }
 .cardTitle {
   flex: 1;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  gap: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--md-text-2);
 }
+.titleText {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .cardTitle svg {
+  flex: none;
   color: var(--label);
 }
-.chevron {
-  color: var(--md-text-3);
+.badge {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  max-width: 55%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Tinted cards, as in the design: weather leans blue, media leans plum. */
+.card[data-widget="weather"] {
+  background: color-mix(in srgb, var(--md-card) 74%, var(--md-tint-weather, #2f5e9c));
+}
+.card[data-widget="now-playing"] {
+  background: color-mix(in srgb, var(--md-card) 86%, var(--md-tint-media, #7c3f73));
 }
 .stale {
   padding: 3px 9px;
@@ -261,44 +295,25 @@
 .dock {
   justify-self: center;
   display: flex;
-  gap: 4px;
-  padding: 6px;
-  border-radius: calc(var(--md-radius-sm) + 6px);
-  background: var(--md-card);
+  gap: clamp(8px, 1.2vw, 22px);
   max-width: 100%;
   overflow-x: auto;
   touch-action: pan-x;
 }
 .dockItem {
-  min-width: 64px;
-  min-height: var(--md-touch);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 16px;
-  border-radius: var(--md-radius-sm);
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--md-text-2);
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  color: var(--md-text-3);
+  transition: color 0.2s;
 }
 .dockItem:active {
-  background: var(--md-elevated);
+  background: var(--md-card);
 }
 .dockItem[data-active] {
   color: var(--md-text);
-  background: var(--md-elevated);
-}
-
-/* Medium widths: icons only in the dock. */
-@media (max-width: 1279px) {
-  .dockItem span {
-    display: none;
-  }
-  .dockItem {
-    padding: 0 12px;
-  }
 }
 
 /* Narrow or short screens: stack the widgets and let the page scroll. */
@@ -329,6 +344,10 @@
     bottom: 0;
     margin: var(--md-gap) auto 0;
     width: fit-content;
+    padding: 4px 10px;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--md-canvas) 85%, transparent);
+    backdrop-filter: blur(12px);
   }
 }
 @media (min-width: 640px) and (max-width: 899px) {
@@ -339,6 +358,10 @@
 }
 @media (max-width: 520px) {
   .status .mock {
+    display: none;
+  }
+  .net span,
+  .card[data-widget="clock"] .badge {
     display: none;
   }
 }

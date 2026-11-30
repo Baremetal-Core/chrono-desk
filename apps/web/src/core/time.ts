@@ -52,3 +52,16 @@ export function partsIn(ms: number, tz: string): DateParts {
 }
 
 export const minuteOfDay = (p: DateParts) => p.hour * 60 + p.minute;
+
+/** "Asia/Ho_Chi_Minh" -> "Asia / Ho Chi Minh". */
+export const zoneLabel = (tz: string) => tz.replace(/_/g, " ").split("/").join(" / ");
+
+/** "GMT+7" for the zone at `ms`, or "" when the runtime cannot tell. */
+export function gmtOffset(tz: string, ms: number): string {
+  try {
+    const part = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "shortOffset" }).formatToParts(ms).find((p) => p.type === "timeZoneName");
+    return part?.value ?? "";
+  } catch {
+    return "";
+  }
+}

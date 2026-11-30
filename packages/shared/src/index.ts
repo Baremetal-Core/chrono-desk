@@ -23,6 +23,8 @@ const MAC_RE = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
 export const InfraDeviceSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,32}$/),
   name: z.string().trim().min(1).max(40),
+  /** Short description shown under the name, e.g. "Raspberry Pi 5", "Storage server". */
+  note: z.string().trim().max(40).default(""),
   kind: z.enum(["pi", "board", "server", "workstation"]).default("server"),
   /** Hostname or IP used for the TCP reachability check. */
   host: z.string().trim().max(253).default(""),
@@ -304,6 +306,7 @@ export type DeviceStatus = "online" | "degraded" | "sleeping" | "offline" | "unr
 export interface InfraDeviceState {
   id: string;
   name: string;
+  note: string | null;
   kind: InfraDeviceConfig["kind"];
   status: DeviceStatus;
   /** Why the status is what it is, e.g. "tcp 22 refused", "agent: HTTP 401". */

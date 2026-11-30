@@ -159,6 +159,22 @@ faces and DeX verification respectively.
   on the device (FPS per animation profile, touch, wake lock), install the APK, try real HA/agents/WoL, and a
   24–72 h soak with `scripts/soak.sh` (tracked with #5 and #7).
 
+### Visual refresh (design template) — done
+
+Dashboard restyled to the supplied design (`Design.jpg`, kept out of the repository):
+- **Frame:** "chronodesk." header with the network state; flat 28 px cards with uppercase titles, and status at the
+  right of each header (next event, "N online", "Connected"/"Polling"); icon-only dock (dashboard, clock, media,
+  home, launcher).
+- **Clock:** flip face with hours and minutes on one card each (white digits, flat cards, hinge pins); date title;
+  zone, lunar date and GMT offset below. Other faces unchanged.
+- **Weather:** blue-tinted card with a large temperature and outline icons; hourly columns every two hours.
+- **Now playing:** artwork, pink progress bar, centred transport with a round play/pause button.
+- **Infrastructure:** one row per machine with a new optional description (`note`, Settings → Servers), CPU/RAM/disk
+  bars as space allows, temperature; status-only devices show their status.
+- **Home Assistant:** tiles tinted by kind (lights amber, climate blue, air green, power purple), horizontal when short.
+- Light/AMOLED/Warm/night themes keep working. Checked against fake HA and mock data at 1920×1280, 1920×1080,
+  1440×900, 1280×800 and phone sizes.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

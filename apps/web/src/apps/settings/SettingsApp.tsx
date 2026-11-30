@@ -418,6 +418,7 @@ type InfraForm = { showHost: boolean; devices: InfraDeviceConfig[] };
 const newDevice = (n: number): InfraDeviceConfig => ({
   id: `device-${n}`,
   name: `Server ${n}`,
+  note: "",
   kind: "server",
   host: "",
   tcpPort: 22,
@@ -472,7 +473,8 @@ function ServersSettings() {
       {form.devices.map((d, i) => (
         <div key={i} className={styles.deviceCard}>
           <Row label={t("devName")} scope="shared">
-            <TextInput value={d.name} onChange={(name) => set(i, { name })} width={360} />
+            <TextInput value={d.name} onChange={(name) => set(i, { name })} width={300} />
+            <TextInput value={d.note} onChange={(note) => set(i, { note })} placeholder="Raspberry Pi 5" width={300} />
             <select className={styles.select} value={d.kind} onChange={(e) => set(i, { kind: e.target.value as InfraDeviceConfig["kind"] })} aria-label={t("devKind")}>
               {["pi", "board", "server", "workstation"].map((k) => (
                 <option key={k} value={k}>

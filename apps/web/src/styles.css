@@ -14,9 +14,9 @@
   --font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   /* Midnight design system (dashboard). Legacy immersive apps keep the variables above. */
-  --md-canvas: #0c1017;
-  --md-card: #161d28;
-  --md-elevated: #232c3a;
+  --md-canvas: #0f131a;
+  --md-card: #1b2029;
+  --md-elevated: #262c37;
   --md-text: #e8edf4;
   --md-text-2: #9baabc;
   --md-text-3: #66778b;
@@ -26,7 +26,7 @@
   --md-media: #d7a9c1;
   --md-warning: #e6ad65;
   --md-critical: #e57373;
-  --md-radius: 22px;
+  --md-radius: 28px;
   --md-radius-sm: 14px;
   --md-gap: clamp(10px, 1.1vw, 18px);
   --md-pad: clamp(12px, 1.4vw, 24px);

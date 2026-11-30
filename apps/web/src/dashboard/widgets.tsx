@@ -1,39 +1,45 @@
-import { useMemo, useState, type ComponentType } from "react";
+import { useState, useMemo, type ComponentType, type CSSProperties, type SyntheticEvent } from "react";
 import type { EnergyPayload, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
+  AudioLines,
   CalendarClock,
   Clock3,
+  Cloud,
+  CloudDrizzle,
+  CloudFog,
+  CloudLightning,
+  CloudMoon,
+  CloudMoonRain,
+  CloudRain,
+  CloudSnow,
   CloudSun,
-  Cpu,
-  Gauge,
-  HardDrive,
+  CloudSunRain,
   House,
-  MemoryStick,
-  Monitor,
+  Moon,
   Music2,
   Pause,
-  Play,
   PartyPopper,
+  Play,
   Server,
   SkipBack,
   SkipForward,
-  Thermometer,
+  Sun,
   type LucideIcon,
 } from "lucide-react";
 import type { AppId } from "../apps/registry";
-import { FlipClockView } from "../faces/flip/FlipClock";
 import { CompactAnalog, CompactDigital, CompactNixie } from "./compactFaces";
+import { PairFlip } from "./PairFlip";
 import { useClockMinute } from "../faces/useClock";
-import { dayMonthYear, pad2, weekdayLong } from "../core/format";
+import { pad2 } from "../core/format";
 import { lunarInfo } from "../core/lunarText";
 import { addDays, type YMD } from "../core/calendarPlan";
 import { nextHoliday, upcoming, whenOf, ymdKey } from "../core/events";
 import { whenText } from "../core/eventText";
-import { partsIn } from "../core/time";
+import { gmtOffset, partsIn, zoneLabel } from "../core/time";
 import { useSecond } from "../core/ticker";
-import { aqiColor, describeWeather, iconFor } from "../core/wmo";
-import { useT, type Key } from "../i18n";
+import { aqiColor, describeWeather, iconFor, type IconKind } from "../core/wmo";
+import { localeOf, useT, type Key } from "../i18n";
 import { useDevice } from "../settings/device";
 import { useEffective } from "../settings/effective";
 import { useWeather } from "../settings/useWeather";
@@ -41,7 +47,6 @@ import { useCalendarEvents } from "../settings/useCalendar";
 import { useEnergy } from "../settings/useEnergy";
 import { useArtAccent, useMediaCommand, usePosition } from "../settings/useMedia";
 import { kwhText, moneyText, wattText } from "../core/units";
-import { WeatherGlyph } from "../ui/icons";
 import { mockEvents, mockHome, mockMedia, mockServers, mockWeather, type MediaInfo } from "./mock";
 import { haTiles, minutesSince, type DeviceStatus, type HomeTile, type InfraDevice, type MockScenario, type WidgetState } from "./model";
 import { useTileLabels } from "./labels";
@@ -63,6 +68,8 @@ export interface WidgetDef<T> {
   type: WidgetType;
   nameKey: Key;
   Icon: LucideIcon;
+  /** Show the icon next to the card title (the design keeps most titles text-only). */
+  titleIcon?: boolean;
   /** Accent colour used for the card label. */
   accent: string;
   /** Column spans (of 12) the widget is designed for. */
@@ -77,21 +84,32 @@ export interface WidgetDef<T> {
   /** Data provider hook. Must call the same hooks on every render. */
   useData: (mock: MockScenario | null) => WidgetState<T>;
   View: ComponentType<WidgetViewProps<T>>;
+  /** Card title from the data (replaces the widget name once data is ready). */
+  Title?: ComponentType<WidgetViewProps<T>>;
+  /** Compact status shown at the right of the card header once data is ready. */
+  Badge?: ComponentType<WidgetViewProps<T>>;
 }
 
 const defineWidget = <T,>(d: WidgetDef<T>) => d as unknown as WidgetDef<unknown>;
 
 /* ---------- Clock & calendar ---------- */
 
+/** "MONDAY, NOVEMBER 30" in the display language and time zone. */
+function ClockTitle() {
+  const c = useClockMinute();
+  return <>{new Intl.DateTimeFormat(localeOf(c.lang), { weekday: "long", month: "long", day: "numeric", timeZone: c.tz }).format(c.ms)}</>;
+}
+
 function Seconds() {
-  return <span className={s.chip}>:{pad2(useSecond() % 60)}</span>;
+  return <span className={s.seconds}>:{pad2(useSecond() % 60)}</span>;
 }
 
 /** The next calendar event, or else the next holiday: something useful even without Home Assistant. */
-function NextUp({ date, mock }: { date: YMD; mock: MockScenario | null }) {
+function NextUp({ mock }: WidgetViewProps<null>) {
   const c = useClockMinute();
   const eff = useEffective();
   const t = useT();
+  const date: YMD = { year: c.parts.year, month: c.parts.month, day: c.parts.day };
   const key = ymdKey(date);
   const range = useMemo(() => ({ from: date, to: addDays(date, 7) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const { payload } = useCalendarEvents(range.from, range.to, "upcoming", !mock);
@@ -100,26 +118,26 @@ function NextUp({ date, mock }: { date: YMD; mock: MockScenario | null }) {
   const next = upcoming(events, c.ms, c.tz, 1)[0];
   if (next) {
     return (
-      <div className={s.next}>
+      <span className={s.next}>
         <CalendarClock size={16} />
         <span className={s.nextTitle}>{next.title}</span>
         <span className={s.nextWhen}>{whenText(whenOf(next, c.ms, c.tz), c.tz, c.format, t)}</span>
-      </div>
+      </span>
     );
   }
   if (!holiday || !eff.showHolidays) return null;
   const name = holiday.holiday ? (c.lang === "vi" ? holiday.holiday.vi : holiday.holiday.en) : t("tetName");
   return (
-    <div className={s.next}>
+    <span className={s.next}>
       <PartyPopper size={16} />
       <span className={s.nextTitle}>{t("holidayIn", { name, n: holiday.inDays })}</span>
-    </div>
+    </span>
   );
 }
 
 const ClockOptions = z.object({ face: z.enum(["flip", "digital", "analog", "nixie"]).default("flip") });
 
-function ClockView({ mock, options }: WidgetViewProps<null>) {
+function ClockView({ options }: WidgetViewProps<null>) {
   const { face } = ClockOptions.catch({ face: "flip" }).parse(options ?? {});
   const c = useClockMinute();
   const dev = useDevice();
@@ -127,30 +145,54 @@ function ClockView({ mock, options }: WidgetViewProps<null>) {
   const t = useT();
   const date = { year: c.parts.year, month: c.parts.month, day: c.parts.day };
   const lunar = eff.showLunar ? lunarInfo(date, c.lang, t) : null;
+  const meridiem = c.format === "12" ? (c.parts.hour < 12 ? "AM" : "PM") : null;
   return (
     <div className={s.clock}>
-      <div className={s.clockFace} data-face={face}>
-        {face === "flip" && <FlipClockView time={{ hour: c.parts.hour, minute: c.parts.minute }} format={c.format} palette={c.palette} tint={dev.tintDigits} compact />}
+      <div className={s.clockStage} data-face={face}>
+        {face === "flip" && <PairFlip hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
         {face === "digital" && <CompactDigital hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
         {face === "analog" && <CompactAnalog hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
         {face === "nixie" && <CompactNixie hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
       </div>
-      <div className={s.clockMeta}>
-        <div className={s.clockDay}>{weekdayLong(date, c.lang)}</div>
-        <div className={s.clockDate}>{dayMonthYear(date, c.lang)}</div>
-        {lunar && <div className={s.clockLunar}>{lunar.primary}</div>}
-        {lunar && eff.showHolidays && lunar.extras[0] && <div className={s.clockHoliday}>{lunar.extras[0]}</div>}
-        <div className={s.chips}>
-          <span className={s.chip}>{c.tz}</span>
+      <div className={s.clockFoot}>
+        <span className={s.zone}>{zoneLabel(c.tz)}</span>
+        {lunar && (
+          <span className={s.lunar}>
+            {lunar.primary}
+            {eff.showHolidays && lunar.extras[0] ? ` · ${lunar.extras[0]}` : ""}
+          </span>
+        )}
+        <span className={s.offset}>
+          {meridiem && <b>{meridiem}</b>}
+          {gmtOffset(c.tz, c.ms)}
           {dev.showSeconds && <Seconds />}
-        </div>
-        <NextUp date={date} mock={mock} />
+        </span>
       </div>
     </div>
   );
 }
 
 /* ---------- Weather ---------- */
+
+const DAY_ICON: Record<IconKind, LucideIcon> = {
+  clear: Sun,
+  partly: CloudSun,
+  cloudy: Cloud,
+  fog: CloudFog,
+  drizzle: CloudDrizzle,
+  rain: CloudRain,
+  showers: CloudSunRain,
+  snow: CloudSnow,
+  thunder: CloudLightning,
+};
+const NIGHT_ICON: Partial<Record<IconKind, LucideIcon>> = { clear: Moon, partly: CloudMoon, showers: CloudMoonRain };
+
+/** Thin outline weather icon, as in the dashboard design. */
+export function WeatherIcon({ code, day, size, className }: { code: number; day: boolean; size: number; className?: string }) {
+  const kind = iconFor(code);
+  const Icon = (!day && NIGHT_ICON[kind]) || DAY_ICON[kind];
+  return <Icon size={size} strokeWidth={1.6} className={className} data-kind={kind} />;
+}
 
 function useWeatherData(mock: MockScenario | null): WidgetState<WeatherPayload> {
   const { weather, offline, stale } = useWeather(!mock);
@@ -165,62 +207,57 @@ function useWeatherData(mock: MockScenario | null): WidgetState<WeatherPayload> 
   return { status: "ready", data: weather, stale: stale || offline, updatedAt: weather.fetchedAt };
 }
 
+function WeatherTitle({ data }: WidgetViewProps<WeatherPayload>) {
+  return <>{data.place.name}</>;
+}
+
 function WeatherView({ data }: WidgetViewProps<WeatherPayload>) {
   const c = useClockMinute();
   const t = useT();
   const cur = data.current;
   const today = data.daily[0];
-  const hours = data.hourly.filter((h) => h.time >= c.ms - 3600_000).slice(0, 6);
+  // Every other hour from the next full hour: 15:00, 17:00, 19:00 …
+  const hours = data.hourly.filter((h) => h.time > c.ms).filter((_, i) => i % 2 === 0).slice(0, 5);
   const aqi = data.air?.usAqi ?? null;
   return (
     <div className={s.weather}>
-      <div className={s.weatherTop}>
-        <div className={s.weatherNow}>
-          <div className={s.place}>{data.place.name}</div>
-          <div className={s.tempRow}>
-            <span className={s.glyph}>
-              <WeatherGlyph kind={iconFor(cur.code)} night={!cur.isDay} size={96} />
-            </span>
-            <span className={s.temp}>{Math.round(cur.temperature)}°</span>
-          </div>
-          <div className={s.cond}>{describeWeather(cur.code, c.lang)}</div>
-          {today && <div className={s.muted}>{t("highLow", { h: Math.round(today.max), l: Math.round(today.min) })}</div>}
+      <div className={s.weatherNow}>
+        <div className={s.tempLine}>
+          <span className={s.temp}>{Math.round(cur.temperature)}°</span>
+          <WeatherIcon code={cur.code} day={cur.isDay} size={72} className={s.nowIcon} />
         </div>
-        <dl className={s.facts}>
-          <div>
-            <dt>{t("feelsLike")}</dt>
-            <dd>{Math.round(cur.apparent)}°</dd>
-          </div>
-          <div>
-            <dt>{t("humidity")}</dt>
-            <dd>{Math.round(cur.humidity)}%</dd>
-          </div>
+        <div className={s.cond}>{describeWeather(cur.code, c.lang)}</div>
+        {today && <div className={s.hiLo}>{t("highLow", { h: Math.round(today.max), l: Math.round(today.min) })}</div>}
+        <div className={s.facts}>
+          <span>
+            {t("feelsLike")} {Math.round(cur.apparent)}°
+          </span>
+          <span>
+            {t("humidity")} {Math.round(cur.humidity)}%
+          </span>
           {today && (
-            <div>
-              <dt>{t("rainChance")}</dt>
-              <dd>{Math.round(today.precipProb)}%</dd>
-            </div>
+            <span>
+              {t("rainChance")} {Math.round(today.precipProb)}%
+            </span>
           )}
           {aqi != null && (
-            <div>
-              <dt>AQI</dt>
-              <dd style={{ color: aqiColor(aqi) }}>{Math.round(aqi)}</dd>
-            </div>
-          )}
-        </dl>
-      </div>
-      <div className={s.hours}>
-        {hours.map((h) => (
-          <div key={h.time} className={s.hour}>
-            <span>{pad2(partsIn(h.time, c.tz).hour)}:00</span>
-            <span className={s.hourGlyph}>
-              <WeatherGlyph kind={iconFor(h.code)} night={!h.isDay} size={40} />
+            <span>
+              AQI <b style={{ color: aqiColor(aqi) }}>{Math.round(aqi)}</b>
             </span>
-            <b>{Math.round(h.temperature)}°</b>
-            <i>{Math.round(h.precipProb)}%</i>
-          </div>
-        ))}
+          )}
+        </div>
       </div>
+      {hours.length > 0 && (
+        <div className={s.hours}>
+          {hours.map((h) => (
+            <div key={h.time} className={s.hour}>
+              <span>{pad2(partsIn(h.time, c.tz).hour)}:00</span>
+              <WeatherIcon code={h.code} day={h.isDay} size={30} />
+              <b>{Math.round(h.temperature)}°</b>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -241,108 +278,118 @@ function useMediaData(mock: MockScenario | null): WidgetState<MediaData> {
   return { status: "ready", data: { kind: "live", active: media.active } };
 }
 
+function MediaBadge() {
+  return <AudioLines size={24} className={s.wave} aria-hidden />;
+}
+
 function MediaIdle() {
   const t = useT();
   return (
     <div className={s.mediaIdle}>
-      <Music2 size={28} />
+      <Music2 size={30} />
       <span>{t("mediaIdle")}</span>
     </div>
   );
 }
 
-function Progress({ m }: { m: MediaState }) {
-  const pos = usePosition(m);
-  if (m.durationSec == null || pos == null) return null;
+type MediaAction = "previous" | "toggle" | "next";
+
+interface TrackView {
+  title: string;
+  subtitle: string;
+  source: string;
+  art: string | null;
+  accent: readonly [string, string];
+  pos: number | null;
+  dur: number | null;
+  playing: boolean;
+  can: Record<MediaAction, boolean>;
+}
+
+/** Shared presentation for live and sample media: artwork, track, progress and centred transport controls. */
+function MediaPanel({ tr, control, busy, onCmd }: { tr: TrackView; control: boolean; busy?: boolean; onCmd: (a: MediaAction) => void }) {
+  const t = useT();
+  const stop = (e: SyntheticEvent) => e.stopPropagation();
+  const pct = tr.pos != null && tr.dur ? Math.min(100, (tr.pos / tr.dur) * 100) : null;
   return (
-    <div className={s.progressRow}>
-      <span>{mmss(pos)}</span>
-      <div className={s.progress}>
-        <i style={{ width: `${(pos / m.durationSec) * 100}%` }} />
+    <div className={s.media} style={{ "--art-a": tr.accent[0], "--art-b": tr.accent[1] } as CSSProperties}>
+      <div className={s.mediaTop}>
+        <div className={s.art}>{tr.art ? <img src={tr.art} alt="" /> : <Music2 size={40} />}</div>
+        <div className={s.mediaInfo}>
+          <div className={s.track}>{tr.title}</div>
+          {tr.subtitle && <div className={s.artist}>{tr.subtitle}</div>}
+          <div className={s.source}>{tr.source}</div>
+        </div>
       </div>
-      <span>{mmss(m.durationSec)}</span>
+      {pct != null && (
+        <div className={s.progressBlock}>
+          <div className={s.progress}>
+            <i style={{ width: `${pct}%` }} />
+          </div>
+          <div className={s.times}>
+            <span>{mmss(tr.pos!)}</span>
+            <span>{mmss(tr.dur!)}</span>
+          </div>
+        </div>
+      )}
+      {control && (
+        <div className={s.controls} onClick={stop} onPointerDown={stop}>
+          <button disabled={!tr.can.previous || busy} onClick={() => onCmd("previous")} aria-label={t("mediaPrev")}>
+            <SkipBack size={26} strokeWidth={1.8} />
+          </button>
+          <button className={s.play} disabled={!tr.can.toggle || busy} onClick={() => onCmd("toggle")} aria-label={t("mediaPlayPause")}>
+            {tr.playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
+          </button>
+          <button disabled={!tr.can.next || busy} onClick={() => onCmd("next")} aria-label={t("mediaNext")}>
+            <SkipForward size={26} strokeWidth={1.8} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
 function LiveMedia({ m }: { m: MediaState }) {
-  const t = useT();
   const { can } = useAuth();
   const { send, busy } = useMediaCommand();
-  const accent = useArtAccent(m.artUrl) ?? ["#D7A9C1", "#7C5C9E"];
-  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  const control = can("control");
+  const accent = useArtAccent(m.artUrl) ?? (["#D7A9C1", "#7C5C9E"] as const);
+  const pos = usePosition(m);
   const c = m.capabilities;
-  return (
-    <div className={s.media} style={{ "--art-a": accent[0], "--art-b": accent[1] } as React.CSSProperties}>
-      <div className={s.art}>{m.artUrl ? <img src={m.artUrl} alt="" /> : <Music2 size={40} />}</div>
-      <div className={s.mediaInfo}>
-        <span className={s.source}>{m.source}</span>
-        <div className={s.track}>{m.title ?? "—"}</div>
-        <div className={s.muted}>{[m.artist, m.album].filter(Boolean).join(" · ")}</div>
-        <Progress m={m} />
-        {control && (
-          <div className={s.controls} onClick={stop} onPointerDown={stop}>
-            <button disabled={!c.previous || busy} onClick={() => void send({ sourceId: m.id, action: "previous" })} aria-label={t("mediaPrev")}>
-              <SkipBack size={22} />
-            </button>
-            <button className={s.play} disabled={busy || !(m.status === "playing" ? c.pause : c.play)} onClick={() => void send({ sourceId: m.id, action: "toggle" })} aria-label={t("mediaPlayPause")}>
-              {m.status === "playing" ? <Pause size={24} /> : <Play size={24} />}
-            </button>
-            <button disabled={!c.next || busy} onClick={() => void send({ sourceId: m.id, action: "next" })} aria-label={t("mediaNext")}>
-              <SkipForward size={22} />
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  const playing = m.status === "playing";
+  const tr: TrackView = {
+    title: m.title ?? "—",
+    subtitle: [m.artist, m.album].filter(Boolean).join(" · "),
+    source: m.source,
+    art: m.artUrl,
+    accent,
+    pos: m.durationSec != null ? pos : null,
+    dur: m.durationSec,
+    playing,
+    can: { previous: c.previous, next: c.next, toggle: playing ? c.pause : c.play },
+  };
+  return <MediaPanel tr={tr} control={can("control")} busy={busy} onCmd={(action) => void send({ sourceId: m.id, action })} />;
+}
+
+function MockMedia({ data }: { data: MediaInfo | null }) {
+  const [playing, setPlaying] = useState(data?.playing ?? false);
+  if (!data) return <MediaIdle />;
+  const tr: TrackView = {
+    title: data.title,
+    subtitle: [data.artist, data.album].filter(Boolean).join(" · "),
+    source: data.source,
+    art: null,
+    accent: data.accent,
+    pos: data.positionSec ?? 0,
+    dur: data.durationSec,
+    playing,
+    can: { previous: data.canSkip, next: data.canSkip, toggle: true },
+  };
+  return <MediaPanel tr={tr} control onCmd={(a) => a === "toggle" && setPlaying((p) => !p)} />;
 }
 
 function MediaView({ data }: WidgetViewProps<MediaData>) {
   if (data.kind === "live") return data.active ? <LiveMedia m={data.active} /> : <MediaIdle />;
   return <MockMedia data={data.info} />;
-}
-
-function MockMedia({ data }: { data: MediaInfo | null }) {
-  const t = useT();
-  const [playing, setPlaying] = useState(data?.playing ?? false);
-  if (!data) return <MediaIdle />;
-  const pos = data.positionSec ?? 0;
-  const dur = data.durationSec;
-  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  return (
-    <div className={s.media} style={{ "--art-a": data.accent[0], "--art-b": data.accent[1] } as React.CSSProperties}>
-      <div className={s.art}>
-        <Music2 size={40} />
-      </div>
-      <div className={s.mediaInfo}>
-        <span className={s.source}>{data.source}</span>
-        <div className={s.track}>{data.title}</div>
-        <div className={s.muted}>{[data.artist, data.album].filter(Boolean).join(" · ")}</div>
-        {dur != null && (
-          <div className={s.progressRow}>
-            <span>{mmss(pos)}</span>
-            <div className={s.progress}>
-              <i style={{ width: `${(pos / dur) * 100}%` }} />
-            </div>
-            <span>{mmss(dur)}</span>
-          </div>
-        )}
-        <div className={s.controls} onClick={stop} onPointerDown={stop}>
-          <button disabled={!data.canSkip} aria-label={t("mediaPrev")}>
-            <SkipBack size={22} />
-          </button>
-          <button className={s.play} onClick={() => setPlaying((p) => !p)} aria-label={t("mediaPlayPause")}>
-            {playing ? <Pause size={24} /> : <Play size={24} />}
-          </button>
-          <button disabled={!data.canSkip} aria-label={t("mediaNext")}>
-            <SkipForward size={22} />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 /* ---------- Infrastructure ---------- */
@@ -355,7 +402,7 @@ const STATUS_KEY: Record<DeviceStatus, Key> = {
   unreachable: "statusUnreachable",
   unknown: "statusUnknown",
 };
-const KIND_ICON: Record<InfraDevice["kind"], LucideIcon> = { pi: Cpu, board: Gauge, server: Server, workstation: Monitor };
+const isLive = (d: InfraDevice) => d.status === "online" || d.status === "degraded";
 
 function useInfraData(mock: MockScenario | null): WidgetState<InfraDevice[]> {
   const t = useT();
@@ -368,16 +415,24 @@ function useInfraData(mock: MockScenario | null): WidgetState<InfraDevice[]> {
   return { status: "ready", data: infra.devices };
 }
 
-function Meter({ label, Icon, value, className = "" }: { label: string; Icon: LucideIcon; value: number | null; className?: string }) {
+function InfraBadge({ data }: WidgetViewProps<InfraDevice[]>) {
+  const t = useT();
+  const n = data.filter(isLive).length;
+  return (
+    <span className={s.badgeOk} data-none={n === 0}>
+      {t("nOnline", { n })}
+    </span>
+  );
+}
+
+function Metric({ label, value, className = "" }: { label: string; value: number | null; className?: string }) {
   const level = value == null ? "" : value >= 90 ? s.hot : value >= 75 ? s.warm : "";
   return (
-    <div className={`${s.meter} ${className}`}>
-      <span className={s.meterLabel}>
-        <Icon size={14} />
-        {label}
+    <div className={`${s.metric} ${className}`}>
+      <span>
+        {value == null ? "—" : `${Math.round(value)}%`} {label}
       </span>
-      <div className={s.bar}>{value != null && <i className={level} style={{ width: `${Math.min(100, value)}%` }} />}</div>
-      <b>{value == null ? "—" : `${Math.round(value)}%`}</b>
+      <div className={s.mini}>{value != null && <i className={level} style={{ width: `${Math.max(2, Math.min(100, value))}%` }} />}</div>
     </div>
   );
 }
@@ -386,39 +441,31 @@ function InfraView({ data }: WidgetViewProps<InfraDevice[]>) {
   const t = useT();
   const now = useClockMinute().ms;
   return (
-    <div className={s.servers} style={{ "--n": Math.min(data.length, 4), "--n2": Math.min(data.length, 2) } as React.CSSProperties}>
+    <div className={s.rows}>
       {data.map((d) => {
-        const Icon = KIND_ICON[d.kind];
-        const live = d.status === "online" || d.status === "degraded";
+        const live = isLive(d);
+        // Reachability-only devices (no metrics provider) just report their status.
+        const metrics = live && (d.cpu != null || d.mem != null || d.disk != null || d.tempC != null);
         const mins = minutesSince(d.lastSeen, now);
+        const sub = d.note ?? (mins == null ? t("noDataYet") : mins === 0 ? t("updatedNow") : t("updatedAgo", { n: mins }));
         return (
-          <div key={d.id} className={s.server} data-status={d.status}>
-            <div className={s.serverHead}>
-              <Icon size={18} />
-              <span className={s.serverName}>{d.name}</span>
-              <span className={s.pill} title={t(STATUS_KEY[d.status])} aria-label={t(STATUS_KEY[d.status])}>
-                <i />
-                <span className={s.pillText}>{t(STATUS_KEY[d.status])}</span>
-              </span>
+          <div key={d.id} className={s.row} data-status={d.status} title={t(STATUS_KEY[d.status])}>
+            <Server size={26} strokeWidth={1.6} className={s.rowIcon} />
+            <div className={s.rowName}>
+              <b>{d.name}</b>
+              <span>{sub}</span>
             </div>
-            <Meter label="CPU" Icon={Cpu} value={live ? d.cpu : null} />
-            <Meter label="RAM" Icon={MemoryStick} value={live ? d.mem : null} />
-            <Meter label="Disk" Icon={HardDrive} value={live ? d.disk : null} className={s.meterDisk} />
-            <div className={s.serverFoot}>
-              {!live && <span className={s.footStatus}>{d.wakingUntil && d.wakingUntil > now ? t("infraWaking") : t(STATUS_KEY[d.status])}</span>}
-              {live && (
-                <span>
-                  <Thermometer size={14} />
-                  {d.tempC != null ? `${Math.round(d.tempC)}°C` : "—"}
-                </span>
-              )}
-              {live && d.load != null && (
-                <span className={s.loadAvg}>
-                  {t("load")} {d.load.toFixed(2)}
-                </span>
-              )}
-              <span className={s.updated}>{mins == null ? t("noDataYet") : mins === 0 ? t("updatedNow") : t("updatedAgo", { n: mins })}</span>
-            </div>
+            {metrics ? (
+              <>
+                {d.status === "degraded" && <span className={s.rowWarn}>{t("statusDegraded")}</span>}
+                <Metric label={t("cpuShort")} value={d.cpu} />
+                <Metric label={t("ramShort")} value={d.mem} className={s.wide} />
+                <Metric label={t("diskShort")} value={d.disk} className={s.wider} />
+                <span className={s.rowTemp}>{d.tempC != null ? `${Math.round(d.tempC)}°C` : "—"}</span>
+              </>
+            ) : (
+              <span className={s.rowStatus}>{d.wakingUntil && d.wakingUntil > now ? t("infraWaking") : t(STATUS_KEY[d.status])}</span>
+            )}
           </div>
         );
       })}
@@ -461,6 +508,17 @@ function energyTiles(e: EnergyPayload | null, t: ReturnType<typeof useT>, lang: 
   return out;
 }
 
+function HomeBadge({ data }: WidgetViewProps<HomeData>) {
+  const t = useT();
+  const { streaming } = useLive();
+  const live = !data.live || streaming;
+  return (
+    <span className={s.badgeOk} data-none={!live}>
+      {live ? t("haConnected") : t("haPolling")}
+    </span>
+  );
+}
+
 function HomeView({ data }: WidgetViewProps<HomeData>) {
   const t = useT();
   const { can } = useAuth();
@@ -485,6 +543,7 @@ function HomeView({ data }: WidgetViewProps<HomeData>) {
             data-active={tile.active}
             data-unavailable={tile.unavailable}
             data-kind={tile.kind}
+            data-toggle={tile.toggleable || tile.kind === "light" || tile.kind === "switch"}
             data-cmd={cmd.kind}
             data-tappable={tappable}
             role={tappable ? "button" : undefined}
@@ -492,13 +551,15 @@ function HomeView({ data }: WidgetViewProps<HomeData>) {
             aria-busy={cmd.kind === "pending" || undefined}
             onClick={onTap}
           >
-            <Icon size={20} />
+            <Icon size={28} strokeWidth={1.7} />
             <span className={s.tileName}>{tile.name}</span>
-            <b className={s.tileValue}>{tile.value}</b>
-            {cmd.kind === "idle" && tile.detail && <span className={tile.estimated ? s.estimated : s.tileDetail}>{tile.detail}</span>}
-            {cmd.kind === "pending" && <span className={s.tileDetail}>{t("cmdPending")}</span>}
-            {cmd.kind === "unconfirmed" && <span className={s.tileWarn}>{t("cmdUnconfirmed")}</span>}
-            {cmd.kind === "failed" && <span className={s.tileWarn}>{t("cmdFailed", { e: cmd.error })}</span>}
+            <span className={s.tileLine}>
+              <b className={s.tileValue}>{tile.value}</b>
+              {cmd.kind === "idle" && tile.detail && <span className={tile.estimated ? s.estimated : s.tileDetail}>{tile.detail}</span>}
+              {cmd.kind === "pending" && <span className={s.tileDetail}>{t("cmdPending")}</span>}
+              {cmd.kind === "unconfirmed" && <span className={s.tileWarn}>{t("cmdUnconfirmed")}</span>}
+              {cmd.kind === "failed" && <span className={s.tileWarn}>{t("cmdFailed", { e: cmd.error })}</span>}
+            </span>
           </div>
         );
       })}
@@ -523,6 +584,8 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     options: ClockOptions,
     useData: ready(null),
     View: ClockView,
+    Title: ClockTitle,
+    Badge: NextUp,
   }),
   weather: defineWidget({
     type: "weather",
@@ -536,6 +599,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     options: z.object({}),
     useData: useWeatherData,
     View: WeatherView,
+    Title: WeatherTitle,
   }),
   "now-playing": defineWidget({
     type: "now-playing",
@@ -543,12 +607,13 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     Icon: Music2,
     accent: "var(--md-media)",
     sizes: [4, 5, 6, 12],
-    rowWeight: 1,
-    minHeight: 220,
+    rowWeight: 1.2,
+    minHeight: 300,
     app: "media",
     options: z.object({ source: z.enum(["auto", "android-companion", "home-assistant", "browser", "mock"]).default("auto") }),
     useData: useMediaData,
     View: MediaView,
+    Badge: MediaBadge,
   }),
   infrastructure: defineWidget({
     type: "infrastructure",
@@ -556,24 +621,27 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     Icon: Server,
     accent: "var(--md-healthy)",
     sizes: [6, 7, 8, 12],
-    rowWeight: 1,
-    minHeight: 260,
+    rowWeight: 1.2,
+    minHeight: 280,
     app: "infra",
     options: z.object({}),
     useData: useInfraData,
     View: InfraView,
+    Badge: InfraBadge,
   }),
   "home-assistant": defineWidget({
     type: "home-assistant",
     nameKey: "dashboardHome",
     Icon: House,
-    accent: "var(--md-warm)",
+    titleIcon: true,
+    accent: "var(--md-primary)",
     sizes: [6, 12],
-    rowWeight: 0.78,
-    minHeight: 220,
+    rowWeight: 0.8,
+    minHeight: 200,
     app: "home",
     options: z.object({}),
     useData: useHomeData,
     View: HomeView,
+    Badge: HomeBadge,
   }),
 };

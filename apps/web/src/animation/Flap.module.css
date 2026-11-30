@@ -6,7 +6,7 @@
   perspective: var(--persp, 1600px);
   perspective-origin: 50% 50%;
   border-radius: var(--r, 26px);
-  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.55));
+  filter: var(--flap-shadow, drop-shadow(0 18px 28px rgba(0, 0, 0, 0.55)));
   --split: 0.6; /* share of the flip spent on the top leaf falling */
 }
 
@@ -33,12 +33,12 @@
 }
 .top {
   border-radius: var(--r, 26px) var(--r, 26px) 0 0;
-  background: linear-gradient(180deg, #343946 0%, #232733 60%, #1b1e28 100%);
+  background: var(--flap-top-bg, linear-gradient(180deg, #343946 0%, #232733 60%, #1b1e28 100%));
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.09), inset 0 -10px 18px rgba(0, 0, 0, 0.35);
 }
 .bottom {
   border-radius: 0 0 var(--r, 26px) var(--r, 26px);
-  background: linear-gradient(180deg, #14161e 0%, #1c1f29 55%, #262a36 100%);
+  background: var(--flap-bottom-bg, linear-gradient(180deg, #14161e 0%, #1c1f29 55%, #262a36 100%));
   box-shadow: inset 0 10px 18px rgba(0, 0, 0, 0.4), inset 0 -2px 0 rgba(255, 255, 255, 0.06);
 }
 
@@ -205,18 +205,18 @@
 .pin {
   --pin: clamp(6px, calc(var(--w, 300px) * 0.06), 18px); /* 18px on the full-size face */
   position: absolute;
-  top: calc(50% - var(--pin) / 2);
-  width: var(--pin);
-  height: var(--pin);
-  border-radius: 50%;
+  top: calc(50% - var(--pin-h, var(--pin)) / 2);
+  width: var(--pin-w, var(--pin));
+  height: var(--pin-h, var(--pin));
+  border-radius: var(--pin-radius, 50%);
   z-index: 6;
-  background: radial-gradient(circle at 35% 30%, #6a7080, #20232c 70%);
+  background: var(--pin-bg, radial-gradient(circle at 35% 30%, #6a7080, #20232c 70%));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
   pointer-events: none;
 }
 .pinL {
-  left: calc(var(--pin) / -3);
+  left: var(--pin-x, calc(var(--pin) / -3));
 }
 .pinR {
-  right: calc(var(--pin) / -3);
+  right: var(--pin-x, calc(var(--pin) / -3));
 }

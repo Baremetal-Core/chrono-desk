@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { AlertTriangle, CalendarDays, ChevronRight, Clock3, CloudSun, House, Inbox, LayoutDashboard, LayoutGrid, Server, Music2, Settings, Wifi, WifiOff, Zap, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Clock3, Command, Grid2x2, House, Inbox, LayoutDashboard, Music, Wifi, WifiOff, type LucideIcon } from "lucide-react";
 import type { DashboardWidget } from "@chrono-desk/shared";
 import { APPS, type AppId } from "../apps/registry";
 import { useT } from "../i18n";
@@ -14,15 +14,11 @@ import { mockScenario, resolveLayout, rowWeights, type MockScenario } from "./mo
 import { WIDGETS, type WidgetDef } from "./widgets";
 import styles from "./Dashboard.module.css";
 
+// The other apps open from their cards or the launcher.
 const DOCK: { id: AppId; Icon: LucideIcon }[] = [
   { id: "clock", Icon: Clock3 },
-  { id: "weather", Icon: CloudSun },
-  { id: "calendar", Icon: CalendarDays },
+  { id: "media", Icon: Music },
   { id: "home", Icon: House },
-  { id: "media", Icon: Music2 },
-  { id: "infra", Icon: Server },
-  { id: "energy", Icon: Zap },
-  { id: "settings", Icon: Settings },
 ];
 
 function useOnline() {
@@ -66,8 +62,8 @@ function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; wi
     >
       <header className={styles.cardHead}>
         <span className={styles.cardTitle}>
-          <def.Icon size={16} />
-          {t(def.nameKey)}
+          {def.titleIcon && <def.Icon size={22} strokeWidth={1.8} />}
+          <span className={styles.titleText}>{state.status === "ready" && def.Title ? <def.Title data={state.data} mock={mock} options={widget.options} /> : t(def.nameKey)}</span>
         </span>
         {state.status === "ready" && state.stale && (
           <span className={styles.stale}>
@@ -75,7 +71,11 @@ function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; wi
             {state.updatedAt ? ` · ${t("updatedAt", { t: clockText(state.updatedAt, clock.tz, clock.format) })}` : ""}
           </span>
         )}
-        {open && <ChevronRight className={styles.chevron} size={18} />}
+        {state.status === "ready" && def.Badge && (
+          <span className={styles.badge}>
+            <def.Badge data={state.data} mock={mock} options={widget.options} />
+          </span>
+        )}
       </header>
       <div className={styles.cardBody}>
         {state.status === "ready" && <def.View data={state.data} mock={mock} options={widget.options} />}
@@ -137,20 +137,20 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
       <div className={styles.frame} style={{ transform: `translate(${shift.x}px, ${shift.y}px)` }}>
         <header className={styles.header}>
           <div className={styles.brand}>
-            <span className={styles.mark}>
-              <LayoutDashboard size={20} />
+            <Command size={30} strokeWidth={1.8} className={styles.mark} />
+            <span>
+              chronodesk<i>.</i>
             </span>
-            Chrono Desk
           </div>
           <div className={styles.status}>
             {mock && <span className={styles.mock}>{t("dashboardMock")} · {mock}</span>}
             <span className={styles.net} data-ok={connected}>
-              {connected ? <Wifi size={16} /> : <WifiOff size={16} />}
-              {connected ? t("online") : !online ? t("offline") : status === "loading" ? t("loading") : t("reconnecting")}
+              {connected ? <Wifi size={22} /> : <WifiOff size={22} />}
+              <span>{connected ? t("homeNetwork") : !online ? t("offline") : status === "loading" ? t("loading") : t("reconnecting")}</span>
             </span>
           </div>
           <button className={styles.iconBtn} onClick={onLauncher} aria-label={t("openLauncher")}>
-            <LayoutGrid size={22} />
+            <Grid2x2 size={26} strokeWidth={1.7} />
           </button>
         </header>
 
@@ -161,19 +161,16 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
         </div>
 
         <nav className={styles.dock} aria-label={t("openLauncher")}>
-          <button className={styles.dockItem} data-active aria-current="page">
-            <LayoutDashboard size={22} />
-            <span>{t("dashboard")}</span>
+          <button className={styles.dockItem} data-active aria-current="page" aria-label={t("dashboard")} title={t("dashboard")}>
+            <LayoutDashboard size={28} strokeWidth={1.7} />
           </button>
           {DOCK.map(({ id, Icon }) => (
-            <button key={id} className={styles.dockItem} onClick={() => onOpen(id)}>
-              <Icon size={22} />
-              <span>{t(APPS[id].nameKey)}</span>
+            <button key={id} className={styles.dockItem} onClick={() => onOpen(id)} aria-label={t(APPS[id].nameKey)} title={t(APPS[id].nameKey)}>
+              <Icon size={28} strokeWidth={1.7} />
             </button>
           ))}
-          <button className={styles.dockItem} onClick={onLauncher}>
-            <LayoutGrid size={22} />
-            <span>{t("openLauncher")}</span>
+          <button className={styles.dockItem} onClick={onLauncher} aria-label={t("openLauncher")} title={t("openLauncher")}>
+            <Grid2x2 size={28} strokeWidth={1.7} />
           </button>
         </nav>
       </div>
