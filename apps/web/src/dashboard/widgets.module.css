@@ -20,7 +20,8 @@
 }
 
 .pairFlip {
-  --h: min(100cqh, 40cqw);
+  /* Width budget: n cards × 1.16h + colons/gaps; keep a few % spare for the hinge pins. */
+  --h: min(100cqh, 38cqw);
   --w: calc(var(--h) * 1.16);
   --fs: calc(var(--h) * 0.74);
   --fw: 800;
@@ -40,6 +41,10 @@
   align-items: center;
   gap: calc(var(--h) * 0.09);
 }
+/* Three cards (HH : MM : SS) share the width. */
+.pairFlip[data-seconds="true"] {
+  --h: min(100cqh, 24.5cqw);
+}
 .pairColon {
   display: flex;
   flex-direction: column;
@@ -51,7 +56,8 @@
   min-width: 5px;
   min-height: 5px;
   border-radius: 50%;
-  background: #59606d;
+  background: var(--md-warm);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--md-warm) 60%, transparent);
 }
 [data-night="true"] .pairFlip {
   --flap-top-bg: #12161d;
@@ -92,7 +98,7 @@
   text-overflow: ellipsis;
   text-transform: none;
   letter-spacing: 0;
-  color: var(--md-text-3);
+  color: color-mix(in srgb, var(--md-warm) 80%, var(--md-text-2));
 }
 .lunar:only-of-type {
   flex: 1;
@@ -223,7 +229,36 @@
     display: none;
   }
 }
-@container (height < 230px) {
+/* Short weather card: current conditions and the forecast side by side. */
+@container (height < 250px) {
+  .weather {
+    flex-direction: row;
+    align-items: center;
+    gap: 24px;
+  }
+  .weatherNow {
+    flex: none;
+    justify-content: center;
+  }
+  .tempLine {
+    gap: 16px;
+    justify-content: flex-start;
+  }
+  .hours {
+    flex: 1;
+    min-width: 0;
+    padding: 0 0 0 24px;
+    border-top: 0;
+    border-left: 1px solid color-mix(in srgb, var(--md-text) 16%, transparent);
+  }
+  .hour:nth-child(n + 4) {
+    display: none;
+  }
+  .hour:nth-child(3) {
+    align-items: flex-end;
+  }
+}
+@container (height < 150px) {
   .hiLo {
     display: none;
   }
@@ -258,7 +293,9 @@
   background:
     radial-gradient(circle at 50% 78%, color-mix(in srgb, var(--art-a) 90%, white) 0 12%, transparent 13%),
     linear-gradient(180deg, var(--art-b) 0%, color-mix(in srgb, var(--art-a) 70%, #e0486e) 62%, #141024 63%, #0b0a16 100%);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.35),
+    0 0 46px color-mix(in srgb, var(--art-a) 38%, transparent);
 }
 .art img {
   width: 100%;
@@ -309,7 +346,8 @@
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: var(--md-media);
+  background: linear-gradient(90deg, #ff7eb3, #b794f6);
+  box-shadow: 0 0 12px color-mix(in srgb, #ff7eb3 50%, transparent);
 }
 .times {
   display: flex;
@@ -384,17 +422,28 @@
 .badgeOk {
   color: var(--md-healthy);
 }
+.badgeWarn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--md-warning);
+}
 .badgeOk[data-none="true"] {
   color: var(--md-text-3);
 }
+/* Rows that do not fit wrap into a second column, pushed out of view by the column gap: never half a row. */
 .rows {
   height: 100%;
-  display: grid;
-  grid-template-rows: repeat(auto-fill, minmax(64px, 1fr));
-  grid-auto-rows: 64px;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  column-gap: 200px;
   overflow: hidden;
 }
 .row {
+  flex: 1 0 56px;
+  max-height: 96px;
+  width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -403,7 +452,28 @@
 }
 .rowIcon {
   flex: none;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
   color: var(--md-healthy);
+  background: color-mix(in srgb, var(--md-healthy) 16%, transparent);
+}
+.row[data-status="degraded"] .rowIcon {
+  background: color-mix(in srgb, var(--md-warning) 16%, transparent);
+}
+.row:not([data-status="online"]):not([data-status="degraded"]) .rowIcon {
+  background: color-mix(in srgb, var(--md-text) 6%, transparent);
+}
+.rowTemp[data-heat="ok"] {
+  color: var(--md-text);
+}
+.rowTemp[data-heat="warm"] {
+  color: var(--md-warning);
+}
+.rowTemp[data-heat="hot"] {
+  color: var(--md-critical);
 }
 .row[data-status="degraded"] .rowIcon,
 .rowWarn {
@@ -454,7 +524,7 @@
   display: block;
   height: 100%;
   border-radius: 2px;
-  background: var(--md-healthy);
+  background: linear-gradient(90deg, var(--md-healthy), color-mix(in srgb, var(--md-healthy) 60%, #5fd3e6));
 }
 .mini i.warm {
   background: var(--md-warning);
@@ -527,7 +597,8 @@
   row-gap: 6px;
   padding: clamp(12px, 1.2vw, 20px);
   border-radius: 20px;
-  background: color-mix(in srgb, var(--tone) 16%, var(--md-card));
+  background: linear-gradient(150deg, color-mix(in srgb, var(--tone) 30%, var(--md-card)), color-mix(in srgb, var(--tone) 12%, var(--md-card)));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--tone) 25%, transparent);
   color: var(--md-text);
   transition:
     background 0.25s,
@@ -558,6 +629,10 @@
 /* Switchable devices that are off keep only a hint of their colour. */
 .tile[data-toggle="true"][data-active="false"] {
   background: color-mix(in srgb, var(--tone) 5%, var(--md-elevated));
+  box-shadow: none;
+}
+.tile[data-toggle="true"][data-active="true"] > svg {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--tone) 70%, transparent));
 }
 .tile[data-toggle="true"][data-active="false"] > svg,
 .tile[data-toggle="true"][data-active="false"] .tileValue {
@@ -642,7 +717,10 @@
     padding: 8px 0;
   }
   .pairFlip {
-    --h: 38cqw;
+    --h: 36cqw;
+  }
+  .pairFlip[data-seconds="true"] {
+    --h: 23.5cqw;
   }
   .clockFoot {
     font-size: 13px;
@@ -671,7 +749,12 @@
     font-size: 22px;
   }
   .rows {
-    grid-template-rows: none;
+    height: auto;
+    flex-wrap: nowrap;
+  }
+  .row {
+    flex: none;
+    height: 64px;
   }
   .tiles {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

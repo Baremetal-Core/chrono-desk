@@ -9,7 +9,7 @@ Note 20 + 10.5" display. Record results in the linked issue.
 - [ ] Pair it: `sudo scripts/pair.sh` on the server → Settings → Devices & access → code; Settings banner disappears
 - [ ] Smart Home shows "Live"; switching a device in the HA app updates the tile within ~1 s; a tile tap shows "Sending…" then the new state
 - [ ] Dashboard fills the screen without scrolling; text is readable from desk distance (compare `?mock=demo`)
-- [ ] If DeX stretches 16:9 onto the 3:2 panel, Settings → Screen & power → Display correction → "DeX 16:9 → 3:2" makes circles round; leave it on Default on other devices
+- [ ] If DeX stretches 16:9 onto the 3:2 panel, Settings → Screen & power → Display correction → "DeX 16:9 → 3:2" makes circles round; leave it on Default on other devices. Check the "Roundness test" circle right below; if it is still not round, choose "Custom" and adjust the vertical factor until it is
 
 ## Touch
 - [ ] Dashboard: tapping each card opens its app; dock buttons and the header grid button work; swiping does not open the card under the finger

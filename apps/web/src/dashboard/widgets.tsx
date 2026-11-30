@@ -1,4 +1,4 @@
-import { useState, useMemo, type ComponentType, type CSSProperties, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type SyntheticEvent } from "react";
 import type { EnergyPayload, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
@@ -16,6 +16,7 @@ import {
   CloudSun,
   CloudSunRain,
   House,
+  Lock,
   Moon,
   Music2,
   Pause,
@@ -54,6 +55,7 @@ import { tileIcon } from "../ui/haIcons";
 import { useAuth } from "../settings/auth";
 import { useLive } from "../settings/live";
 import { useHaCommands } from "../settings/useHaCommands";
+import { LightSheet, PairSheet, ThermostatSheet } from "./HomeControls";
 import s from "./widgets.module.css";
 
 export interface WidgetViewProps<T> {
@@ -61,6 +63,8 @@ export interface WidgetViewProps<T> {
   mock: MockScenario | null;
   /** This instance's options from the layout (validate with the widget's `options` schema). */
   options?: Record<string, unknown>;
+  /** Open an expanded application. */
+  onOpen?: (app: AppId) => void;
 }
 
 /** Everything the dashboard needs to know about a widget type. */
@@ -76,6 +80,8 @@ export interface WidgetDef<T> {
   sizes: readonly number[];
   /** Relative row height in the landscape grid, and fixed height (px) when stacked on narrow screens. */
   rowWeight: number;
+  /** Smallest row height (px) in the landscape grid, so a short viewport cannot squash the card. */
+  rowMin: number;
   minHeight: number;
   /** Expanded application opened by tapping the card. */
   app?: AppId;
@@ -135,10 +141,10 @@ function NextUp({ mock }: WidgetViewProps<null>) {
   );
 }
 
-const ClockOptions = z.object({ face: z.enum(["flip", "digital", "analog", "nixie"]).default("flip") });
+const ClockOptions = z.object({ face: z.enum(["flip", "digital", "analog", "nixie"]).default("flip"), seconds: z.boolean().default(false) });
 
 function ClockView({ options }: WidgetViewProps<null>) {
-  const { face } = ClockOptions.catch({ face: "flip" }).parse(options ?? {});
+  const { face, seconds } = ClockOptions.catch({ face: "flip", seconds: false }).parse(options ?? {});
   const c = useClockMinute();
   const dev = useDevice();
   const eff = useEffective();
@@ -149,7 +155,7 @@ function ClockView({ options }: WidgetViewProps<null>) {
   return (
     <div className={s.clock}>
       <div className={s.clockStage} data-face={face}>
-        {face === "flip" && <PairFlip hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
+        {face === "flip" && <PairFlip hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} seconds={seconds} />}
         {face === "digital" && <CompactDigital hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
         {face === "analog" && <CompactAnalog hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
         {face === "nixie" && <CompactNixie hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
@@ -165,7 +171,7 @@ function ClockView({ options }: WidgetViewProps<null>) {
         <span className={s.offset}>
           {meridiem && <b>{meridiem}</b>}
           {gmtOffset(c.tz, c.ms)}
-          {dev.showSeconds && <Seconds />}
+          {seconds && face !== "flip" && <Seconds />}
         </span>
       </div>
     </div>
@@ -207,6 +213,17 @@ function useWeatherData(mock: MockScenario | null): WidgetState<WeatherPayload> 
   return { status: "ready", data: weather, stale: stale || offline, updatedAt: weather.fetchedAt };
 }
 
+/** Card colour family for the current sky. */
+export function skyOf(code: number, day: boolean): string {
+  const k = iconFor(code);
+  if (k === "clear") return day ? "clear-day" : "night";
+  if (k === "partly") return day ? "partly-day" : "night";
+  if (k === "cloudy" || k === "fog") return "cloudy";
+  if (k === "thunder") return "storm";
+  if (k === "snow") return "snow";
+  return "rain";
+}
+
 function WeatherTitle({ data }: WidgetViewProps<WeatherPayload>) {
   return <>{data.place.name}</>;
 }
@@ -220,7 +237,7 @@ function WeatherView({ data }: WidgetViewProps<WeatherPayload>) {
   const hours = data.hourly.filter((h) => h.time > c.ms).filter((_, i) => i % 2 === 0).slice(0, 5);
   const aqi = data.air?.usAqi ?? null;
   return (
-    <div className={s.weather}>
+    <div className={s.weather} data-sky={skyOf(cur.code, cur.isDay)}>
       <div className={s.weatherNow}>
         <div className={s.tempLine}>
           <span className={s.temp}>{Math.round(cur.temperature)}°</span>
@@ -450,7 +467,9 @@ function InfraView({ data }: WidgetViewProps<InfraDevice[]>) {
         const sub = d.note ?? (mins == null ? t("noDataYet") : mins === 0 ? t("updatedNow") : t("updatedAgo", { n: mins }));
         return (
           <div key={d.id} className={s.row} data-status={d.status} title={t(STATUS_KEY[d.status])}>
-            <Server size={26} strokeWidth={1.6} className={s.rowIcon} />
+            <span className={s.rowIcon}>
+              <Server size={24} strokeWidth={1.7} />
+            </span>
             <div className={s.rowName}>
               <b>{d.name}</b>
               <span>{sub}</span>
@@ -461,7 +480,9 @@ function InfraView({ data }: WidgetViewProps<InfraDevice[]>) {
                 <Metric label={t("cpuShort")} value={d.cpu} />
                 <Metric label={t("ramShort")} value={d.mem} className={s.wide} />
                 <Metric label={t("diskShort")} value={d.disk} className={s.wider} />
-                <span className={s.rowTemp}>{d.tempC != null ? `${Math.round(d.tempC)}°C` : "—"}</span>
+                <span className={s.rowTemp} data-heat={d.tempC == null ? undefined : d.tempC >= 70 ? "hot" : d.tempC >= 58 ? "warm" : "ok"}>
+                  {d.tempC != null ? `${Math.round(d.tempC)}°C` : "—"}
+                </span>
               </>
             ) : (
               <span className={s.rowStatus}>{d.wakingUntil && d.wakingUntil > now ? t("infraWaking") : t(STATUS_KEY[d.status])}</span>
@@ -511,6 +532,14 @@ function energyTiles(e: EnergyPayload | null, t: ReturnType<typeof useT>, lang: 
 function HomeBadge({ data }: WidgetViewProps<HomeData>) {
   const t = useT();
   const { streaming } = useLive();
+  const { can } = useAuth();
+  if (data.live && !can("control"))
+    return (
+      <span className={s.badgeWarn}>
+        <Lock size={16} />
+        {t("viewOnly")}
+      </span>
+    );
   const live = !data.live || streaming;
   return (
     <span className={s.badgeOk} data-none={!live}>
@@ -519,51 +548,105 @@ function HomeBadge({ data }: WidgetViewProps<HomeData>) {
   );
 }
 
-function HomeView({ data }: WidgetViewProps<HomeData>) {
+type SheetState = { kind: "pair" } | { kind: "climate" | "light"; id: string } | null;
+const LONG_PRESS_MS = 480;
+
+function HomeView({ data, onOpen }: WidgetViewProps<HomeData>) {
   const t = useT();
   const { can } = useAuth();
   const { ha, run, stateOf } = useHaCommands();
   const control = data.live && can("control");
+  const [sheet, setSheet] = useState<SheetState>(null);
+  const press = useRef<{ id: string; timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
+  const byId = new Map((ha?.entities ?? []).map((e) => [e.id, e]));
+  const sheetEntity = sheet && sheet.kind !== "pair" ? byId.get(sheet.id) : undefined;
+  const close = useCallback(() => setSheet(null), []);
+
+  const startPress = (e: React.PointerEvent, id: string, dimmable: boolean) => {
+    if (!control || !dimmable) return;
+    const timer = setTimeout(() => {
+      if (press.current?.id !== id) return;
+      press.current.fired = true;
+      setSheet({ kind: "light", id });
+    }, LONG_PRESS_MS);
+    press.current = { id, timer, x: e.clientX, y: e.clientY, fired: false };
+  };
+  const movePress = (e: React.PointerEvent) => {
+    const p = press.current;
+    if (p && !p.fired && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 12) {
+      clearTimeout(p.timer);
+      press.current = null;
+    }
+  };
+  const endPress = () => {
+    const p = press.current;
+    if (p && !p.fired) {
+      clearTimeout(p.timer);
+      press.current = null;
+    }
+  };
+  useEffect(() => () => clearTimeout(press.current?.timer), []);
+
   return (
-    <div className={s.tiles}>
-      {data.tiles.map((tile) => {
-        const Icon = tileIcon(tile.kind, tile.icon);
-        const cmd = stateOf(tile.id);
-        const entity = ha?.entities.find((e) => e.id === tile.id);
-        const tappable = control && tile.toggleable && !!entity;
-        const onTap = (e: React.MouseEvent) => {
-          if (!tappable) return; // let the tap open the Smart Home app instead
-          e.stopPropagation();
-          if (cmd.kind !== "pending") void run(entity!, { entityId: tile.id, action: "toggle" });
-        };
-        return (
-          <div
-            key={tile.id}
-            className={s.tile}
-            data-active={tile.active}
-            data-unavailable={tile.unavailable}
-            data-kind={tile.kind}
-            data-toggle={tile.toggleable || tile.kind === "light" || tile.kind === "switch"}
-            data-cmd={cmd.kind}
-            data-tappable={tappable}
-            role={tappable ? "button" : undefined}
-            aria-label={tappable ? `${tile.name}: ${tile.value}` : undefined}
-            aria-busy={cmd.kind === "pending" || undefined}
-            onClick={onTap}
-          >
-            <Icon size={28} strokeWidth={1.7} />
-            <span className={s.tileName}>{tile.name}</span>
-            <span className={s.tileLine}>
-              <b className={s.tileValue}>{tile.value}</b>
-              {cmd.kind === "idle" && tile.detail && <span className={tile.estimated ? s.estimated : s.tileDetail}>{tile.detail}</span>}
-              {cmd.kind === "pending" && <span className={s.tileDetail}>{t("cmdPending")}</span>}
-              {cmd.kind === "unconfirmed" && <span className={s.tileWarn}>{t("cmdUnconfirmed")}</span>}
-              {cmd.kind === "failed" && <span className={s.tileWarn}>{t("cmdFailed", { e: cmd.error })}</span>}
-            </span>
-          </div>
-        );
-      })}
-    </div>
+    <>
+      <div className={s.tiles}>
+        {data.tiles.map((tile) => {
+          const Icon = tileIcon(tile.kind, tile.icon);
+          const cmd = stateOf(tile.id);
+          const entity = byId.get(tile.id);
+          const climate = entity?.domain === "climate" && !tile.unavailable;
+          const dimmable = entity?.domain === "light" && !!entity.dimmable && !tile.unavailable;
+          const controllable = data.live && !!entity && (tile.toggleable || climate);
+          const onTap = (e: React.MouseEvent) => {
+            if (!controllable) return; // read-only sensors: let the tap open the Smart Home app
+            e.stopPropagation();
+            if (press.current?.fired) {
+              press.current = null; // the long press already opened the sheet
+              return;
+            }
+            if (!control) return setSheet({ kind: "pair" });
+            if (climate) return setSheet({ kind: "climate", id: tile.id });
+            if (cmd.kind !== "pending") void run(entity!, { entityId: tile.id, action: "toggle" });
+          };
+          return (
+            <div
+              key={tile.id}
+              className={s.tile}
+              data-active={tile.active}
+              data-unavailable={tile.unavailable}
+              data-kind={tile.kind}
+              data-toggle={tile.toggleable || tile.kind === "light" || tile.kind === "switch"}
+              data-cmd={cmd.kind}
+              data-tappable={controllable}
+              data-noswipe={controllable || undefined}
+              role={controllable ? "button" : undefined}
+              aria-label={controllable ? `${tile.name}: ${tile.value}` : undefined}
+              aria-busy={cmd.kind === "pending" || undefined}
+              title={control && dimmable ? t("holdForBrightness") : undefined}
+              onClick={onTap}
+              onPointerDown={(e) => startPress(e, tile.id, dimmable)}
+              onPointerMove={movePress}
+              onPointerUp={endPress}
+              onPointerCancel={endPress}
+              onContextMenu={(e) => dimmable && control && e.preventDefault()}
+            >
+              <Icon size={28} strokeWidth={1.7} />
+              <span className={s.tileName}>{tile.name}</span>
+              <span className={s.tileLine}>
+                <b className={s.tileValue}>{tile.value}</b>
+                {cmd.kind === "idle" && tile.detail && <span className={tile.estimated ? s.estimated : s.tileDetail}>{tile.detail}</span>}
+                {cmd.kind === "pending" && <span className={s.tileDetail}>{t("cmdPending")}</span>}
+                {cmd.kind === "unconfirmed" && <span className={s.tileWarn}>{t("cmdUnconfirmed")}</span>}
+                {cmd.kind === "failed" && <span className={s.tileWarn}>{t("cmdFailed", { e: cmd.error })}</span>}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {sheet?.kind === "pair" && <PairSheet onClose={close} onSettings={() => (close(), onOpen?.("settings"))} />}
+      {sheet?.kind === "climate" && sheetEntity && <ThermostatSheet entity={sheetEntity} cmd={stateOf(sheetEntity.id)} run={(a) => void run(sheetEntity, a)} onClose={close} />}
+      {sheet?.kind === "light" && sheetEntity && <LightSheet entity={sheetEntity} cmd={stateOf(sheetEntity.id)} run={(a) => void run(sheetEntity, a)} onClose={close} />}
+    </>
   );
 }
 
@@ -579,6 +662,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     accent: "var(--md-warm)",
     sizes: [5, 6, 7, 8, 12],
     rowWeight: 1.45,
+    rowMin: 220,
     minHeight: 300,
     app: "clock",
     options: ClockOptions,
@@ -594,6 +678,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     accent: "var(--md-primary)",
     sizes: [4, 5, 6, 12],
     rowWeight: 1.45,
+    rowMin: 220,
     minHeight: 320,
     app: "weather",
     options: z.object({}),
@@ -608,6 +693,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     accent: "var(--md-media)",
     sizes: [4, 5, 6, 12],
     rowWeight: 1.2,
+    rowMin: 230,
     minHeight: 300,
     app: "media",
     options: z.object({ source: z.enum(["auto", "android-companion", "home-assistant", "browser", "mock"]).default("auto") }),
@@ -622,6 +708,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     accent: "var(--md-healthy)",
     sizes: [6, 7, 8, 12],
     rowWeight: 1.2,
+    rowMin: 230,
     minHeight: 280,
     app: "infra",
     options: z.object({}),
@@ -636,7 +723,8 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     titleIcon: true,
     accent: "var(--md-primary)",
     sizes: [6, 12],
-    rowWeight: 0.8,
+    rowWeight: 0.9,
+    rowMin: 250,
     minHeight: 200,
     app: "home",
     options: z.object({}),

@@ -230,3 +230,23 @@
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.04);
 }
+
+.roundTest {
+  position: relative;
+  width: 160px;
+  height: 160px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--fg-dim, #8a93a3);
+  border-radius: 12px;
+}
+.roundTest i {
+  position: absolute;
+  inset: 10px;
+  border: 3px solid #8ab9ec;
+  border-radius: 50%;
+}
+.roundTest span {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}

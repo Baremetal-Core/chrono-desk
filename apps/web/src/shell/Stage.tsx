@@ -3,13 +3,13 @@ import { AnimationProvider, profileVars, useAnimation } from "../animation/profi
 import { useDevice } from "../settings/device";
 import { useShared } from "../settings/shared";
 import { useClockMinute } from "../faces/useClock";
-import { DEX_SCALE_Y, useDisplayProfile } from "../settings/displayProfile";
+import { useFixY } from "../settings/displayProfile";
 import styles from "./Stage.module.css";
 
 export const DESIGN_W = 1920;
 export const DESIGN_H = 1080;
 
-/** Layout viewport size; in DeX mode it is taller by 1/DEX_SCALE_Y so the later scaleY brings it back to the real screen. */
+/** Layout viewport size; with a display correction it is taller by 1/fixY so the later scaleY brings it back to the real screen. */
 function useScale(fixY: number) {
   const calc = () => {
     const h = innerHeight / fixY;
@@ -42,8 +42,7 @@ export function usePixelShift(enabled: boolean) {
 function Inner({ children }: { children: ReactNode }) {
   const clock = useClockMinute();
   const anim = useAnimation();
-  const profile = useDisplayProfile();
-  const fixY = profile === "dex-3x2" ? DEX_SCALE_Y : 1;
+  const fixY = useFixY();
   const { h } = useScale(fixY);
   return (
     <div
@@ -63,8 +62,7 @@ function Inner({ children }: { children: ReactNode }) {
 /** Legacy immersive apps retain their original canvas while the dashboard uses the viewport. */
 export function ImmersiveStage({ children }: { children: ReactNode }) {
   const dev = useDevice();
-  const profile = useDisplayProfile();
-  const { scale } = useScale(profile === "dex-3x2" ? DEX_SCALE_Y : 1);
+  const { scale } = useScale(useFixY());
   const shift = usePixelShift(dev.pixelShift);
   return (
     <div

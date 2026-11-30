@@ -10,15 +10,16 @@ import { useShared } from "../settings/shared";
 import { useEffective } from "../settings/effective";
 import { useLive } from "../settings/live";
 import { usePixelShift } from "../shell/Stage";
-import { mockScenario, resolveLayout, rowWeights, type MockScenario } from "./model";
+import { mockScenario, resolveLayout, rowSpecs, type MockScenario } from "./model";
 import { WIDGETS, type WidgetDef } from "./widgets";
+import { OverlayContext } from "./HomeControls";
 import styles from "./Dashboard.module.css";
 
 // The other apps open from their cards or the launcher.
-const DOCK: { id: AppId; Icon: LucideIcon }[] = [
-  { id: "clock", Icon: Clock3 },
-  { id: "media", Icon: Music },
-  { id: "home", Icon: House },
+const DOCK: { id: AppId; Icon: LucideIcon; color: string }[] = [
+  { id: "clock", Icon: Clock3, color: "var(--md-warm)" },
+  { id: "media", Icon: Music, color: "var(--md-media)" },
+  { id: "home", Icon: House, color: "var(--md-primary)" },
 ];
 
 function useOnline() {
@@ -78,7 +79,7 @@ function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; wi
         )}
       </header>
       <div className={styles.cardBody}>
-        {state.status === "ready" && <def.View data={state.data} mock={mock} options={widget.options} />}
+        {state.status === "ready" && <def.View data={state.data} mock={mock} options={widget.options} onOpen={onOpen} />}
         {state.status === "loading" && (
           <div className={styles.placeholder}>
             <span className={styles.skeleton} />
@@ -126,54 +127,59 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
   const theme = dev.theme === "auto" ? (night ? "midnight" : "light") : dev.theme;
   const mock = useMemo(() => mockScenario(location.search), []);
   const widgets = useMemo(() => resolveLayout({ widgets: eff.layout }, WIDGETS), [eff.layout]);
-  const rows = rowWeights(widgets.map((w) => ({ width: w.width, weight: WIDGETS[w.type].rowWeight })));
+  const rows = rowSpecs(widgets.map((w) => ({ width: w.width, weight: WIDGETS[w.type].rowWeight, min: WIDGETS[w.type].rowMin })));
   // The live event stream is the honest signal: it drops within seconds when the server goes away (the shared
   // config is only re-read every few minutes). Without EventSource support, fall back to the config status.
   const { streaming } = useLive();
   const connected = online && (typeof EventSource === "undefined" ? status === "ok" : streaming);
+  const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
 
   return (
     <main className={styles.dashboard} data-theme={theme}>
-      <div className={styles.frame} style={{ transform: `translate(${shift.x}px, ${shift.y}px)` }}>
-        <header className={styles.header}>
-          <div className={styles.brand}>
-            <Command size={30} strokeWidth={1.8} className={styles.mark} />
-            <span>
-              chronodesk<i>.</i>
-            </span>
-          </div>
-          <div className={styles.status}>
-            {mock && <span className={styles.mock}>{t("dashboardMock")} · {mock}</span>}
-            <span className={styles.net} data-ok={connected}>
-              {connected ? <Wifi size={22} /> : <WifiOff size={22} />}
-              <span>{connected ? t("homeNetwork") : !online ? t("offline") : status === "loading" ? t("loading") : t("reconnecting")}</span>
-            </span>
-          </div>
-          <button className={styles.iconBtn} onClick={onLauncher} aria-label={t("openLauncher")}>
-            <Grid2x2 size={26} strokeWidth={1.7} />
-          </button>
-        </header>
-
-        <div className={styles.grid} style={{ "--rows": rows.map((w) => `minmax(0, ${w}fr)`).join(" ") } as CSSProperties}>
-          {widgets.map((w) => (
-            <WidgetCard key={w.id} def={WIDGETS[w.type]} widget={w} mock={mock} onOpen={onOpen} />
-          ))}
-        </div>
-
-        <nav className={styles.dock} aria-label={t("openLauncher")}>
-          <button className={styles.dockItem} data-active aria-current="page" aria-label={t("dashboard")} title={t("dashboard")}>
-            <LayoutDashboard size={28} strokeWidth={1.7} />
-          </button>
-          {DOCK.map(({ id, Icon }) => (
-            <button key={id} className={styles.dockItem} onClick={() => onOpen(id)} aria-label={t(APPS[id].nameKey)} title={t(APPS[id].nameKey)}>
-              <Icon size={28} strokeWidth={1.7} />
+      <OverlayContext.Provider value={overlay}>
+        <div className={styles.frame} style={{ transform: `translate(${shift.x}px, ${shift.y}px)` }}>
+          <header className={styles.header}>
+            <div className={styles.brand}>
+              <Command size={30} strokeWidth={1.8} className={styles.mark} />
+              <span>
+                chronodesk<i>.</i>
+              </span>
+            </div>
+            <div className={styles.status}>
+              {mock && <span className={styles.mock}>{t("dashboardMock")} · {mock}</span>}
+              <span className={styles.net} data-ok={connected}>
+                {connected ? <Wifi size={22} /> : <WifiOff size={22} />}
+                <span>{connected ? t("homeNetwork") : !online ? t("offline") : status === "loading" ? t("loading") : t("reconnecting")}</span>
+              </span>
+            </div>
+            <button className={styles.iconBtn} onClick={onLauncher} aria-label={t("openLauncher")}>
+              <Grid2x2 size={26} strokeWidth={1.7} />
             </button>
-          ))}
-          <button className={styles.dockItem} onClick={onLauncher} aria-label={t("openLauncher")} title={t("openLauncher")}>
-            <Grid2x2 size={28} strokeWidth={1.7} />
-          </button>
-        </nav>
-      </div>
+          </header>
+
+          {/* Row minimums are sized for a 1080 px tall screen; shorter screens scale them down instead of scrolling. */}
+          <div className={styles.grid} style={{ "--rows": rows.map((r) => `minmax(min(${r.min}px, ${((r.min / 1080) * 100).toFixed(1)}vh), ${r.weight}fr)`).join(" ") } as CSSProperties}>
+            {widgets.map((w) => (
+              <WidgetCard key={w.id} def={WIDGETS[w.type]} widget={w} mock={mock} onOpen={onOpen} />
+            ))}
+          </div>
+
+          <nav className={styles.dock} aria-label={t("openLauncher")}>
+            <button className={styles.dockItem} data-active aria-current="page" aria-label={t("dashboard")} title={t("dashboard")}>
+              <LayoutDashboard size={28} strokeWidth={1.7} />
+            </button>
+            {DOCK.map(({ id, Icon, color }) => (
+              <button key={id} className={styles.dockItem} style={{ "--c": color } as CSSProperties} onClick={() => onOpen(id)} aria-label={t(APPS[id].nameKey)} title={t(APPS[id].nameKey)}>
+                <Icon size={28} strokeWidth={1.7} />
+              </button>
+            ))}
+            <button className={styles.dockItem} onClick={onLauncher} aria-label={t("openLauncher")} title={t("openLauncher")}>
+              <Grid2x2 size={28} strokeWidth={1.7} />
+            </button>
+          </nav>
+        </div>
+      </OverlayContext.Provider>
+      <div ref={setOverlay} className={styles.overlay} />
     </main>
   );
 }

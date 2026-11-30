@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { haTiles, mockScenario, resolveLayout, rowWeights } from "./model";
+import { haTiles, mockScenario, resolveLayout, rowWeights, rowSpecs } from "./model";
+import { dialFraction } from "./HomeControls";
 
 const registry = { clock: { sizes: [5, 7, 12] }, weather: { sizes: [5] }, "home-assistant": { sizes: [12] } };
 
@@ -67,5 +68,32 @@ describe("dashboard data mapping", () => {
       ["presence", "Away", null, false, false],
       ["presence", "Detected", null, true, false],
     ]);
+  });
+});
+
+describe("row sizing", () => {
+  it("keeps the largest weight and minimum height per packed row", () => {
+    const rows = rowSpecs([
+      { width: 7, weight: 1.45, min: 220 },
+      { width: 5, weight: 1.2, min: 240 },
+      { width: 12, weight: 0.9, min: 250 },
+    ]);
+    expect(rows).toEqual([
+      { weight: 1.45, min: 240 },
+      { weight: 0.9, min: 250 },
+    ]);
+  });
+});
+
+describe("thermostat dial", () => {
+  // viewBox 300×300, centre (150,150); the 270° arc opens at the bottom.
+  it("maps pointer positions to the 0–1 range of the arc", () => {
+    expect(dialFraction(150 + 100 * Math.cos((135 * Math.PI) / 180), 150 + 100 * Math.sin((135 * Math.PI) / 180))).toBeCloseTo(0); // bottom-left start
+    expect(dialFraction(150, 20)).toBeCloseTo(0.5); // top
+    expect(dialFraction(150 + 100 * Math.cos(Math.PI / 4), 150 + 100 * Math.sin(Math.PI / 4))).toBeCloseTo(1); // bottom-right end
+  });
+  it("snaps the gap at the bottom to the nearer end", () => {
+    expect(dialFraction(140, 290)).toBe(0);
+    expect(dialFraction(160, 290)).toBe(1);
   });
 });

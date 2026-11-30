@@ -175,6 +175,18 @@ Dashboard restyled to the supplied design (`Design.jpg`, kept out of the reposit
 - Light/AMOLED/Warm/night themes keep working. Checked against fake HA and mock data at 1920×1280, 1920×1080,
   1440×900, 1280×800 and phone sizes.
 
+Feedback round (on the Note 20):
+- **Seconds:** Settings › Dashboard layout › "Show seconds on the dashboard" adds a third flip card (HH : MM : SS).
+- **Row heights:** each row has a minimum height (scaled for screens under 1080 px), so Smart home no longer collapses on
+  1920×1080 or a non-full-screen browser; short weather cards lay out side by side; infrastructure never shows half a row.
+- **Controls on the dashboard:** tap toggles lights/switches; long-press a dimmable light for a brightness slider; tap an
+  AC for a thermostat dial (drag or −/+, modes, pending/confirmed state). An unpaired display explains how to pair
+  (the header badge reads "View only"): device control still requires pairing.
+- **Oval circles:** the cause was the DeX correction being off. Settings › Display correction gains a roundness test
+  and a "Custom" vertical factor for panels that differ from the 1920×1280 preset.
+- **More colour:** a subtle aurora on the canvas, gradient cards (clock, media, infrastructure, home), weather that
+  follows the sky (sun, night, cloud, rain, storm, snow), glowing tiles and dock. Night mode flattens all of it.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

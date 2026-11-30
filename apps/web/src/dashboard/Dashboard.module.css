@@ -29,6 +29,8 @@
   --md-warm: #f2b860;
 }
 [data-night="true"] .dashboard {
+  background: var(--md-canvas);
+  --flat-bg: var(--md-card);
   --md-canvas: #050608;
   --md-card: #0d1016;
   --md-elevated: #151a22;
@@ -59,7 +61,10 @@
 .dashboard {
   position: absolute;
   inset: 0;
-  background: var(--md-canvas);
+  background:
+    radial-gradient(60% 50% at 0% 0%, color-mix(in srgb, var(--md-canvas) 88%, #4f7cff), transparent 70%),
+    radial-gradient(50% 50% at 100% 100%, color-mix(in srgb, var(--md-canvas) 88%, #c2417f), transparent 70%),
+    var(--md-canvas);
   color: var(--md-text);
   font-variant-numeric: tabular-nums;
   transition: background 1.2s;
@@ -92,10 +97,10 @@
 }
 .brand i {
   font-style: normal;
-  color: var(--md-primary);
+  color: var(--md-media);
 }
 .mark {
-  color: var(--md-text);
+  color: var(--md-primary);
 }
 .status {
   flex: 1;
@@ -144,6 +149,17 @@
   background: var(--md-card);
 }
 
+/* Control sheets render here, above the frame and outside the cards' containment. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+.overlay:empty {
+  display: none;
+}
+
 /* ---------- Grid ---------- */
 .grid {
   display: grid;
@@ -161,7 +177,9 @@
   flex-direction: column;
   padding: clamp(14px, 1.4vw, 28px) clamp(16px, 1.5vw, 28px);
   border-radius: var(--md-radius);
-  background: var(--md-card);
+  /* --card-bg: per-widget colour; --flat-bg (night mode) flattens every card. */
+  background: var(--flat-bg, var(--card-bg, var(--md-card)));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--md-text) 6%, transparent);
   overflow: hidden;
   outline: none;
   transition:
@@ -173,7 +191,7 @@
 }
 .card[role="button"]:active {
   transform: scale(0.992);
-  background: color-mix(in srgb, var(--md-card) 80%, var(--md-elevated));
+  filter: brightness(1.08);
 }
 .card:focus-visible {
   box-shadow: 0 0 0 2px var(--md-primary);
@@ -217,11 +235,45 @@
 }
 
 /* Tinted cards, as in the design: weather leans blue, media leans plum. */
-.card[data-widget="weather"] {
-  background: color-mix(in srgb, var(--md-card) 74%, var(--md-tint-weather, #2f5e9c));
+/* ---------- Card colour ---------- */
+.card[data-widget="clock"] {
+  --card-bg: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--md-card) 84%, #6b5cff), transparent 60%),
+    radial-gradient(90% 80% at 0% 100%, color-mix(in srgb, var(--md-card) 88%, #ff9f43), transparent 65%), color-mix(in srgb, var(--md-card) 94%, #3d4b7a);
+}
+.card[data-widget="infrastructure"] {
+  --card-bg: radial-gradient(110% 100% at 100% 0%, color-mix(in srgb, var(--md-card) 86%, #2ecc8f), transparent 60%), color-mix(in srgb, var(--md-card) 95%, #2e8a5a);
+}
+.card[data-widget="home-assistant"] {
+  --card-bg: radial-gradient(80% 140% at 0% 0%, color-mix(in srgb, var(--md-card) 88%, #5fa8ff), transparent 60%), var(--md-card);
 }
 .card[data-widget="now-playing"] {
-  background: color-mix(in srgb, var(--md-card) 86%, var(--md-tint-media, #7c3f73));
+  --card-bg: radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--md-card) 62%, #c2417f), transparent 62%),
+    radial-gradient(100% 100% at 100% 100%, color-mix(in srgb, var(--md-card) 70%, #5b3fc4), transparent 60%), color-mix(in srgb, var(--md-card) 84%, #4a2a5e);
+}
+/* Weather follows the sky (set by the widget as data-sky). */
+.card[data-widget="weather"] {
+  --card-bg: linear-gradient(155deg, color-mix(in srgb, var(--md-card) 52%, #3f86e0), color-mix(in srgb, var(--md-card) 78%, #2a4f8f));
+}
+.card[data-widget="weather"]:has([data-sky="clear-day"]) {
+  --card-bg: radial-gradient(70% 70% at 92% 8%, color-mix(in srgb, var(--md-card) 40%, #ffb547), transparent 60%), linear-gradient(155deg, color-mix(in srgb, var(--md-card) 45%, #3f8fe8), color-mix(in srgb, var(--md-card) 74%, #2559a8));
+}
+.card[data-widget="weather"]:has([data-sky="partly-day"]) {
+  --card-bg: radial-gradient(60% 60% at 92% 8%, color-mix(in srgb, var(--md-card) 60%, #ffb547), transparent 60%), linear-gradient(155deg, color-mix(in srgb, var(--md-card) 52%, #4a86cf), color-mix(in srgb, var(--md-card) 78%, #2d4f86));
+}
+.card[data-widget="weather"]:has([data-sky="night"]) {
+  --card-bg: radial-gradient(70% 70% at 90% 10%, color-mix(in srgb, var(--md-card) 70%, #9b7bff), transparent 60%), linear-gradient(155deg, color-mix(in srgb, var(--md-card) 55%, #3b3a9a), color-mix(in srgb, var(--md-card) 80%, #1f2560));
+}
+.card[data-widget="weather"]:has([data-sky="cloudy"]) {
+  --card-bg: linear-gradient(155deg, color-mix(in srgb, var(--md-card) 62%, #6f86a8), color-mix(in srgb, var(--md-card) 82%, #3c4b66));
+}
+.card[data-widget="weather"]:has([data-sky="rain"]) {
+  --card-bg: radial-gradient(80% 80% at 90% 0%, color-mix(in srgb, var(--md-card) 70%, #33c3c9), transparent 60%), linear-gradient(155deg, color-mix(in srgb, var(--md-card) 56%, #2f7fa0), color-mix(in srgb, var(--md-card) 80%, #1f4a63));
+}
+.card[data-widget="weather"]:has([data-sky="storm"]) {
+  --card-bg: radial-gradient(80% 80% at 90% 0%, color-mix(in srgb, var(--md-card) 62%, #b36bff), transparent 60%), linear-gradient(155deg, color-mix(in srgb, var(--md-card) 58%, #4b3a8a), color-mix(in srgb, var(--md-card) 82%, #2a2350));
+}
+.card[data-widget="weather"]:has([data-sky="snow"]) {
+  --card-bg: linear-gradient(155deg, color-mix(in srgb, var(--md-card) 50%, #9fc3ec), color-mix(in srgb, var(--md-card) 76%, #5878a3));
 }
 .stale {
   padding: 3px 9px;
@@ -312,8 +364,18 @@
 .dockItem:active {
   background: var(--md-card);
 }
+.dockItem {
+  color: color-mix(in srgb, var(--c, var(--md-text-3)) 75%, var(--md-text-3));
+}
 .dockItem[data-active] {
+  color: #fff;
+  background: linear-gradient(140deg, #4f8cff, #8b5cf6);
+  box-shadow: 0 8px 22px color-mix(in srgb, #6b6cff 40%, transparent);
+}
+[data-night="true"] .dockItem[data-active] {
   color: var(--md-text);
+  background: var(--md-elevated);
+  box-shadow: none;
 }
 
 /* Narrow or short screens: stack the widgets and let the page scroll. */

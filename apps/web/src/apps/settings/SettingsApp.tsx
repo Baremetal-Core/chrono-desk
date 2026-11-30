@@ -10,7 +10,7 @@ import { useT, type Key } from "../../i18n";
 import { COLOR_STYLE_KEYS, type ColorStyleKey } from "../../core/palette";
 import { FACES } from "../../faces/registry";
 import { DEVICE_DEFAULTS, setDevice, useDevice, type ThemeId, type FaceChoice, type FaceId, type NightMode, type ProfileId, type TransitionId, type WakeLockMode } from "../../settings/device";
-import { setDisplayProfile, useDisplayProfile, type DisplayProfile } from "../../settings/displayProfile";
+import { FIX_Y_MAX, FIX_Y_MIN, setCustomFixY, setDisplayProfile, useCustomFixY, useDisplayProfile, useFixY, type DisplayProfile } from "../../settings/displayProfile";
 import { useShared } from "../../settings/shared";
 import { useEffective } from "../../settings/effective";
 import { useWakeStatus } from "../../shell/useWakeLock";
@@ -182,6 +182,7 @@ function Power() {
   const t = useT();
   const d = useDevice();
   const displayProfile = useDisplayProfile();
+  const customFixY = useCustomFixY();
   const wake = useWakeStatus();
   const hints: Record<WakeLockMode, Key> = { always: "wakeAlwaysHint", auto: "wakeAutoHint", system: "wakeSystemHint" };
   const stateKey = { off: "wakeStateOff", active: "wakeStateActive", released: "wakeStateReleased", unsupported: "wakeStateUnsupported", error: "wakeStateError" } as const;
@@ -217,13 +218,40 @@ function Power() {
         <Toggle value={d.pixelShift} onChange={(pixelShift) => setDevice({ pixelShift })} />
       </Row>
       <Row label={t("displayCorrection")} hint={t("displayCorrectionHint")} scope="device">
-        <Segmented<DisplayProfile> value={displayProfile} onChange={setDisplayProfile} options={[{ value: "default", label: t("displayDefault") }, { value: "dex-3x2", label: t("displayDex") }]} />
+        <Segmented<DisplayProfile>
+          value={displayProfile}
+          onChange={setDisplayProfile}
+          options={[
+            { value: "default", label: t("displayDefault") },
+            { value: "dex-3x2", label: t("displayDex") },
+            { value: "custom", label: t("displayCustom") },
+          ]}
+        />
+      </Row>
+      {displayProfile === "custom" && (
+        <Row label={t("displayFactor")} hint={t("displayFactorHint")} scope="device">
+          <Stepper value={customFixY} min={FIX_Y_MIN} max={FIX_Y_MAX} step={0.01} onChange={setCustomFixY} format={(v) => `${Math.round(v * 100)}%`} />
+        </Row>
+      )}
+      <Row label={t("displayTest")} hint={t("displayTestHint")} scope="device">
+        <RoundTest />
       </Row>
       <Row label={t("fullscreen")} scope="device">
         <Toggle value={d.fullscreenOnTouch} onChange={(fullscreenOnTouch) => setDevice({ fullscreenOnTouch })} />
         <Button onClick={() => void document.documentElement.requestFullscreen?.().catch(() => undefined)}>{t("enterFullscreen")}</Button>
       </Row>
     </>
+  );
+}
+
+/** Calibration pattern: a circle inside a square, which must look round on the physical screen. */
+function RoundTest() {
+  const fixY = useFixY();
+  return (
+    <div className={styles.roundTest} aria-hidden>
+      <i />
+      <span>{Math.round(fixY * 100)}%</span>
+    </div>
   );
 }
 
@@ -616,6 +644,14 @@ function LayoutSettings() {
               { value: "analog", label: t("faceAnalog") },
               { value: "nixie", label: t("faceNixie") },
             ]}
+          />
+        </Row>
+      )}
+      {clock && (
+        <Row label={t("clockWidgetSeconds")}>
+          <Toggle
+            value={(clock.options as { seconds?: boolean }).seconds === true}
+            onChange={(seconds) => commit(layout.map((x) => (x.id === clock.id ? { ...x, options: { ...x.options, seconds } } : x)))}
           />
         </Row>
       )}

@@ -141,13 +141,22 @@ export function haTiles(entities: HaEntity[], label: TileLabels): HomeTile[] {
 
 /** Splits widgets into 12-column rows (in order) and returns each row's height weight: the largest in the row. */
 export function rowWeights(widgets: { width: number; weight: number }[], columns = 12): number[] {
-  const rows: number[] = [];
+  return rowSpecs(widgets.map((w) => ({ ...w, min: 0 })), columns).map((r) => r.weight);
+}
+
+/** Per grid row: the largest weight and the largest minimum height of the widgets packed into it. */
+export function rowSpecs(widgets: { width: number; weight: number; min: number }[], columns = 12): { weight: number; min: number }[] {
+  const rows: { weight: number; min: number }[] = [];
   let used = columns;
   for (const w of widgets) {
     if (used + w.width > columns) {
-      rows.push(w.weight);
+      rows.push({ weight: w.weight, min: w.min });
       used = 0;
-    } else rows[rows.length - 1] = Math.max(rows[rows.length - 1]!, w.weight);
+    } else {
+      const r = rows[rows.length - 1]!;
+      r.weight = Math.max(r.weight, w.weight);
+      r.min = Math.max(r.min, w.min);
+    }
     used += w.width;
   }
   return rows;
