@@ -4,6 +4,7 @@ import { useT, type Key } from "../../i18n";
 import { COLOR_STYLE_KEYS, type ColorStyleKey } from "../../core/palette";
 import { FACES } from "../../faces/registry";
 import { DEVICE_DEFAULTS, setDevice, useDevice, type FaceChoice, type FaceId, type NightMode, type ProfileId, type TransitionId, type WakeLockMode } from "../../settings/device";
+import { setDisplayProfile, useDisplayProfile, type DisplayProfile } from "../../settings/displayProfile";
 import { useShared } from "../../settings/shared";
 import { useEffective } from "../../settings/effective";
 import { useWakeStatus } from "../../shell/useWakeLock";
@@ -155,6 +156,7 @@ function TimeLang() {
 function Power() {
   const t = useT();
   const d = useDevice();
+  const displayProfile = useDisplayProfile();
   const wake = useWakeStatus();
   const hints: Record<WakeLockMode, Key> = { always: "wakeAlwaysHint", auto: "wakeAutoHint", system: "wakeSystemHint" };
   const stateKey = { off: "wakeStateOff", active: "wakeStateActive", released: "wakeStateReleased", unsupported: "wakeStateUnsupported", error: "wakeStateError" } as const;
@@ -182,6 +184,9 @@ function Power() {
       )}
       <Row label={t("pixelShift")} scope="device">
         <Toggle value={d.pixelShift} onChange={(pixelShift) => setDevice({ pixelShift })} />
+      </Row>
+      <Row label={t("displayCorrection")} hint={t("displayCorrectionHint")} scope="device">
+        <Segmented<DisplayProfile> value={displayProfile} onChange={setDisplayProfile} options={[{ value: "default", label: t("displayDefault") }, { value: "dex-3x2", label: t("displayDex") }]} />
       </Row>
       <Row label={t("fullscreen")} scope="device">
         <Toggle value={d.fullscreenOnTouch} onChange={(fullscreenOnTouch) => setDevice({ fullscreenOnTouch })} />
