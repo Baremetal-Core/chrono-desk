@@ -33,7 +33,8 @@ Unknown/missing keys take defaults; an unreadable file falls back to defaults.
 | `weather.latitude` | number −90…90 | `10.8231` | Forecast latitude. Changing lat/lon triggers an immediate refetch |
 | `weather.longitude` | number −180…180 | `106.6297` | Forecast longitude |
 | `ha.url` | string | `""` | Home Assistant base URL, e.g. `http://homeassistant.local:8123` |
-| `ha.entities` | string[] ≤ 6 | `[]` | Entity ids shown/controllable on the Home app |
+| `ha.entities` | string[] ≤ 12 | `[]` | Entity ids shown on the dashboard and Home app (switches, lights, climate, media, scenes, sensors, presence) |
+| `ha.custom` | `{ [entityId]: { name?, icon? } }` | `{}` | Display name / icon overrides (Home Assistant is not changed) |
 | `appOrder` | array of `clock`, `weather`, `calendar`, `home`, `system`, `settings` | all, in that order | Launcher order |
 | `showLunar` | boolean | `true` | Show the lunar calendar |
 | `showHolidays` | boolean | `true` | Show holidays |
@@ -49,6 +50,7 @@ No API returns it and it is never logged.
 | **Device-local** | Browser `localStorage` on each display (not synced, not in backups) | clock face, animation profile, animation speed, time format (12/24 h), colour theme, wake-lock mode, idle timeout, auto-return to clock, night mode, language override, pixel shift, seconds style, clock face / colour style **Mix** (faces used, change period 1–60 min), screen transition (slide, fade, zoom, 3D flip, mix) |
 | **Shared (server)** | `config.json` | language, timezone, weather location, Home Assistant URL + entity list, calendars, app order, show lunar, show holidays |
 | **Secret (server)** | `secrets.json` / `HA_TOKEN` | Home Assistant token |
+| **Access (server)** | `devices.json`, `pairing-codes.json` (0600) | Paired displays (name, role, SHA-256 of the credential), one-time codes (hashed) |
 
 Consequence: two displays can look different (face, theme) yet show the same location, timezone and HA devices.
 Clearing browser site data resets only that device's local settings.
@@ -58,18 +60,33 @@ Clearing browser site data resets only that device's local settings.
 All routes return JSON. Errors: `{"error": "message"}` (validation errors also include `issues`). Base URL
 below is `http://127.0.0.1:8080`.
 
+**Access**: every `GET` is open (read-only view). Every other method needs the header `X-Chrono-Desk: 1`
+(and, when the browser sends `Origin`, the same host) — otherwise 403 — plus a paired display cookie
+(`cd_device`, httpOnly, SameSite=Strict, Secure behind HTTPS) with the role in the **Role** column:
+401 without pairing, 403 with too low a role. Admin-only setup lists (`/api/ha/entities`,
+`/api/calendar/list`, `/api/auth/devices`) are also admin-only for `GET`.
+
 | Method | Path | Description | Response |
 | --- | --- | --- | --- |
 | GET | `/api/health` | Liveness | `{ok:true, version, time}` |
 | GET | `/api/config` | Shared config | `SharedConfig` |
-| PUT | `/api/config` | Replace shared config (validated, persisted) | `SharedConfig`; 400 if invalid |
+| PUT | `/api/config` | Replace shared config (validated, persisted; **admin**) | `SharedConfig`; 400 if invalid |
 | GET | `/api/weather[?lat=&lon=&name=]` | Cached Open-Meteo payload. With `lat`/`lon` it serves that place (per-device override; small in-memory cache, up to 8 places) without changing the shared location | `WeatherPayload`; 503 if no cache and no network |
 | GET | `/api/geocode?q=&country=` | City search (≤ 5 results); `country` = ISO-3166 alpha-2 | `GeocodeResult[]`; 502 on upstream failure |
-| GET | `/api/ha` | Status of configured entities (2 s server cache) | `HaStatus` (never 5xx for HA failures: see `error`) |
-| PUT | `/api/ha/config` | Save URL, entities and optional token (empty string clears it) | `HaStatus`; 400 if invalid |
-| GET | `/api/ha/entities` | Switchable entities from HA | `{id,name,domain,state}[]`; 400 not configured; 502 HA error |
-| POST | `/api/ha/toggle` | Toggle/activate a configured entity | `{ok:true}`; 400 unknown entity; 409 busy; 502 HA error |
-| GET | `/api/calendar/list` | Calendars available in Home Assistant | `{id,name}[]`; 400 HA not configured; 502 HA error |
+| GET | `/api/ha` | Typed status of configured entities (`mode`: `live` via WebSocket, `polling` via REST) | `HaStatus` (never 5xx for HA failures: see `error`) |
+| PUT | `/api/ha/config` | Save URL, entities, `custom` names/icons and optional token (empty string clears it; **admin**) | `HaStatus`; 400 if invalid |
+| GET | `/api/ha/entities` | Selectable entities from HA (**admin**) | `HaEntity[]`; 400 not configured; 502 HA error |
+| POST | `/api/ha/toggle` | Toggle/activate a configured entity (**control**) | `{ok:true}`; 400 unknown/read-only entity; 409 busy; 502 HA error |
+| POST | `/api/ha/action` | `{entityId, action, value?}`: `toggle`, `turn_on`, `turn_off`, `brightness` (1–100, dimmable lights), `set_temperature` (within the device's min/max), `hvac_mode` (one of its modes) (**control**) | `{ok:true}` = accepted by HA; the confirmed state arrives as a state change; 400 if not supported |
+| GET | `/api/stream` | Server-Sent Events: `config` (shared config) and `ha` (`HaStatus`) on connect and on every change; comment ping every 25 s | `text/event-stream` |
+| GET | `/api/auth/me` | This display's pairing | `{device: PairedDevice \| null}` |
+| POST | `/api/auth/pair` | `{code: "1234 5678", name}` → sets the `cd_device` cookie | `{device}`; 401 wrong/expired; 429 too many attempts |
+| POST | `/api/auth/unpair` | Forget this display (**control**) | `{ok:true}` |
+| GET | `/api/auth/devices` | Paired displays (**admin**; never includes credentials) | `PairedDevice[]` |
+| PATCH | `/api/auth/devices/:id` | `{name?, role?}` (**admin**; the last admin cannot be demoted) | `PairedDevice` |
+| DELETE | `/api/auth/devices/:id` | Revoke (**admin**; the last admin can only revoke itself) | `{ok:true}` |
+| POST | `/api/auth/codes` | `{role}` → one-time code, valid 10 min (**admin**) | `PairingCode` |
+| GET | `/api/calendar/list` | Calendars available in Home Assistant (**admin**) | `{id,name}[]`; 400 HA not configured; 502 HA error |
 | GET | `/api/calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | Events of the selected calendars (≤ 62 days; widened by a day each side so displays in any zone get whole days; 5 min cache) | `CalendarPayload` (`configured:false` without HA/calendars; per-calendar failures in `error`) |
 | GET | `/api/system` | Host stats (CPU % since the previous call, memory from `MemAvailable`) | `SystemStatus` |
 

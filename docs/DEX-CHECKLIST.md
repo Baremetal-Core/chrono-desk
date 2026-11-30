@@ -6,6 +6,8 @@ Note 20 + 10.5" display. Record results in the linked issue.
 ## Setup
 - [ ] Caddy internal CA root installed on the phone (Settings → Security → Encryption & credentials → Install a certificate → CA certificate)
 - [ ] `https://<host>` opens without warnings in Chrome; "Install app" / add to home screen, launch fullscreen
+- [ ] Pair it: `sudo scripts/pair.sh` on the server → Settings → Devices & access → code; Settings banner disappears
+- [ ] Smart Home shows "Live"; switching a device in the HA app updates the tile within ~1 s; a tile tap shows "Sending…" then the new state
 - [ ] Dashboard fills the screen without scrolling; text is readable from desk distance (compare `?mock=demo`)
 - [ ] If DeX stretches 16:9 onto the 3:2 panel, Settings → Screen & power → Display correction → "DeX 16:9 → 3:2" makes circles round; leave it on Default on other devices
 

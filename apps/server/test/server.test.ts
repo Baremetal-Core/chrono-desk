@@ -4,7 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
-import { filterSwitchable, normalizeEvent } from "../src/ha.js";
+import { filterSelectable, normalizeEvent } from "../src/ha.js";
+import { AuthStore } from "../src/auth.js";
 import { WeatherService, STALE_AFTER_MS, parseForecast } from "../src/weather.js";
 import { cpuPercent, memAvailable } from "../src/system.js";
 
@@ -22,25 +23,36 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+/** Headers of a freshly paired display (admin unless stated), for authenticated, CSRF-safe requests. */
+let H: Record<string, string> = {};
+async function pairAs(a: FastifyInstance, role: "admin" | "control" = "admin", name = "test"): Promise<Record<string, string>> {
+  const { code } = await new AuthStore(dir).createCode(role);
+  const res = await a.inject({ method: "POST", url: "/api/auth/pair", headers: { "x-chrono-desk": "1" }, payload: { code, name } });
+  if (res.statusCode !== 200) throw new Error(`pairing failed: ${res.body}`);
+  return { cookie: String(res.headers["set-cookie"]).split(";")[0]!, "x-chrono-desk": "1" };
+}
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 describe("config", () => {
   it("serves defaults, validates and persists atomically", async () => {
     app = await buildApp({ dataDir: dir });
+    H = await pairAs(app);
     const def = (await app.inject("/api/config")).json();
     expect(def.language).toBe("vi");
 
-    const bad = await app.inject({ method: "PUT", url: "/api/config", payload: { ...def, language: "xx" } });
+    const bad = await app.inject({ headers: H, method: "PUT", url: "/api/config", payload: { ...def, language: "xx" } });
     expect(bad.statusCode).toBe(400);
 
-    const ok = await app.inject({ method: "PUT", url: "/api/config", payload: { ...def, language: "en", showLunar: false } });
+    const ok = await app.inject({ headers: H, method: "PUT", url: "/api/config", payload: { ...def, language: "en", showLunar: false } });
     expect(ok.statusCode).toBe(200);
     const onDisk = JSON.parse(await readFile(path.join(dir, "config.json"), "utf8"));
     expect(onDisk.language).toBe("en");
 
     await app.close();
     app = await buildApp({ dataDir: dir });
+    H = await pairAs(app);
     expect((await app.inject("/api/config")).json().showLunar).toBe(false);
   });
 });
@@ -135,14 +147,14 @@ describe("per-device weather location", () => {
 
 describe("home assistant", () => {
   it("filters switchable domains", () => {
-    const out = filterSwitchable([
+    const out = filterSelectable([
       { entity_id: "light.a", state: "on" },
       { entity_id: "sensor.t", state: "20" },
       { entity_id: "binary_sensor.d", state: "off" },
       { entity_id: "climate.ac", state: "off", attributes: { friendly_name: "AC" } },
       { entity_id: "automation.x", state: "on" },
     ]);
-    expect(out.map((e) => e.id).sort()).toEqual(["climate.ac", "light.a"]);
+    expect(out.map((e) => e.id).sort()).toEqual(["binary_sensor.d", "climate.ac", "light.a", "sensor.t"]);
     expect(out.find((e) => e.id === "climate.ac")?.name).toBe("AC");
   });
 
@@ -159,7 +171,9 @@ describe("home assistant", () => {
       }),
     );
     app = await buildApp({ dataDir: dir });
+    H = await pairAs(app);
     const put = await app.inject({
+      headers: H,
       method: "PUT",
       url: "/api/ha/config",
       payload: { url: "http://ha.local:8123/", token: TOKEN, entities: ["light.lamp"] },
@@ -178,8 +192,8 @@ describe("home assistant", () => {
     expect((await app.inject("/api/config")).body).not.toContain(TOKEN);
     expect((calls[0]?.init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
 
-    expect((await app.inject({ method: "POST", url: "/api/ha/toggle", payload: { entityId: "light.other" } })).statusCode).toBe(400);
-    const ok = await app.inject({ method: "POST", url: "/api/ha/toggle", payload: { entityId: "light.lamp" } });
+    expect((await app.inject({ headers: H, method: "POST", url: "/api/ha/toggle", payload: { entityId: "light.other" } })).statusCode).toBe(400);
+    const ok = await app.inject({ headers: H, method: "POST", url: "/api/ha/toggle", payload: { entityId: "light.lamp" } });
     expect(ok.statusCode).toBe(200);
     expect(calls.at(-1)?.url).toBe("http://ha.local:8123/api/services/light/toggle");
 
@@ -203,10 +217,11 @@ describe("home assistant", () => {
       }),
     );
     app = await buildApp({ dataDir: dir, haToken: TOKEN });
-    await app.inject({ method: "PUT", url: "/api/ha/config", payload: { url: "http://ha", entities: ["switch.a"] } });
-    const first = app.inject({ method: "POST", url: "/api/ha/toggle", payload: { entityId: "switch.a" } });
+    H = await pairAs(app);
+    await app.inject({ headers: H, method: "PUT", url: "/api/ha/config", payload: { url: "http://ha", entities: ["switch.a"] } });
+    const first = app.inject({ headers: H, method: "POST", url: "/api/ha/toggle", payload: { entityId: "switch.a" } });
     await new Promise((r) => setTimeout(r, 20));
-    const second = await app.inject({ method: "POST", url: "/api/ha/toggle", payload: { entityId: "switch.a" } });
+    const second = await app.inject({ headers: H, method: "POST", url: "/api/ha/toggle", payload: { entityId: "switch.a" } });
     expect(second.statusCode).toBe(409);
     release();
     expect((await first).statusCode).toBe(200);
@@ -220,6 +235,7 @@ describe("static hosting", () => {
     await writeFile(path.join(web, "index.html"), "<html>app</html>");
     await writeFile(path.join(web, "assets", "a-123.js"), "1");
     app = await buildApp({ dataDir: dir, webDist: web });
+    H = await pairAs(app);
     const asset = await app.inject("/assets/a-123.js");
     expect(asset.headers["cache-control"]).toContain("immutable");
     const spa = await app.inject("/some/route");
@@ -232,10 +248,11 @@ describe("static hosting", () => {
 describe("PUT /api/config", () => {
   it("never changes Home Assistant settings (a stale client copy must not wipe them)", async () => {
     app = await buildApp({ dataDir: dir });
-    await app.inject({ method: "PUT", url: "/api/ha/config", payload: { url: "http://ha:8123", token: "t", entities: ["light.a"] } });
+    H = await pairAs(app);
+    await app.inject({ headers: H, method: "PUT", url: "/api/ha/config", payload: { url: "http://ha:8123", token: "t", entities: ["light.a"] } });
     const stale = (await app.inject("/api/config")).json();
-    const res = await app.inject({ method: "PUT", url: "/api/config", payload: { ...stale, ha: { url: "", entities: [] }, showLunar: false } });
-    expect(res.json().ha).toEqual({ url: "http://ha:8123", entities: ["light.a"] });
+    const res = await app.inject({ headers: H, method: "PUT", url: "/api/config", payload: { ...stale, ha: { url: "", entities: [] }, showLunar: false } });
+    expect(res.json().ha).toEqual({ url: "http://ha:8123", entities: ["light.a"], custom: {} });
     expect(res.json().showLunar).toBe(false);
   });
 });
@@ -289,12 +306,13 @@ describe("calendar", () => {
       }),
     );
     app = await buildApp({ dataDir: dir });
+    H = await pairAs(app);
     const q = "/api/calendar/events?from=2026-11-30&to=2026-12-06";
     expect((await app.inject(q)).json()).toMatchObject({ configured: false, events: [] });
 
-    await app.inject({ method: "PUT", url: "/api/ha/config", payload: { url: "http://ha:8123", token: TOKEN, entities: [] } });
+    await app.inject({ headers: H, method: "PUT", url: "/api/ha/config", payload: { url: "http://ha:8123", token: TOKEN, entities: [] } });
     const cfg = (await app.inject("/api/config")).json();
-    const saved = await app.inject({ method: "PUT", url: "/api/config", payload: { ...cfg, calendar: { entities: ["calendar.home", "calendar.broken"] } } });
+    const saved = await app.inject({ headers: H, method: "PUT", url: "/api/config", payload: { ...cfg, calendar: { entities: ["calendar.home", "calendar.broken"] } } });
     expect(saved.json().calendar.entities).toEqual(["calendar.home", "calendar.broken"]);
 
     const res = (await app.inject(q)).json();
@@ -305,7 +323,7 @@ describe("calendar", () => {
 
     expect((await app.inject("/api/calendar/events?from=2026-01-01&to=2026-06-01")).statusCode).toBe(400);
     expect((await app.inject("/api/calendar/events?from=tomorrow&to=2026-06-01")).statusCode).toBe(400);
-    expect((await app.inject({ method: "PUT", url: "/api/config", payload: { ...cfg, calendar: { entities: ["light.x"] } } })).statusCode).toBe(400);
+    expect((await app.inject({ headers: H, method: "PUT", url: "/api/config", payload: { ...cfg, calendar: { entities: ["light.x"] } } })).statusCode).toBe(400);
   });
 });
 

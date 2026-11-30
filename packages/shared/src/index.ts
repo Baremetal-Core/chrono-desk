@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+export const HA_MAX_ENTITIES = 12;
+/** Icons a Home Assistant tile can use (names of Lucide icons the web app maps). */
+export const HA_ICONS = ["auto", "lightbulb", "lamp", "fan", "air-vent", "snowflake", "tv", "speaker", "plug", "power", "sparkles", "thermometer", "droplets", "wind", "zap", "gauge", "user", "door", "shield"] as const;
+export type HaIcon = (typeof HA_ICONS)[number];
+export const HaCustomSchema = z.object({
+  name: z.string().trim().max(40).optional(),
+  icon: z.enum(HA_ICONS).optional(),
+});
+
 /** Shared (server-side) configuration. Never contains secrets. */
 export const SharedConfigSchema = z.object({
   language: z.enum(["vi", "en"]).default("vi"),
@@ -14,7 +23,9 @@ export const SharedConfigSchema = z.object({
   ha: z
     .object({
       url: z.string().default(""),
-      entities: z.array(z.string()).max(6).default([]),
+      entities: z.array(z.string()).max(HA_MAX_ENTITIES).default([]),
+      /** Per-entity display overrides chosen in Chrono Desk (Home Assistant itself is not changed). */
+      custom: z.record(HaCustomSchema).default({}),
     })
     .default({}),
   appOrder: z
@@ -101,17 +112,33 @@ export interface GeocodeResult {
   population: number | null;
 }
 
-/** GET /api/ha */
+/** GET /api/ha. Optional fields are only present for domains that have them; null = not reported. */
 export interface HaEntity {
   id: string;
   name: string;
   domain: string;
   state: string; // "on" | "off" | "unavailable" | ... raw HA state
+  icon?: HaIcon | null; // Chrono Desk override
+  unit?: string | null; // sensors: "°C", "W", "kWh", "µg/m³"…
+  deviceClass?: string | null; // sensors: "power", "energy", "pm25", "temperature"…
+  /** Lights: brightness 0–100 while on; `dimmable` when brightness can be set. */
+  brightness?: number | null;
+  dimmable?: boolean;
+  /** Climate. */
+  currentTemp?: number | null;
+  targetTemp?: number | null;
+  minTemp?: number | null;
+  maxTemp?: number | null;
+  tempStep?: number | null;
+  hvacModes?: string[];
+  lastChanged?: number | null; // epoch ms
 }
 export interface HaStatus {
   configured: boolean;
   tokenSet: boolean; // the token itself is never exposed
   error: string | null;
+  /** "live" while the WebSocket subscription is up; "polling" when falling back to REST. */
+  mode?: "live" | "polling";
   entities: HaEntity[];
 }
 /** PUT /api/ha/config — omit token to keep the existing one */
@@ -119,6 +146,33 @@ export interface HaConfigBody {
   url: string;
   token?: string;
   entities: string[];
+  custom?: Record<string, z.infer<typeof HaCustomSchema>>;
+}
+/** POST /api/ha/action */
+export type HaAction =
+  | { entityId: string; action: "toggle" | "turn_on" | "turn_off" }
+  | { entityId: string; action: "brightness"; value: number }
+  | { entityId: string; action: "set_temperature"; value: number }
+  | { entityId: string; action: "hvac_mode"; value: string };
+
+/** Paired display permissions: control = use devices; admin = also settings, pairing and revoking. */
+export type Role = "control" | "admin";
+export interface PairedDevice {
+  id: string;
+  name: string;
+  role: Role;
+  createdAt: number;
+  lastSeen: number;
+}
+/** GET /api/auth/me */
+export interface AuthMe {
+  device: PairedDevice | null;
+}
+/** POST /api/auth/codes (admin) */
+export interface PairingCode {
+  code: string;
+  role: Role;
+  expiresAt: number;
 }
 
 /** One event. `start`/`end` are "YYYY-MM-DD" for all-day events (end exclusive), ISO date-times otherwise. */

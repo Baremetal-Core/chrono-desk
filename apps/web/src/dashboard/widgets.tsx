@@ -1,33 +1,24 @@
 import { useMemo, useState, type ComponentType } from "react";
-import type { HaStatus, SystemStatus, WeatherPayload, WidgetType } from "@chrono-desk/shared";
+import type { SystemStatus, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
-  AirVent,
   CalendarClock,
   Clock3,
   CloudSun,
   Cpu,
-  Fan,
   Gauge,
   HardDrive,
   House,
-  Lightbulb,
   MemoryStick,
   Monitor,
   Music2,
   Pause,
   Play,
   PartyPopper,
-  Plug,
   Server,
   SkipBack,
   SkipForward,
-  Sparkles,
   Thermometer,
-  ToggleRight,
-  Tv,
-  Wind,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import type { AppId } from "../apps/registry";
@@ -49,7 +40,12 @@ import { useWeather } from "../settings/useWeather";
 import { useCalendarEvents } from "../settings/useCalendar";
 import { WeatherGlyph } from "../ui/icons";
 import { mockEvents, mockHome, mockMedia, mockServers, mockWeather, type MediaInfo } from "./mock";
-import { haTiles, hostDevice, minutesSince, type DeviceStatus, type HomeTile, type InfraDevice, type MockScenario, type TileKind, type WidgetState } from "./model";
+import { haTiles, hostDevice, minutesSince, type DeviceStatus, type HomeTile, type InfraDevice, type MockScenario, type WidgetState } from "./model";
+import { useTileLabels } from "./labels";
+import { tileIcon } from "../ui/haIcons";
+import { useAuth } from "../settings/auth";
+import { useLive } from "../settings/live";
+import { useHaCommands } from "../settings/useHaCommands";
 import s from "./widgets.module.css";
 
 export interface WidgetViewProps<T> {
@@ -358,43 +354,64 @@ function InfraView({ data }: WidgetViewProps<InfraDevice[]>) {
 
 /* ---------- Home Assistant · smart home · energy ---------- */
 
-const TILE_ICON: Record<TileKind, LucideIcon> = {
-  light: Lightbulb,
-  switch: ToggleRight,
-  climate: AirVent,
-  fan: Fan,
-  media: Tv,
-  scene: Sparkles,
-  air: Wind,
-  power: Zap,
-  energy: Plug,
-  sensor: Gauge,
-};
-
-function useHomeData(mock: MockScenario | null): WidgetState<HomeTile[]> {
-  const t = useT();
-  const c = useClockMinute();
-  const { data, error } = usePolling<HaStatus>("/api/ha", 5000, !mock);
-  if (mock === "offline") return { status: "error", message: t("integrationsDown") };
-  if (mock) return { status: "ready", data: mockHome(mock, c.lang) };
-  if (!data) return error ? { status: "error", message: t("serverUnreachable") } : { status: "loading" };
-  if (!data.configured) return { status: "empty", message: t("dashboardNoHome"), action: { label: "appSettings", app: "settings" } };
-  if (data.error) return { status: "error", message: data.error.startsWith("Home Assistant") ? data.error : t("haUnreachable", { e: data.error }) };
-  if (!data.entities.length) return { status: "empty", message: t("haNoDevices") };
-  return { status: "ready", data: haTiles(data.entities, { on: t("on"), off: t("off"), unavailable: t("haUnavailable"), run: t("run") }), stale: !!error };
+interface HomeData {
+  tiles: HomeTile[];
+  /** Real entities (absent for mock data, which is not interactive). */
+  live: boolean;
 }
 
-function HomeView({ data }: WidgetViewProps<HomeTile[]>) {
+function useHomeData(mock: MockScenario | null): WidgetState<HomeData> {
+  const t = useT();
+  const c = useClockMinute();
+  const labels = useTileLabels();
+  const { ha } = useLive();
+  if (mock === "offline") return { status: "error", message: t("integrationsDown") };
+  if (mock) return { status: "ready", data: { tiles: mockHome(mock, c.lang), live: false } };
+  if (!ha) return { status: "loading" };
+  if (!ha.configured) return { status: "empty", message: t("dashboardNoHome"), action: { label: "appSettings", app: "settings" } };
+  if (ha.error) return { status: "error", message: ha.error.startsWith("Home Assistant") ? ha.error : t("haUnreachable", { e: ha.error }) };
+  if (!ha.entities.length) return { status: "empty", message: t("haNoDevices") };
+  return { status: "ready", data: { tiles: haTiles(ha.entities, labels), live: true } };
+}
+
+function HomeView({ data }: WidgetViewProps<HomeData>) {
+  const t = useT();
+  const { can } = useAuth();
+  const { ha, run, stateOf } = useHaCommands();
+  const control = data.live && can("control");
   return (
     <div className={s.tiles}>
-      {data.map((tile) => {
-        const Icon = TILE_ICON[tile.kind];
+      {data.tiles.map((tile) => {
+        const Icon = tileIcon(tile.kind, tile.icon);
+        const cmd = stateOf(tile.id);
+        const entity = ha?.entities.find((e) => e.id === tile.id);
+        const tappable = control && tile.toggleable && !!entity;
+        const onTap = (e: React.MouseEvent) => {
+          if (!tappable) return; // let the tap open the Smart Home app instead
+          e.stopPropagation();
+          if (cmd.kind !== "pending") void run(entity!, { entityId: tile.id, action: "toggle" });
+        };
         return (
-          <div key={tile.id} className={s.tile} data-active={tile.active} data-unavailable={tile.unavailable} data-kind={tile.kind}>
+          <div
+            key={tile.id}
+            className={s.tile}
+            data-active={tile.active}
+            data-unavailable={tile.unavailable}
+            data-kind={tile.kind}
+            data-cmd={cmd.kind}
+            data-tappable={tappable}
+            role={tappable ? "button" : undefined}
+            aria-label={tappable ? `${tile.name}: ${tile.value}` : undefined}
+            aria-busy={cmd.kind === "pending" || undefined}
+            onClick={onTap}
+          >
             <Icon size={20} />
             <span className={s.tileName}>{tile.name}</span>
             <b className={s.tileValue}>{tile.value}</b>
-            {tile.detail && <span className={tile.estimated ? s.estimated : s.tileDetail}>{tile.detail}</span>}
+            {cmd.kind === "idle" && tile.detail && <span className={tile.estimated ? s.estimated : s.tileDetail}>{tile.detail}</span>}
+            {cmd.kind === "pending" && <span className={s.tileDetail}>{t("cmdPending")}</span>}
+            {cmd.kind === "unconfirmed" && <span className={s.tileWarn}>{t("cmdUnconfirmed")}</span>}
+            {cmd.kind === "failed" && <span className={s.tileWarn}>{t("cmdFailed", { e: cmd.error })}</span>}
           </div>
         );
       })}

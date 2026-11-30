@@ -72,14 +72,14 @@ export function mockHome(scenario: MockScenario, lang: Lang): HomeTile[] {
   const vi = lang === "vi";
   const degraded = scenario === "degraded";
   return [
-    { id: "light.living", name: vi ? "Đèn phòng khách" : "Living room", kind: "light", value: vi ? "Bật" : "On", detail: "70%", active: true, unavailable: false },
-    { id: "climate.bedroom", name: vi ? "Máy lạnh" : "Air conditioner", kind: "climate", value: "26°", detail: vi ? "Làm mát · đặt 24°" : "Cool · set 24°", active: true, unavailable: false },
-    { id: "sensor.pm25", name: "PM2.5", kind: "air", value: "14 µg/m³", detail: vi ? "Tốt · máy lọc tự động" : "Good · purifier auto", active: false, unavailable: false },
+    { id: "light.living", name: vi ? "Đèn phòng khách" : "Living room", kind: "light", value: vi ? "Bật" : "On", detail: "70%", active: true, unavailable: false, toggleable: true },
+    { id: "climate.bedroom", name: vi ? "Máy lạnh" : "Air conditioner", kind: "climate", value: "26°", detail: vi ? "Làm mát · đặt 24°" : "Cool · set 24°", active: true, unavailable: false, toggleable: true },
+    { id: "sensor.pm25", name: "PM2.5", kind: "air", value: "14 µg/m³", detail: vi ? "Tốt · máy lọc tự động" : "Good · purifier auto", active: false, unavailable: false, toggleable: false },
     degraded
-      ? { id: "switch.desk", name: vi ? "Ổ cắm bàn" : "Desk plug", kind: "switch", value: vi ? "Không khả dụng" : "Unavailable", active: false, unavailable: true }
-      : { id: "switch.desk", name: vi ? "Ổ cắm bàn" : "Desk plug", kind: "switch", value: vi ? "Tắt" : "Off", active: false, unavailable: false },
-    { id: "sensor.power", name: vi ? "Công suất" : "Power now", kind: "power", value: "320 W", detail: vi ? "Đo được" : "Measured", active: false, unavailable: false },
-    { id: "sensor.energy", name: vi ? "Điện hôm nay" : "Energy today", kind: "energy", value: "2.8 kWh", detail: vi ? "~8.400 ₫ · ước tính" : "~8,400 ₫ · estimated", active: false, unavailable: false, estimated: true },
+      ? { id: "switch.desk", name: vi ? "Ổ cắm bàn" : "Desk plug", kind: "switch", value: vi ? "Không khả dụng" : "Unavailable", active: false, unavailable: true, toggleable: false }
+      : { id: "switch.desk", name: vi ? "Ổ cắm bàn" : "Desk plug", kind: "switch", value: vi ? "Tắt" : "Off", active: false, unavailable: false, toggleable: true },
+    { id: "sensor.power", name: vi ? "Công suất" : "Power now", kind: "power", value: "320 W", detail: vi ? "Đo được" : "Measured", active: false, unavailable: false, toggleable: false },
+    { id: "sensor.energy", name: vi ? "Điện hôm nay" : "Energy today", kind: "energy", value: "2.8 kWh", detail: vi ? "~8.400 ₫ · ước tính" : "~8,400 ₫ · estimated", active: false, unavailable: false, estimated: true, toggleable: false },
   ];
 }
 

@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import "./fonts";
 import "./styles.css";
 import { SharedProvider } from "./settings/shared";
+import { AuthProvider } from "./settings/auth";
+import { LiveProvider } from "./settings/live";
 import { Stage } from "./shell/Stage";
 import { Shell } from "./shell/Shell";
 import { registerSW } from "virtual:pwa-register";
@@ -12,9 +14,13 @@ registerSW({ immediate: true });
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <SharedProvider>
-      <Stage>
-        <Shell />
-      </Stage>
+      <AuthProvider>
+        <LiveProvider>
+          <Stage>
+            <Shell />
+          </Stage>
+        </LiveProvider>
+      </AuthProvider>
     </SharedProvider>
   </StrictMode>,
 );

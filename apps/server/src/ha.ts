@@ -1,5 +1,6 @@
-import type { CalendarEvent, CalendarInfo, CalendarPayload, HaEntity, HaStatus } from "@chrono-desk/shared";
+import type { CalendarEvent, CalendarInfo, CalendarPayload, HaAction, HaEntity, HaIcon, HaStatus } from "@chrono-desk/shared";
 import type { ConfigStore, SecretStore } from "./config.js";
+import type { HaLive, HaState } from "./ha-live.js";
 
 export const SWITCHABLE_DOMAINS = [
   "switch",
@@ -11,15 +12,14 @@ export const SWITCHABLE_DOMAINS = [
   "climate",
   "media_player",
 ] as const;
+/** Read-only domains that can also be shown (sensors, presence…). */
+export const SENSOR_DOMAINS = ["sensor", "binary_sensor", "person", "device_tracker"] as const;
+const SELECTABLE = new Set<string>([...SWITCHABLE_DOMAINS, ...SENSOR_DOMAINS]);
+const ON_OFF = new Set(["switch", "light", "fan", "input_boolean", "climate", "media_player"]);
 
 const STATES_TTL_MS = 1000;
 const TIMEOUT_MS = 4000;
 
-interface HaState {
-  entity_id: string;
-  state: string;
-  attributes?: { friendly_name?: string };
-}
 
 export class HaError extends Error {
   constructor(
@@ -38,14 +38,45 @@ export function describeHttp(status: number): string {
   return `HTTP ${status}`;
 }
 
-export function toEntity(s: HaState): HaEntity {
-  return { id: s.entity_id, name: s.attributes?.friendly_name || s.entity_id, domain: domainOf(s.entity_id), state: s.state };
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+
+/** Typed view of a state: only the attributes Chrono Desk uses, per domain. */
+export function toEntity(s: HaState, custom?: { name?: string; icon?: HaIcon }): HaEntity {
+  const a = s.attributes ?? {};
+  const domain = domainOf(s.entity_id);
+  const e: HaEntity = {
+    id: s.entity_id,
+    name: custom?.name || a.friendly_name || s.entity_id,
+    domain,
+    state: s.state,
+    icon: custom?.icon && custom.icon !== "auto" ? custom.icon : null,
+    lastChanged: (s.last_changed && Date.parse(s.last_changed)) || null,
+  };
+  if (domain === "sensor" || domain === "binary_sensor") {
+    e.unit = str(a.unit_of_measurement);
+    e.deviceClass = str(a.device_class);
+  } else if (domain === "light") {
+    const modes = a.supported_color_modes;
+    e.dimmable = Array.isArray(modes) ? modes.some((m) => m !== "onoff") : typeof a.brightness === "number";
+    const b = num(a.brightness);
+    e.brightness = b == null ? null : Math.round((b / 255) * 100);
+  } else if (domain === "climate") {
+    e.currentTemp = num(a.current_temperature);
+    e.targetTemp = num(a.temperature);
+    e.minTemp = num(a.min_temp);
+    e.maxTemp = num(a.max_temp);
+    e.tempStep = num(a.target_temp_step);
+    e.hvacModes = Array.isArray(a.hvac_modes) ? a.hvac_modes.filter((m): m is string => typeof m === "string") : [];
+  }
+  return e;
 }
 
-export function filterSwitchable(states: HaState[]): HaEntity[] {
+/** Entities that can be put on the dashboard: controllable ones plus sensors and presence. */
+export function filterSelectable(states: HaState[]): HaEntity[] {
   return states
-    .filter((s) => (SWITCHABLE_DOMAINS as readonly string[]).includes(domainOf(s.entity_id)))
-    .map(toEntity)
+    .filter((s) => SELECTABLE.has(domainOf(s.entity_id)))
+    .map((s) => toEntity(s))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -99,7 +130,10 @@ export class HaService {
     private readonly now: () => number = Date.now,
   ) {}
 
-  private conn() {
+  /** Real-time state source; when it is subscribed, REST is only used for commands. */
+  live: HaLive | null = null;
+
+  conn() {
     const url = this.config.get().ha.url.replace(/\/+$/, "");
     const token = this.secrets.getHaToken();
     return url && token ? { url, token } : null;
@@ -133,6 +167,8 @@ export class HaService {
   }
 
   private async states(): Promise<HaState[]> {
+    const live = this.live?.snapshot();
+    if (live) return live;
     if (this.cache && this.now() - this.cache.at < STATES_TTL_MS) return this.cache.states;
     this.pending ??= (this.request("GET", "/api/states") as Promise<HaState[]>)
       .then((states) => {
@@ -151,21 +187,22 @@ export class HaService {
     const tokenSet = this.secrets.hasHaToken();
     const configured = ha.url.length > 0 && tokenSet;
     if (!configured) return { configured, tokenSet, error: null, entities: [] };
+    const mode = this.live?.isConnected ? "live" : "polling";
+    const missing = (id: string): HaEntity => ({ id, name: ha.custom[id]?.name || id, domain: domainOf(id), state: "unavailable", icon: null });
     try {
       const byId = new Map((await this.states()).map((s) => [s.entity_id, s]));
       const entities = ha.entities.map((id) => {
         const s = byId.get(id);
-        return s ? toEntity(s) : { id, name: id, domain: domainOf(id), state: "unavailable" };
+        return s ? toEntity(s, ha.custom[id]) : missing(id);
       });
-      return { configured, tokenSet, error: null, entities };
+      return { configured, tokenSet, error: null, mode, entities };
     } catch (err) {
-      const entities = ha.entities.map((id) => ({ id, name: id, domain: domainOf(id), state: "unavailable" }));
-      return { configured, tokenSet, error: err instanceof Error ? err.message : "unknown error", entities };
+      return { configured, tokenSet, error: err instanceof Error ? err.message : "unknown error", mode, entities: ha.entities.map(missing) };
     }
   }
 
   async listEntities(): Promise<HaEntity[]> {
-    return filterSwitchable(await this.states());
+    return filterSelectable(await this.states());
   }
 
   async listCalendars(): Promise<CalendarInfo[]> {
@@ -217,8 +254,48 @@ export class HaService {
     return payload;
   }
 
+  private async call(domain: string, service: string, data: Record<string, unknown>) {
+    await this.request("POST", `/api/services/${domain}/${service}`, data);
+    this.invalidate();
+  }
+
+  /**
+   * Runs one of the explicitly supported actions on a configured entity, validated against its current
+   * capabilities. Success means Home Assistant accepted the command; the confirmed state arrives as a state change.
+   */
+  async action(a: HaAction): Promise<void> {
+    if (!this.config.get().ha.entities.includes(a.entityId)) throw new HaError("entity is not in the configured list", 400);
+    const domain = domainOf(a.entityId);
+    if (a.action === "toggle") return this.toggle(a.entityId);
+    const s = (await this.states()).find((x) => x.entity_id === a.entityId);
+    if (!s) throw new HaError("entity is unavailable", 409);
+    const e = toEntity(s);
+    const id = { entity_id: a.entityId };
+    switch (a.action) {
+      case "turn_on":
+      case "turn_off":
+        if (!ON_OFF.has(domain)) throw new HaError(`${domain} cannot be turned on or off`, 400);
+        return this.call(domain, a.action, id);
+      case "brightness":
+        if (domain !== "light" || !e.dimmable) throw new HaError("this light cannot be dimmed", 400);
+        if (!Number.isInteger(a.value) || a.value < 1 || a.value > 100) throw new HaError("brightness must be 1–100", 400);
+        return this.call("light", "turn_on", { ...id, brightness_pct: a.value });
+      case "set_temperature": {
+        if (domain !== "climate") throw new HaError("not a climate device", 400);
+        const lo = e.minTemp ?? 5;
+        const hi = e.maxTemp ?? 35;
+        if (!Number.isFinite(a.value) || a.value < lo || a.value > hi) throw new HaError(`temperature must be ${lo}–${hi}`, 400);
+        return this.call("climate", "set_temperature", { ...id, temperature: a.value });
+      }
+      case "hvac_mode":
+        if (domain !== "climate" || !e.hvacModes?.includes(a.value)) throw new HaError("unsupported mode", 400);
+        return this.call("climate", "set_hvac_mode", { ...id, hvac_mode: a.value });
+    }
+  }
+
   async toggle(entityId: string): Promise<void> {
     if (!this.config.get().ha.entities.includes(entityId)) throw new HaError("entity is not in the configured list", 400);
+    if (!(SWITCHABLE_DOMAINS as readonly string[]).includes(domainOf(entityId))) throw new HaError("this entity is read-only", 400);
     if (this.switching.has(entityId)) throw new HaError("a switch on this entity is already in progress", 409);
     this.switching.add(entityId);
     try {
@@ -229,8 +306,7 @@ export class HaService {
         const current = (await this.states()).find((s) => s.entity_id === entityId)?.state;
         service = current && current !== "off" ? "turn_off" : "turn_on";
       }
-      await this.request("POST", `/api/services/${domain}/${service}`, { entity_id: entityId });
-      this.invalidate();
+      await this.call(domain, service, { entity_id: entityId });
     } finally {
       this.switching.delete(entityId);
     }

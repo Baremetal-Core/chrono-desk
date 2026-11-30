@@ -65,20 +65,32 @@ describe("dashboard data mapping", () => {
     expect(hostDevice(null, "HTTP 502", 0)).toBeNull();
   });
 
-  it("maps Home Assistant entities to tiles with unavailable state", () => {
-    const label = { on: "On", off: "Off", unavailable: "N/A", run: "Run" };
+  it("maps typed Home Assistant entities to tiles", () => {
+    const label = { on: "On", off: "Off", unavailable: "N/A", run: "Run", home: "Home", away: "Away", detected: "Detected", clear: "Clear", hvac: (m: string) => `[${m}]` };
     const tiles = haTiles(
       [
-        { id: "light.a", name: "A", domain: "light", state: "on" },
+        { id: "light.a", name: "A", domain: "light", state: "on", brightness: 40, dimmable: true },
         { id: "switch.b", name: "B", domain: "switch", state: "unavailable" },
         { id: "scene.c", name: "C", domain: "scene", state: "scening" },
+        { id: "sensor.p", name: "P", domain: "sensor", state: "321.456", unit: "W", deviceClass: "power" },
+        { id: "sensor.e", name: "E", domain: "sensor", state: "2.81", unit: "kWh" },
+        { id: "sensor.pm", name: "PM", domain: "sensor", state: "12", unit: "µg/m³", deviceClass: "pm25" },
+        { id: "climate.ac", name: "AC", domain: "climate", state: "cool", currentTemp: 26.5, targetTemp: 24 },
+        { id: "person.me", name: "Me", domain: "person", state: "not_home" },
+        { id: "binary_sensor.m", name: "M", domain: "binary_sensor", state: "on", deviceClass: "motion" },
       ],
       label,
     );
-    expect(tiles.map((t) => [t.kind, t.value, t.active, t.unavailable])).toEqual([
-      ["light", "On", true, false],
-      ["switch", "N/A", false, true],
-      ["scene", "Run", false, false],
+    expect(tiles.map((t) => [t.kind, t.value, t.detail ?? null, t.active, t.toggleable])).toEqual([
+      ["light", "On", "40%", true, true],
+      ["switch", "N/A", null, false, false],
+      ["scene", "Run", null, false, true],
+      ["power", "321.5 W", null, false, false],
+      ["energy", "2.8 kWh", null, false, false],
+      ["air", "12 µg/m³", null, false, false],
+      ["climate", "26.5°", "[cool] · 24°", true, true],
+      ["presence", "Away", null, false, false],
+      ["presence", "Detected", null, true, false],
     ]);
   });
 });

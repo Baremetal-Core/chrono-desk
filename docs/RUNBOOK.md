@@ -21,7 +21,7 @@ Remote device ─tailnet─▶ tailscale serve :8443 ─────────
 | Tailscale serve | `:8443` on the tailnet (443 is taken by Caddy; see §9) |
 | Service / user | `chrono-desk.service`, system user `chronodesk` (no shell) |
 | Install root | `/opt/chrono-desk/` with `releases/<timestamp>/` and symlink `current` |
-| Data | `/var/lib/chrono-desk/` (`config.json`, `secrets.json` 0600, `weather-cache.json`) |
+| Data | `/var/lib/chrono-desk/` (`config.json`, `secrets.json` 0600, `devices.json` 0600, `pairing-codes.json` 0600, `weather-cache.json`) |
 | Env file | `/etc/chrono-desk/chrono-desk.env` (0640 `root:chronodesk`) |
 | Backups | `/var/backups/chrono-desk/chrono-desk-<timestamp>.tar.gz` (0600) |
 | Caddy config / CA | `/etc/caddy/Caddyfile`, `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt` |
@@ -50,9 +50,11 @@ timers → healthcheck including `https://<host>/api/health`.
 Then:
 
 1. Install the Caddy root CA on the Android device (§10).
-2. Optionally set `HA_TOKEN` in the env file (§7.3) or enter it in the app's Settings.
-3. Run `sudo ./scripts/doctor.sh --public-host chrono.lan` and confirm no FAIL lines.
-4. Optional remote access: §9.
+2. Pair the display as admin: `sudo ./scripts/pair.sh`, then enter the code in Settings → Devices & access (§7.5).
+   Until then the display is read-only.
+3. Optionally set `HA_TOKEN` in the env file (§7.3) or enter it in the app's Settings.
+4. Run `sudo ./scripts/doctor.sh --public-host chrono.lan` and confirm no FAIL lines.
+5. Optional remote access: §9.
 
 Building on the Pi needs a few minutes and ~1 GB RAM. To build elsewhere instead, create a tarball on a
 dev machine (`pnpm install --frozen-lockfile && pnpm build`, then
@@ -86,8 +88,9 @@ Config in `/var/lib/chrono-desk` is untouched by deploys and rollbacks.
 
 ## 5. Backup and restore
 
-The timer runs `backup.sh` daily (keeps 14). Archives contain `config.json` and `secrets.json` (so they
-contain the HA token: keep `/var/backups/chrono-desk` at 0700 and copy it off-box only encrypted).
+The timer runs `backup.sh` daily (keeps 14). Archives contain `config.json`, `secrets.json` and `devices.json`
+(so they contain the HA token and the hashed display credentials: keep `/var/backups/chrono-desk` at 0700 and
+copy it off-box only encrypted). Restoring keeps paired displays paired.
 
 ```bash
 sudo ./scripts/backup.sh [--keep N] [--dir DIR]
@@ -169,6 +172,33 @@ devices that already trust the CA keep working.
   `root.crt` and install it on every device (§10), removing the old one under Settings → Security → View
   security certificates → User.
 - Back up `/var/lib/caddy/.local/share/caddy/pki` if you do not want to re-enrol devices after reinstalling the Pi.
+
+### 7.5 Pairing displays and access control
+
+Anyone who can reach the server can **view** the dashboard. Changing anything needs a paired display:
+
+| Role | Can |
+| --- | --- |
+| *(unpaired)* | View dashboard, weather, calendar, Home Assistant states; change this display's own look (face, theme…) |
+| Control | Also switch Home Assistant devices (toggle, brightness, temperature, mode) |
+| Admin | Also change shared settings, Home Assistant/calendar setup, pair, rename, promote and revoke displays |
+
+```bash
+sudo ./scripts/pair.sh                 # one-time code for an admin display (valid 10 min, single use)
+sudo ./scripts/pair.sh --role control  # for a display that should only control devices
+```
+
+Enter the code on the display: Settings → Devices & access → Pairing code. The display then keeps a
+long-lived credential in an httpOnly cookie (only its hash is stored, in `devices.json`). From an admin
+display, the same screen creates codes for more displays, changes roles and revokes displays.
+
+- **Lost or replaced phone**: revoke it from another admin display, or delete its entry from
+  `/var/lib/chrono-desk/devices.json` and restart the service.
+- **No admin left** (e.g. cleared browser data): `sudo ./scripts/pair.sh` again; it works without any admin.
+- **Clearing site data in Chrome** removes the credential: pair the display again and revoke the old entry.
+- Ten wrong codes within 10 minutes block pairing for 10 minutes.
+- State-changing requests require the `X-Chrono-Desk: 1` header and a same-origin `Origin`; scripts using the
+  API need a paired cookie too (pair once with curl: `POST /api/auth/pair {"code","name"}`).
 
 ## 8. Home Assistant, weather and clock behaviour
 
@@ -266,6 +296,10 @@ and watch the DeX browser's memory (Chrome `chrome://memory-internals` or `adb s
 | Wrong timezone | System tz vs app tz | App tz is in Settings (shared config); OS: `sudo timedatectl set-timezone Asia/Ho_Chi_Minh` |
 | Screen turns off in DeX | Wake lock not granted (HTTP, or policy ≠ Always on) | Use HTTPS (§10); check Settings → Display; battery optimisation |
 | Settings revert after reload | PUT /api/config rejected (400) | Browser devtools network tab; `logs.sh`; check disk space |
+| "this display is not paired" / saving fails with 401 | Display not paired (or its credential was revoked/cleared) | §7.5: `sudo scripts/pair.sh`, Settings → Devices & access |
+| "requires the admin role" (403) | Display paired as Control | Promote it from an admin display, or pair again with `pair.sh` |
+| Pairing: "too many attempts" | 10 wrong codes in 10 min | Wait 10 minutes; create a fresh code |
+| Smart Home shows "Polling" instead of "Live" | HA WebSocket down (HA restarting, token refused, proxy blocks WebSocket) | `logs.sh -s "10 min ago" \| grep -i websocket`; states still update every 3 s via REST |
 | `EACCES` writing config | Wrong ownership of data dir | `sudo chown -R chronodesk:chronodesk /var/lib/chrono-desk`; `chmod 600 …/secrets.json` |
 | Pi hot / throttled | Poor cooling | `vcgencmd get_throttled`; `status.sh` temperature |
 | `tailscale serve` unreachable | HTTPS certs not enabled / wrong port | `tailscale serve status`; §9 |
@@ -325,7 +359,8 @@ Paths can be overridden by env vars (`APP_DIR`, `DATA_DIR`, `ENV_FILE`, `BACKUP_
 | `deploy.sh` | `sudo scripts/deploy.sh [--tarball FILE] [--no-build] [--no-restart] [--keep N]` | New release, health-gated, auto-rollback |
 | `rollback.sh` | `sudo scripts/rollback.sh [--to RELEASE] [--list]` | Switch release |
 | `healthcheck.sh` | `scripts/healthcheck.sh [--url U] [--public-url U --insecure] [--timeout S] [--retries N] [--restart-after N] [--quiet]` | Exit 0/1 health probe |
-| `backup.sh` | `sudo scripts/backup.sh [--keep N] [--dir D]` | Archive config + secrets |
+| `backup.sh` | `sudo scripts/backup.sh [--keep N] [--dir D]` | Archive config, secrets, paired displays |
+| `pair.sh` | `sudo scripts/pair.sh [--role admin\|control]` | One-time pairing code (§7.5) |
 | `restore.sh` | `sudo scripts/restore.sh [--list] [--yes] [ARCHIVE]` | Restore (needs `--yes`) |
 | `logs.sh` | `scripts/logs.sh [-f] [-s WHEN] [-e] [-n N] [-c]` | journalctl wrapper |
 | `status.sh` | `scripts/status.sh` | One-screen status |

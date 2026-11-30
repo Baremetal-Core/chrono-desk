@@ -1,68 +1,96 @@
-import { useState, type ComponentType } from "react";
-import type { HaEntity, HaStatus } from "@chrono-desk/shared";
+import type { HaEntity } from "@chrono-desk/shared";
+import { Minus, Plus } from "lucide-react";
+import { haTiles } from "../../dashboard/model";
+import { useTileLabels } from "../../dashboard/labels";
 import { useT } from "../../i18n";
-import { usePolling } from "../../settings/usePolling";
-import { IconBulb, IconFan, IconPlay, IconPower, IconSnow, IconTv } from "../../ui/icons";
+import { useAuth } from "../../settings/auth";
+import { useHaCommands } from "../../settings/useHaCommands";
+import { tileIcon } from "../../ui/haIcons";
 import styles from "./Home.module.css";
 
-const ICONS: Record<string, ComponentType<{ size?: number }>> = {
-  light: IconBulb,
-  fan: IconFan,
-  climate: IconSnow,
-  media_player: IconTv,
-  scene: IconPlay,
-  script: IconPlay,
-  switch: IconPower,
-  input_boolean: IconPower,
-};
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-const isAction = (d: string) => d === "scene" || d === "script";
-
+/**
+ * Full-screen smart home. States are pushed by the server (Home Assistant WebSocket) and show what Home Assistant
+ * confirmed; a command shows "Sending…" until the state changes, "Not confirmed" if it does not.
+ */
 export default function HomeApp() {
   const t = useT();
-  const { data, error, refresh } = usePolling<HaStatus>("/api/ha", 1500);
-  // Optimistic state: show the expected result at once, but fall back to the server as soon as it reports a
-  // change from the state we started at (so e.g. "on" becomes "cool"), or after 6 s.
-  const [pending, setPending] = useState<Record<string, { from: string; state: string; until: number }>>({});
+  const labels = useTileLabels();
+  const { can } = useAuth();
+  const { ha, run, stateOf } = useHaCommands();
+  const control = can("control");
 
-  const toggle = async (e: HaEntity) => {
-    const next = isAction(e.domain) ? e.state : e.state === "on" ? "off" : "on";
-    setPending((p) => ({ ...p, [e.id]: { from: e.state, state: next, until: Date.now() + 6000 } }));
-    try {
-      const r = await fetch("/api/ha/toggle", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entityId: e.id }) });
-      if (!r.ok) throw new Error(String(r.status));
-      // Home Assistant applies the change within a moment: re-read a few times instead of waiting for the next poll.
-      [250, 800, 1800].forEach((ms) => setTimeout(refresh, ms));
-    } catch {
-      setPending(({ [e.id]: _drop, ...rest }) => rest);
+  if (!ha) return <div className={styles.msg}>{t("loading")}</div>;
+  if (!ha.configured || !ha.tokenSet) return <div className={styles.msg}>{t("haNotConfigured")}</div>;
+  if (!ha.entities.length) return <div className={styles.msg}>{t("haNoDevices")}</div>;
+
+  const tiles = haTiles(ha.entities, labels);
+  const byId = new Map(ha.entities.map((e) => [e.id, e]));
+  const step = (e: HaEntity, dir: 1 | -1) => {
+    if (e.domain === "light" && e.brightness != null) {
+      return void run(e, { entityId: e.id, action: "brightness", value: clamp(Math.round(e.brightness / 10) * 10 + dir * 10, 10, 100) });
+    }
+    if (e.domain === "climate" && e.targetTemp != null) {
+      const s = e.tempStep ?? 0.5;
+      return void run(e, { entityId: e.id, action: "set_temperature", value: clamp(e.targetTemp + dir * s, e.minTemp ?? 16, e.maxTemp ?? 30) });
     }
   };
 
-  if (!data) return <div className={styles.msg}>{error ? t("offline") : t("loading")}</div>;
-  if (!data.configured || !data.tokenSet) return <div className={styles.msg}>{t("haNotConfigured")}</div>;
-  if (!data.entities.length) return <div className={styles.msg}>{t("haNoDevices")}</div>;
-
   return (
     <div className={styles.app}>
-      {data.error && <div className={styles.error}>{data.error}</div>}
-      <div className={styles.grid}>
-        {data.entities.map((e) => {
-          const p = pending[e.id];
-          const state = p && p.until > Date.now() && e.state === p.from ? p.state : e.state;
-          const unavailable = state === "unavailable" || state === "unknown";
-          const on = !unavailable && state !== "off" && !isAction(e.domain);
-          const Icon = ICONS[e.domain] ?? IconPower;
+      <div className={styles.top}>
+        {!control && <div className={styles.hint}>{t("readOnlyHint")}</div>}
+        <span className={styles.mode} data-live={ha.mode === "live"}>
+          <i />
+          {ha.mode === "live" ? t("liveOn") : t("livePolling")}
+        </span>
+      </div>
+      {ha.error && <div className={styles.error}>{ha.error}</div>}
+      <div className={styles.grid} data-count={tiles.length > 6 ? "many" : "few"}>
+        {tiles.map((tile) => {
+          const e = byId.get(tile.id)!;
+          const cmd = stateOf(tile.id);
+          const Icon = tileIcon(tile.kind, tile.icon);
+          const tappable = control && tile.toggleable;
+          const adjustable = control && !tile.unavailable && ((e.domain === "light" && e.dimmable && e.state === "on" && e.brightness != null) || (e.domain === "climate" && e.state !== "off" && e.targetTemp != null));
+          const isLight = e.domain === "light";
           return (
-            <button key={e.id} className={`${styles.tile} ${on ? styles.on : ""} ${unavailable ? styles.off : ""}`} onClick={() => !unavailable && void toggle(e)}>
-              <Icon size={92} />
-              <div className={styles.name}>{e.name}</div>
-              <div className={styles.state}>{unavailable ? t("haUnavailable") : isAction(e.domain) ? t("run") : state === "on" ? t("on") : state === "off" ? t("off") : state}</div>
-              {!isAction(e.domain) && (
-                <span className={`${styles.knob} ${on ? styles.knobOn : ""}`}>
+            <div key={tile.id} className={`${styles.tile} ${tile.active ? styles.on : ""} ${tile.unavailable ? styles.off : ""} ${tappable ? styles.tappable : ""}`} data-cmd={cmd.kind}>
+              {/* The whole tile toggles; this button sits underneath the content, the +/- buttons above it. */}
+              {tappable && (
+                <button
+                  className={styles.hit}
+                  aria-label={`${tile.name}: ${tile.value}`}
+                  aria-busy={cmd.kind === "pending" || undefined}
+                  onClick={() => cmd.kind !== "pending" && void run(e, { entityId: e.id, action: "toggle" })}
+                />
+              )}
+              <Icon size={72} strokeWidth={1.6} />
+              <div className={styles.name}>{tile.name}</div>
+              <div className={styles.value}>{tile.value}</div>
+              <div className={styles.state}>
+                {cmd.kind === "pending" && <span className={styles.pending}>{t("cmdPending")}</span>}
+                {cmd.kind === "unconfirmed" && <span className={styles.warn}>{t("cmdUnconfirmed")}</span>}
+                {cmd.kind === "failed" && <span className={styles.warn}>{t("cmdFailed", { e: cmd.error })}</span>}
+                {cmd.kind === "idle" && tile.detail}
+              </div>
+              {adjustable && (
+                <div className={styles.adjust}>
+                  <button onClick={() => step(e, -1)} aria-label={isLight ? t("dimmer") : t("cooler")}>
+                    <Minus size={40} />
+                  </button>
+                  <button onClick={() => step(e, 1)} aria-label={isLight ? t("brighter") : t("warmer")}>
+                    <Plus size={40} />
+                  </button>
+                </div>
+              )}
+              {tile.toggleable && tile.kind !== "scene" && (
+                <span className={`${styles.knob} ${tile.active ? styles.knobOn : ""}`}>
                   <i />
                 </span>
               )}
-            </button>
+            </div>
           );
         })}
       </div>

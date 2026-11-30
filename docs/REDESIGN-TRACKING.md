@@ -7,7 +7,7 @@ The existing application remains the baseline; optional integrations must not pr
 |---|---|---|---|
 | Responsive visual foundation | [#8](https://github.com/Baremetal-Core/chrono-desk/issues/8) | Done (on-device check in #7) | Midnight tokens, responsive Bento grid, dock, widget registry, clearly labelled mock states, reviewed screenshots and touch navigation |
 | Live core integrations | [#9](https://github.com/Baremetal-Core/chrono-desk/issues/9) | Done (real HA calendars untested) | Real clock, calendar and weather; extended forecast; compatible settings and offline behavior |
-| Authentication and Home Assistant | [#10](https://github.com/Baremetal-Core/chrono-desk/issues/10) | Not started | Authenticated and authorized controls, real-time HA updates, protected secrets and tested failures |
+| Authentication and Home Assistant | [#10](https://github.com/Baremetal-Core/chrono-desk/issues/10) | Done (real HA + Note 20 pairing untested) | Authenticated and authorized controls, real-time HA updates, protected secrets and tested failures |
 | Infrastructure and energy | [#11](https://github.com/Baremetal-Core/chrono-desk/issues/11) | Not started | Configurable providers, safe actions, meaningful unknown states, energy and tariff views |
 | Media providers | [#12](https://github.com/Baremetal-Core/chrono-desk/issues/12) | Not started | Capability-aware providers and controls; Android companion feasibility evaluated |
 | Customization and modes | [#13](https://github.com/Baremetal-Core/chrono-desk/issues/13) | Not started | Layout profiles, themes, optional automatic modes, compact and immersive faces |
@@ -67,6 +67,28 @@ faces and DeX verification respectively.
   calendars, a failing calendar), screenshots of dashboard, calendar (December events), weather and settings;
   HA-down run: only the Smart Home card shows an error, everything else keeps working.
 - Not verified: a real Home Assistant calendar (Google/CalDAV), device rendering (#7).
+
+### #10 Authentication and real-time Home Assistant — done
+
+- Decisions (user): unpaired browsers are read-only; first device paired with `sudo scripts/pair.sh`; two roles
+  (Control, Admin).
+- `auth.ts`: per-display 32-byte credential in an httpOnly/SameSite=Strict/Secure cookie, SHA-256 at rest
+  (`devices.json` 0600), 8-digit single-use codes (10 min, hashed, rate limited), last-admin protection.
+  Routes guarded by role; all non-GET requests need `X-Chrono-Desk: 1` + same-origin `Origin` (CSRF).
+- `ha-live.ts`: one HA WebSocket (get_states + state_changed, ping/pong, 1→60 s jittered backoff, long backoff
+  on refused token); REST fallback; `stream.ts` SSE fan-out of HA states and shared config to displays.
+- Typed entities (light brightness/dimmable, climate current/target/min/max/step/modes, sensor unit/device
+  class, presence), up to 12 entities incl. sensors, custom names/icons; `POST /api/ha/action` allow-list.
+- UI: dashboard tiles toggle (Control), Home app with +/- for brightness/temperature, pending → confirmed /
+  not confirmed / failed (`core/haCommand.ts`), Live/Polling indicator, read-only hints; Settings → Devices &
+  access (pair, unpair, codes, roles, revoke), admin banner, HA picker with search and overrides.
+- Ops: `scripts/pair.sh`, backups include `devices.json`, runbook §7.5 + troubleshooting rows.
+- Evidence: 22 server tests (auth, CSRF, rate limit, roles, typed actions, WebSocket streaming + reconnect +
+  refused-token backoff via a fake HA) and 41 web tests; end-to-end in Chromium against a fake HA (REST +
+  WebSocket): UI pairing, live tiles, dashboard tap pending → confirmed in ~0.6 s, climate +0.5°, unpaired
+  browser read-only and receiving live pushes; SSE verified through Caddy 2.11 with `encode zstd gzip`.
+- Not verified: the real Home Assistant on falcon, pairing on the Note 20, behaviour across Tailscale serve.
+- Migration: after deploying, every display is read-only until paired (see runbook §7.5).
 
 ## Dependencies and safeguards
 

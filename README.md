@@ -35,6 +35,7 @@ pnpm typecheck      # all packages
 pnpm test           # clock/calendar/lunar logic + server tests
 pnpm build          # apps/web/dist + apps/server/dist/index.js
 pnpm start          # production server (serves apps/web/dist)
+pnpm pair           # one-time pairing code for the dev server (unpaired browsers are read-only)
 ```
 
 Open `http://localhost:5173`. The dashboard is home: tap a widget to open its app, or use the dock. Add
@@ -67,6 +68,7 @@ Production on the Pi in short:
 ```bash
 sudo scripts/install.sh chrono.lan     # first time: Node, user, systemd, Caddy (internal CA)
 sudo scripts/deploy.sh                        # build + atomic release swap + healthcheck + auto-rollback
+sudo scripts/pair.sh                          # one-time code to pair a display (Settings → Devices & access)
 scripts/status.sh                             # state, versions, temperature, disk, caddy, tailscale
 scripts/doctor.sh                             # diagnose
 ```

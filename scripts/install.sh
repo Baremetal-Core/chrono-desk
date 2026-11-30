@@ -119,4 +119,4 @@ for _ in 1 2 3 4 5 6; do
 done
 [[ $ok -eq 1 ]] || warn "healthcheck failed (is $SITE resolvable from this host?)"
 
-info "install complete. Next: install the Caddy root CA on your devices (see docs/RUNBOOK.md)"
+info "install complete. Next: install the Caddy root CA on your devices, then pair a display with: sudo $SCRIPT_DIR/pair.sh (see docs/RUNBOOK.md)"

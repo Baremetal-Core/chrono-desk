@@ -1,5 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { CalendarInfo, GeocodeResult, HaEntity, HaStatus } from "@chrono-desk/shared";
+import { HA_ICONS, HA_MAX_ENTITIES, type CalendarInfo, type GeocodeResult, type HaEntity, type HaIcon, type HaStatus, type PairedDevice, type PairingCode, type Role, type SharedConfig } from "@chrono-desk/shared";
+import { api } from "../../settings/api";
+import { useAuth } from "../../settings/auth";
+
+type HaCustom = SharedConfig["ha"]["custom"][string];
 import { useT, type Key } from "../../i18n";
 import { COLOR_STYLE_KEYS, type ColorStyleKey } from "../../core/palette";
 import { FACES } from "../../faces/registry";
@@ -13,7 +17,7 @@ import { AnimationPreview } from "./Preview";
 import { IconEye, IconEyeOff } from "../../ui/icons";
 import styles from "./Settings.module.css";
 
-type Tab = "display" | "animation" | "time" | "power" | "weather" | "calendar" | "home" | "apps" | "about";
+type Tab = "display" | "animation" | "time" | "power" | "weather" | "calendar" | "home" | "apps" | "devices" | "about";
 const TABS: { id: Tab; key: Key }[] = [
   { id: "display", key: "sectionDisplay" },
   { id: "animation", key: "sectionAnimation" },
@@ -23,6 +27,7 @@ const TABS: { id: Tab; key: Key }[] = [
   { id: "calendar", key: "sectionCalendar" },
   { id: "home", key: "sectionHome" },
   { id: "apps", key: "sectionLauncher" },
+  { id: "devices", key: "sectionDevices" },
   { id: "about", key: "sectionAbout" },
 ];
 
@@ -256,33 +261,28 @@ function HomeSettings() {
   const [status, setStatus] = useState<HaStatus | null>(null);
   const [all, setAll] = useState<HaEntity[] | null>(null);
   const [chosen, setChosen] = useState<string[]>(config.ha.entities);
+  const [custom, setCustom] = useState<Record<string, HaCustom>>(config.ha.custom);
+  const [query, setQuery] = useState("");
   const [showToken, setShowToken] = useState(false);
   const act = useAction();
   useEffect(() => {
-    void fetch("/api/ha").then((r) => r.json()).then(setStatus).catch(() => undefined);
+    void api<HaStatus>("/api/ha").then(setStatus).catch(() => undefined);
   }, []);
+  const put = (body: Record<string, unknown>) => api<HaStatus>("/api/ha/config", { method: "PUT", body: { url, entities: chosen, custom, ...body } });
   const saveCfg = () =>
     void act.run(async () => {
-      const r = await fetch("/api/ha/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ url, ...(token ? { token } : {}), entities: chosen }) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      setStatus(await put(token ? { token } : {}));
       setToken("");
       setShowToken(false);
-      setStatus((await (await fetch("/api/ha")).json()) as HaStatus);
       await save({}).catch(() => undefined);
     });
-  const clearToken = () =>
-    void act.run(async () => {
-      const r = await fetch("/api/ha/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ url, token: "", entities: chosen }) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      setStatus((await r.json()) as HaStatus);
-    });
-  const load = () =>
-    void act.run(async () => {
-      const r = await fetch("/api/ha/entities");
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      setAll((await r.json()) as HaEntity[]);
-    });
-  const flip = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < 6 ? [...c, id] : c));
+  const clearToken = () => void act.run(async () => setStatus(await put({ token: "" })));
+  const load = () => void act.run(async () => setAll(await api<HaEntity[]>("/api/ha/entities")));
+  const flip = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < HA_MAX_ENTITIES ? [...c, id] : c));
+  const setFor = (id: string, patch: HaCustom) => setCustom((c) => ({ ...c, [id]: { ...c[id], ...patch } }));
+  const names = new Map((all ?? status?.entities ?? []).map((e) => [e.id, e.name]));
+  const q = query.trim().toLowerCase();
+  const shown = (all ?? []).filter((e) => !q || e.name.toLowerCase().includes(q) || e.id.includes(q)).slice(0, 60);
   return (
     <>
       <Row label={t("haUrl")} scope="shared">
@@ -301,7 +301,7 @@ function HomeSettings() {
         <i className={`${styles.dot} ${status?.tokenSet ? styles.dotOk : ""}`} />
         {t("haTokenHint")}
       </div>
-      <Row label={t("haPickDevices")} hint={`${chosen.length}/6`} scope="shared">
+      <Row label={t("haPickDevices")} hint={`${chosen.length}/${HA_MAX_ENTITIES}`} scope="shared">
         <Button onClick={load}>{t("loadDevices")}</Button>
         <Button primary onClick={saveCfg}>
           {t("save")}
@@ -309,14 +309,38 @@ function HomeSettings() {
       </Row>
       {status?.error && <div className={styles.toast}>{status.error}</div>}
       {act.msg && <div className={styles.toast}>{act.msg}</div>}
-      {all && (
-        <div className={styles.entities}>
-          {all.map((e) => (
-            <button key={e.id} className={chosen.includes(e.id) ? styles.chipOn : ""} onClick={() => flip(e.id)}>
-              {e.name} <small>{e.domain}</small>
-            </button>
+      {chosen.length > 0 && (
+        <div className={styles.customList}>
+          {chosen.map((id) => (
+            <div key={id} className={styles.customRow}>
+              <button className={styles.chipOn} onClick={() => flip(id)}>
+                {names.get(id) ?? id} ×
+              </button>
+              <TextInput value={custom[id]?.name ?? ""} onChange={(name) => setFor(id, { name: name || undefined })} placeholder={t("haCustomName")} width={360} />
+              <select className={styles.select} value={custom[id]?.icon ?? "auto"} onChange={(e) => setFor(id, { icon: e.target.value as HaIcon })} aria-label={t("haIcon")}>
+                {HA_ICONS.map((i) => (
+                  <option key={i} value={i}>
+                    {i === "auto" ? t("iconAuto") : i}
+                  </option>
+                ))}
+              </select>
+            </div>
           ))}
         </div>
+      )}
+      {all && (
+        <>
+          <div className={styles.search}>
+            <TextInput value={query} onChange={setQuery} placeholder={t("searchEntities")} width={620} />
+          </div>
+          <div className={styles.entities}>
+            {shown.map((e) => (
+              <button key={e.id} className={chosen.includes(e.id) ? styles.chipOn : ""} onClick={() => flip(e.id)}>
+                {e.name} <small>{e.id}</small>
+              </button>
+            ))}
+          </div>
+        </>
       )}
     </>
   );
@@ -331,14 +355,9 @@ function CalendarSettings() {
   const [chosen, setChosen] = useState<string[]>(config.calendar.entities);
   const act = useAction();
   useEffect(() => {
-    void fetch("/api/ha").then((r) => r.json()).then(setStatus).catch(() => undefined);
+    void api<HaStatus>("/api/ha").then(setStatus).catch(() => undefined);
   }, []);
-  const load = () =>
-    void act.run(async () => {
-      const r = await fetch("/api/calendar/list");
-      if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${r.status}`);
-      setAll((await r.json()) as CalendarInfo[]);
-    });
+  const load = () => void act.run(async () => setAll(await api<CalendarInfo[]>("/api/calendar/list")));
   const flip = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < 10 ? [...c, id] : c));
   if (status && !status.configured) return <div className={styles.note}>{t("calendarNeedsHa")}</div>;
   const list = all ?? chosen.map((id) => ({ id, name: id }));
@@ -361,6 +380,69 @@ function CalendarSettings() {
             </button>
           ))}
         </div>
+      )}
+    </>
+  );
+}
+
+/** Pairing this display, and (admins) managing every paired display. */
+function DevicesSettings() {
+  const t = useT();
+  const { device, can, refresh } = useAuth();
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("Note 20");
+  const [list, setList] = useState<PairedDevice[] | null>(null);
+  const [made, setMade] = useState<PairingCode | null>(null);
+  const [newRole, setNewRole] = useState<Role>("control");
+  const act = useAction();
+  const admin = can("admin");
+  const roleName = (r: Role) => t(r === "admin" ? "roleAdmin" : "roleControl");
+  const reload = () => api<PairedDevice[]>("/api/auth/devices").then(setList);
+  useEffect(() => {
+    if (admin) void reload().catch(() => undefined);
+  }, [admin]);
+  const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+
+  return (
+    <>
+      <Row label={t("thisDisplay")} hint={device ? t("pairedAs", { name: device.name, role: roleName(device.role) }) : t("notPaired")}>
+        {device && (
+          <Button onClick={() => void act.run(async () => (await api("/api/auth/unpair", { method: "POST" }), await refresh()))}>{t("unpairBtn")}</Button>
+        )}
+      </Row>
+      {!device && (
+        <>
+          <Row label={t("pairCode")}>
+            <TextInput value={code} onChange={setCode} placeholder="1234 5678" width={260} />
+          </Row>
+          <Row label={t("pairName")}>
+            <TextInput value={name} onChange={setName} width={360} />
+            <Button primary disabled={code.replace(/\s/g, "").length !== 8} onClick={() => void act.run(async () => (await api("/api/auth/pair", { method: "POST", body: { code, name } }), setCode(""), await refresh()))}>
+              {t("pairBtn")}
+            </Button>
+          </Row>
+          <div className={styles.note}>{t("pairHelp")}</div>
+        </>
+      )}
+      {act.msg && <div className={styles.toast}>{act.msg}</div>}
+      {admin && (
+        <>
+          <Row label={t("newCode")} hint={made ? t("codeShown", { code: `${made.code.slice(0, 4)} ${made.code.slice(4)}`, t: new Date(made.expiresAt).toLocaleTimeString() }) : t("codeFor", { role: roleName(newRole) })}>
+            <Segmented<Role> value={newRole} onChange={setNewRole} options={[{ value: "control", label: t("roleControl") }, { value: "admin", label: t("roleAdmin") }]} />
+            <Button primary onClick={() => void act.run(async () => setMade(await api<PairingCode>("/api/auth/codes", { method: "POST", body: { role: newRole } })))}>
+              {t("newCode")}
+            </Button>
+          </Row>
+          <h3 className={styles.subhead}>{t("devicesList")}</h3>
+          {list?.map((d) => (
+            <Row key={d.id} label={`${d.name}${d.id === device?.id ? ` · ${t("thisDeviceTag")}` : ""}`} hint={`${roleName(d.role)} · ${t("lastSeen", { t: when(d.lastSeen) })}`}>
+              <Button onClick={() => void act.run(async () => (await api(`/api/auth/devices/${d.id}`, { method: "PATCH", body: { role: d.role === "admin" ? "control" : "admin" } }), await reload()))}>
+                {d.role === "admin" ? t("makeControl") : t("makeAdmin")}
+              </Button>
+              <Button onClick={() => void act.run(async () => (await api(`/api/auth/devices/${d.id}`, { method: "DELETE" }), await reload(), d.id === device?.id && (await refresh())))}>{t("revoke")}</Button>
+            </Row>
+          ))}
+        </>
       )}
     </>
   );
@@ -428,10 +510,11 @@ function About() {
   );
 }
 
-const VIEWS: Record<Tab, () => ReactNode> = { display: Display, animation: Animation, time: TimeLang, power: Power, weather: WeatherSettings, calendar: CalendarSettings, home: HomeSettings, apps: Apps, about: About };
+const VIEWS: Record<Tab, () => ReactNode> = { display: Display, animation: Animation, time: TimeLang, power: Power, weather: WeatherSettings, calendar: CalendarSettings, home: HomeSettings, apps: Apps, devices: DevicesSettings, about: About };
 
 export default function SettingsApp() {
   const t = useT();
+  const { can } = useAuth();
   const [tab, setTab] = useState<Tab>("display");
   const View = VIEWS[tab];
   return (
@@ -444,6 +527,7 @@ export default function SettingsApp() {
         ))}
       </nav>
       <div className={`${styles.content} scroll`}>
+        {!can("admin") && tab !== "devices" && <div className={styles.banner}>{t("needAdmin")}</div>}
         <View />
       </div>
     </div>

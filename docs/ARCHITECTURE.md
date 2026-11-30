@@ -63,8 +63,30 @@ system stats. All dependencies are bundled into one file so the Pi needs no `nod
 Reliability: weather cache survives restarts; HA failures are reported as state, never 500s; the web app keeps working
 when the server is unreachable (cached config/weather in the browser, PWA shell cached by a service worker).
 
+## Real-time updates
+
+The server keeps **one** Home Assistant WebSocket subscription (`ha-live.ts`: `get_states` +
+`state_changed`, ping/pong to detect dead connections, exponential backoff 1 s → 60 s with jitter, long backoff
+when the token is refused) and fans changes of the configured entities out to displays over **Server-Sent Events**
+(`/api/stream`, `stream.ts`), together with shared-config changes so displays stay in sync. While the WebSocket is
+down, the server polls the REST API every 3 s for connected displays; displays poll `/api/ha` every 5 s only if
+their event stream is down. Streams close while the page is hidden. Caddy passes SSE through unbuffered
+(`flush_interval -1`; it does not compress `text/event-stream`).
+
+Commands are explicit, validated actions (`POST /api/ha/action`): the UI shows the *confirmed* state with a
+"Sending…" marker until Home Assistant reports a change, "Not confirmed" after 8 s, or the refusal reason.
+
 ## Security notes
 
 * The HA token is write-only through the API and absent from every response and log.
-* The server binds to localhost; Caddy terminates TLS. There is no authentication layer: access control is network
-  level (LAN/Tailscale). Do not expose port 8080 publicly.
+* The server binds to localhost; Caddy terminates TLS. Do not expose port 8080 publicly.
+* **Access control**: reading is open to anyone who can reach the server (LAN/Tailscale). Every change needs a
+  paired display: per-display random credential (32 bytes) in an httpOnly, SameSite=Strict cookie; only its
+  SHA-256 is stored (`devices.json`, 0600). Roles: *control* (device commands) and *admin* (settings, Home
+  Assistant setup, pairing, revoking). The first admin is paired with a one-time code from `scripts/pair.sh`
+  (being able to write the data directory is the authority); codes are 8 digits, single use, 10 minutes, rate
+  limited.
+* **CSRF**: state-changing requests need `X-Chrono-Desk: 1` (never sent cross-origin without a CORS preflight,
+  which the server does not grant) and a same-origin `Origin`, on top of SameSite=Strict.
+* No arbitrary commands: Home Assistant actions are an allow-list checked against the entity's domain and
+  attributes, limited to configured entities.

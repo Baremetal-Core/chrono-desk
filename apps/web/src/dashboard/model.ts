@@ -1,6 +1,6 @@
 import type { AppId } from "../apps/registry";
 import type { Key } from "../i18n";
-import { DashboardLayoutSchema, type DashboardLayout, type DashboardWidget, type HaEntity, type SystemStatus, type WidgetType } from "@chrono-desk/shared";
+import { DashboardLayoutSchema, type DashboardLayout, type DashboardWidget, type HaEntity, type HaIcon, type SystemStatus, type WidgetType } from "@chrono-desk/shared";
 
 /** What a widget can be showing. Missing data is never presented as a measured value. */
 export type WidgetState<T> =
@@ -77,7 +77,20 @@ export function hostDevice(s: SystemStatus | null, error: string | null, lastOk:
   };
 }
 
-export type TileKind = "light" | "switch" | "climate" | "fan" | "media" | "scene" | "air" | "power" | "energy" | "sensor";
+export type TileKind =
+  | "light"
+  | "switch"
+  | "climate"
+  | "fan"
+  | "media"
+  | "scene"
+  | "air"
+  | "power"
+  | "energy"
+  | "temperature"
+  | "humidity"
+  | "presence"
+  | "sensor";
 
 export interface HomeTile {
   id: string;
@@ -89,6 +102,21 @@ export interface HomeTile {
   active: boolean;
   unavailable: boolean;
   estimated?: boolean;
+  /** Tapping toggles / runs it (controllable domains only). */
+  toggleable: boolean;
+  icon?: HaIcon | null;
+}
+
+export interface TileLabels {
+  on: string;
+  off: string;
+  unavailable: string;
+  run: string;
+  home: string;
+  away: string;
+  detected: string;
+  clear: string;
+  hvac: (mode: string) => string;
 }
 
 const KIND_BY_DOMAIN: Record<string, TileKind> = {
@@ -100,19 +128,49 @@ const KIND_BY_DOMAIN: Record<string, TileKind> = {
   media_player: "media",
   scene: "scene",
   script: "scene",
+  person: "presence",
+  device_tracker: "presence",
 };
+const TOGGLEABLE = new Set(["light", "switch", "input_boolean", "fan", "climate", "media_player", "scene", "script"]);
 
-export function haTiles(entities: HaEntity[], label: { on: string; off: string; unavailable: string; run: string }): HomeTile[] {
+function sensorKind(e: HaEntity): TileKind {
+  const dc = e.deviceClass ?? "";
+  const unit = (e.unit ?? "").toLowerCase();
+  if (dc === "power" || unit === "w" || unit === "kw") return "power";
+  if (dc === "energy" || unit === "kwh" || unit === "wh") return "energy";
+  if (["pm25", "pm10", "aqi", "carbon_dioxide", "volatile_organic_compounds"].includes(dc)) return "air";
+  if (dc === "temperature" || unit === "°c" || unit === "°f") return "temperature";
+  if (dc === "humidity") return "humidity";
+  if (["occupancy", "motion", "presence", "door", "window"].includes(dc)) return "presence";
+  return "sensor";
+}
+
+/** Numbers as Home Assistant sends them can be long ("21.3456"): keep at most one decimal. */
+export function formatReading(state: string, unit?: string | null): string {
+  const n = Number(state);
+  const v = state.trim() !== "" && Number.isFinite(n) ? String(Math.round(n * 10) / 10) : state;
+  return unit ? `${v} ${unit}` : v;
+}
+
+export function haTiles(entities: HaEntity[], label: TileLabels): HomeTile[] {
   return entities.map((e) => {
     const unavailable = e.state === "unavailable" || e.state === "unknown";
-    const kind = KIND_BY_DOMAIN[e.domain] ?? "sensor";
-    const active = !unavailable && e.state !== "off" && e.state !== "idle" && e.state !== "standby";
-    let value = e.state;
-    if (unavailable) value = label.unavailable;
-    else if (kind === "scene") value = label.run;
-    else if (e.state === "on") value = label.on;
-    else if (e.state === "off") value = label.off;
-    return { id: e.id, name: e.name, kind, value, active: kind === "scene" ? false : active, unavailable };
+    const sensor = e.domain === "sensor" || e.domain === "binary_sensor";
+    const kind = sensor ? sensorKind(e) : (KIND_BY_DOMAIN[e.domain] ?? "sensor");
+    const base = { id: e.id, name: e.name, kind, unavailable, icon: e.icon ?? null, toggleable: TOGGLEABLE.has(e.domain) && !unavailable };
+    if (unavailable) return { ...base, value: label.unavailable, active: false };
+    if (e.domain === "binary_sensor") return { ...base, value: e.state === "on" ? label.detected : label.clear, active: e.state === "on" };
+    if (kind === "presence") return { ...base, value: e.state === "home" ? label.home : e.state === "not_home" ? label.away : e.state, active: e.state === "home" };
+    if (sensor) return { ...base, value: formatReading(e.state, e.unit), active: false };
+    if (kind === "scene") return { ...base, value: label.run, active: false };
+    if (kind === "climate") {
+      const on = e.state !== "off";
+      const detail = [label.hvac(e.state), on && e.targetTemp != null ? `${e.targetTemp}°` : null].filter(Boolean).join(" · ");
+      return { ...base, value: e.currentTemp != null ? `${formatReading(String(e.currentTemp))}°` : label.hvac(e.state), detail, active: on };
+    }
+    const active = e.state !== "off" && e.state !== "idle" && e.state !== "standby";
+    const value = e.state === "on" ? label.on : e.state === "off" ? label.off : e.state;
+    return { ...base, value, detail: kind === "light" && e.state === "on" && e.brightness != null ? `${e.brightness}%` : undefined, active };
   });
 }
 

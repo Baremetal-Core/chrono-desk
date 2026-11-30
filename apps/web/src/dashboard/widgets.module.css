@@ -467,6 +467,29 @@
 .tile[data-unavailable="true"] {
   opacity: 0.5;
 }
+.tile[data-tappable="true"] {
+  cursor: pointer;
+  transition:
+    transform 0.15s ease-out,
+    background 0.25s;
+}
+.tile[data-tappable="true"]:active {
+  transform: scale(0.97);
+}
+.tile[data-cmd="pending"] {
+  box-shadow: inset 0 0 0 2px var(--md-primary);
+}
+.tileWarn {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--md-critical);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile[data-active="true"] .tileWarn {
+  color: #7a1f1f;
+}
 .tileName {
   font-size: 13px;
   font-weight: 500;

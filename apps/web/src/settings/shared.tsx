@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { defaultSharedConfig, type SharedConfig } from "@chrono-desk/shared";
+import { api } from "./api";
 
 const CACHE_KEY = "chrono-desk.shared.v1";
 
@@ -8,6 +9,8 @@ export interface SharedState {
   /** "ok" once loaded from the server this session, "offline" while using the cached copy. */
   status: "loading" | "ok" | "offline";
   save: (patch: Partial<SharedConfig>) => Promise<void>;
+  /** Adopt a config pushed by the server (another display changed it). */
+  apply: (config: SharedConfig) => void;
 }
 
 const Ctx = createContext<SharedState | null>(null);
@@ -63,19 +66,22 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const save = useCallback(async (patch: Partial<SharedConfig>) => {
-    const r = await fetch("/api/config", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...latest.current, ...patch }),
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const c = (await r.json()) as SharedConfig;
+  const apply = useCallback((c: SharedConfig) => {
     setConfig(c);
-    localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+    setStatus("ok");
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+    } catch {
+      /* ignore */
+    }
   }, []);
 
-  const value = useMemo(() => ({ config, status, save }), [config, status, save]);
+  const save = useCallback(
+    async (patch: Partial<SharedConfig>) => apply(await api<SharedConfig>("/api/config", { method: "PUT", body: { ...latest.current, ...patch } })),
+    [apply],
+  );
+
+  const value = useMemo(() => ({ config, status, save, apply }), [config, status, save, apply]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

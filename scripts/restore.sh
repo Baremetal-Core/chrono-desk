@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #: Usage: sudo restore.sh [--list] [--yes] [ARCHIVE]
 #:
-#: Restores config.json / secrets.json from a backup archive into $DATA_DIR.
+#: Restores config.json / secrets.json / devices.json from a backup archive into $DATA_DIR.
 #: ARCHIVE defaults to the newest in $BACKUP_DIR. Because this overwrites live
 #: configuration it only runs with --yes. A safety backup is taken first, the
 #: service is stopped during the restore, and the healthcheck runs afterwards.
@@ -49,7 +49,9 @@ info "stopping $SERVICE_NAME"
 systemctl stop "$SERVICE_NAME" || true
 tar -xzf "$ARCHIVE" -C "$DATA_DIR" --no-same-owner
 chown "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR"/config.json 2>/dev/null || true
-[[ -f "$DATA_DIR/secrets.json" ]] && chown "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR/secrets.json" && chmod 0600 "$DATA_DIR/secrets.json"
+for f in secrets.json devices.json; do
+  [[ -f "$DATA_DIR/$f" ]] && chown "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR/$f" && chmod 0600 "$DATA_DIR/$f"
+done
 rm -f "$DATA_DIR/weather-cache.json"
 info "restored $(basename "$ARCHIVE")"
 
