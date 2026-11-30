@@ -61,6 +61,21 @@ dev machine (`pnpm install --frozen-lockfile && pnpm build`, then
 `tar -czf release.tar.gz apps/server/dist apps/server/package.json apps/web/dist scripts deploy`) and run
 `sudo ./scripts/install.sh chrono.lan --tarball release.tar.gz`.
 
+## 2a. Upgrading to the command-center redesign
+
+The redesign keeps `config.json`, `secrets.json` and every display's local settings; new keys get defaults.
+What changes for you:
+
+1. Deploy as usual: `cd ~/dev/repos/chrono-desk && git pull && sudo ./scripts/deploy.sh`.
+2. **Displays become read-only until paired.** Run `sudo ./scripts/pair.sh`, then on the Note 20 open
+   Settings → Devices & access, enter the code. Pair other displays from there (role Control or Admin).
+3. Optional setup on the admin display: Settings → Home Assistant (now up to 12 entities incl. sensors, names,
+   icons), Calendar, Media sources, Servers, Energy, Dashboard layout.
+4. Optional: install `agent/` on other machines (§7.6) and the Android companion (`android/README.md`).
+5. Check: `scripts/healthcheck.sh`, the dashboard header says "Trực tuyến"/"Online", Smart Home shows "Live".
+
+Rollback (`sudo ./scripts/rollback.sh`) still works; `devices.json` is simply ignored by older releases.
+
 ## 3. Deploy a new version
 
 ```bash

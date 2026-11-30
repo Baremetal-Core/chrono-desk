@@ -47,6 +47,13 @@ export class AuthStore {
   private byHash = new Map<string, DeviceRecord>();
   private failures: number[] = [];
   private writing: Promise<void> = Promise.resolve();
+  /** Pairing and code creation run one at a time: the rate limit and single use must hold under concurrency. */
+  private lock: Promise<unknown> = Promise.resolve();
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.lock.then(fn, fn);
+    this.lock = run.catch(() => undefined);
+    return run;
+  }
 
   constructor(
     private readonly dataDir: string,
@@ -87,7 +94,11 @@ export class AuthStore {
   }
 
   /** New one-time code. The plain code is returned once and never stored. */
-  async createCode(role: Role, ttlMs = CODE_TTL_MS): Promise<PairingCode> {
+  createCode(role: Role, ttlMs = CODE_TTL_MS): Promise<PairingCode> {
+    return this.serial(() => this.createCodeNow(role, ttlMs));
+  }
+
+  private async createCodeNow(role: Role, ttlMs: number): Promise<PairingCode> {
     const code = String(randomInt(0, 100_000_000)).padStart(8, "0");
     const expiresAt = this.now() + ttlMs;
     const codes = await this.readCodes();
@@ -97,7 +108,11 @@ export class AuthStore {
   }
 
   /** Exchanges a code for a device credential. Throws PairingError (401 wrong/expired, 429 too many attempts). */
-  async pair(code: string, name: string): Promise<{ device: PairedDevice; token: string }> {
+  pair(code: string, name: string): Promise<{ device: PairedDevice; token: string }> {
+    return this.serial(() => this.pairNow(code, name));
+  }
+
+  private async pairNow(code: string, name: string): Promise<{ device: PairedDevice; token: string }> {
     const t = this.now();
     this.failures = this.failures.filter((f) => t - f < FAILURE_WINDOW_MS);
     if (this.failures.length >= MAX_FAILURES) throw new PairingError("too many attempts, try again in a few minutes", 429);

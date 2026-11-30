@@ -8,6 +8,7 @@ import { useClockMinute } from "../faces/useClock";
 import { useDevice } from "../settings/device";
 import { useShared } from "../settings/shared";
 import { useEffective } from "../settings/effective";
+import { useLive } from "../settings/live";
 import { usePixelShift } from "../shell/Stage";
 import { mockScenario, resolveLayout, rowWeights, type MockScenario } from "./model";
 import { WIDGETS, type WidgetDef } from "./widgets";
@@ -126,7 +127,10 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
   const mock = useMemo(() => mockScenario(location.search), []);
   const widgets = useMemo(() => resolveLayout({ widgets: eff.layout }, WIDGETS), [eff.layout]);
   const rows = rowWeights(widgets.map((w) => ({ width: w.width, weight: WIDGETS[w.type].rowWeight })));
-  const connected = online && status === "ok";
+  // The live event stream is the honest signal: it drops within seconds when the server goes away (the shared
+  // config is only re-read every few minutes). Without EventSource support, fall back to the config status.
+  const { streaming } = useLive();
+  const connected = online && (typeof EventSource === "undefined" ? status === "ok" : streaming);
 
   return (
     <main className={styles.dashboard} data-theme={theme}>
@@ -142,7 +146,7 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
             {mock && <span className={styles.mock}>{t("dashboardMock")} · {mock}</span>}
             <span className={styles.net} data-ok={connected}>
               {connected ? <Wifi size={16} /> : <WifiOff size={16} />}
-              {connected ? t("online") : status === "loading" && online ? t("loading") : t("offline")}
+              {connected ? t("online") : !online ? t("offline") : status === "loading" ? t("loading") : t("reconnecting")}
             </span>
           </div>
           <button className={styles.iconBtn} onClick={onLauncher} aria-label={t("openLauncher")}>

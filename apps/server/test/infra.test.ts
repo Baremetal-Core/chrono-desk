@@ -177,7 +177,9 @@ describe("infrastructure service", () => {
     // A stale shared-config save does not drop the devices.
     const cfg = (await app.inject("/api/config")).json();
     await app.inject({ method: "PUT", url: "/api/config", headers: admin, payload: { ...cfg, infra: { showHost: true, devices: [] } } });
-    expect((await app.inject("/api/config")).json().infra.devices).toHaveLength(2);
+    expect((await app.inject({ url: "/api/config", headers: admin })).json().infra.devices).toHaveLength(2);
+    // Readers that are not admins do not see machine addresses.
+    expect((await app.inject("/api/config")).json().infra.devices).toEqual([]);
 
     const refreshed = await app.inject({ method: "POST", url: "/api/infra/refresh", headers: control, payload: {} });
     const [nas, ryzen] = refreshed.json().devices;

@@ -11,7 +11,7 @@ The existing application remains the baseline; optional integrations must not pr
 | Infrastructure and energy | [#11](https://github.com/Baremetal-Core/chrono-desk/issues/11) | Done (real machines/HA energy untested; MQTT not implemented) | Configurable providers, safe actions, meaningful unknown states, energy and tariff views |
 | Media providers | [#12](https://github.com/Baremetal-Core/chrono-desk/issues/12) | Done (companion compiles in CI; not tested on a phone) | Capability-aware providers and controls; Android companion feasibility evaluated |
 | Customization and modes | [#13](https://github.com/Baremetal-Core/chrono-desk/issues/13) | Done | Layout profiles, themes, optional automatic modes, compact and immersive faces |
-| Reliability and deployment | [#14](https://github.com/Baremetal-Core/chrono-desk/issues/14) | Not started | Reconnection, security, documentation, physical DeX profiling and soak verified |
+| Reliability and deployment | [#14](https://github.com/Baremetal-Core/chrono-desk/issues/14) | Software done; hardware validation needs the user | Reconnection, security, documentation, physical DeX profiling and soak verified |
 
 Existing issues [#5](https://github.com/Baremetal-Core/chrono-desk/issues/5),
 [#6](https://github.com/Baremetal-Core/chrono-desk/issues/6), and
@@ -140,6 +140,24 @@ faces and DeX verification respectively.
 - Compatibility: old configs gain `dashboard` defaults and new apps in `appOrder` (server test).
 - Evidence: 44 web tests (+3 modes) and 37 server tests; screenshots of Light/Warm/AMOLED with digital/Nixie/analog
   faces, the Nixie face and the layout editor; browser runs of ambient-after-idle and media-on-play.
+
+### #14 Reliability, deployment and device validation — software done, hardware pending
+
+- Independent security review of the server; four findings fixed with regression tests (each fails on the old
+  code): percent-encoded paths skipped the CSRF check (now applied to every non-GET request); dead SSE clients
+  could exhaust stream slots (snapshot before hijack, destroyed responses pruned); concurrent pairing bypassed the
+  rate limit and single use (serialized); unpaired readers saw internal addresses in `/api/config` and the config
+  stream (now redacted for non-admins).
+- Recovery: with the server stopped ~20 s, every card kept working from cache, the header switched to
+  "Reconnecting…" within ~2 s (bug found and fixed: it used to keep saying "Online") and recovered by itself.
+- Soak (headless, 6 min, 272 app switches + 10 reloads): heap plateau ~7.5–7.9 MB, DOM nodes and listeners flat,
+  server RSS flat at 94 MB, no leaked connections. Idle main-thread cost: dashboard ≈ 580 ms/min (~1 %), ambient
+  clock ≈ 360 ms/min, ~1 layout/s, no continuous rendering.
+- Docs: runbook upgrade procedure (§2a), pairing (§7.5), monitoring (§7.6), troubleshooting rows; DeX checklist
+  updated; README summary of preserved / redesigned / new functionality.
+- Needs the user (cannot be done from here): deploy to falcon (`sudo`), pair the Note 20, run docs/DEX-CHECKLIST.md
+  on the device (FPS per animation profile, touch, wake lock), install the APK, try real HA/agents/WoL, and a
+  24–72 h soak with `scripts/soak.sh` (tracked with #5 and #7).
 
 ## Dependencies and safeguards
 

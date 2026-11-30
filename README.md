@@ -85,21 +85,32 @@ timeouts, night schedule, pixel shift, language/time-zone overrides. Shared (sto
 displays): default language and time zone, weather location, lunar/holiday display, Home Assistant address + chosen
 devices, app order. The Home Assistant **token never leaves the server**.
 
-## Features preserved / improved vs Chrono Node
+## Preserved, redesigned and new
 
-Preserved: time-of-day gradient palettes (HSV blend, same stops), colour presets, fixed-width digits and minute
-bar, analog dial with sweeping second hand, Vietnamese lunar calendar (same 1900–2100 table generated from JPL DE440s,
-UTC+7, can chi, leap months, Tết countdown, mùng 1 / rằm), 16 holidays, 120 proverbs, moon phase, Open-Meteo
-weather + AQI with offline staleness, Home Assistant tiles with optimistic toggles, month grid with ISO weeks and
-lunar dates, night mode schedule, idle auto-return, swipe navigation.
+**Preserved** (from Chrono Node and the first Chrono Desk): time-of-day gradient palettes and colour presets, the
+mechanical split-flap clock and paper flip calendar with their animation profiles and preview, digital, analog,
+seven-segment and weather-backdrop faces, Face/colour Mix, the Vietnamese lunar calendar (1900–2100 table, can
+chi, leap months, Tết countdown), holidays, proverbs, moon phase, Open-Meteo weather + AQI with offline staleness,
+month grid with ISO weeks, night schedule, pixel shift, wake-lock modes, swipe and keyboard navigation, the
+launcher, device-vs-shared settings, per-device DeX 16:9→3:2 correction, PWA/offline, Caddy + Tailscale deployment,
+atomic deploys with rollback, backups.
 
-Improved: physical split-flap and paper-calendar animation, animation profiles, launcher with shared-element
-transitions, weather particle effects, multi-display support with shared server config, wake-lock/auto-sleep/pixel-shift,
-system monitor, PWA/offline, HTTPS + Tailscale deployment, atomic deploys with rollback.
+**Redesigned**: the dashboard is now home (responsive 12-column Bento grid, Midnight design system, Lucide icons,
+dock); Home Assistant moved from polling to one server-side WebSocket fanned out to displays over SSE, with typed
+controls (brightness, temperature, modes), up to 12 entities incl. sensors, custom names/icons, and honest
+pending/confirmed states; weather gained 7 days, wind, UV and sunrise/sunset; settings gained layout, servers,
+energy, media, calendar and devices sections.
 
-Dropped (hardware-specific): DS3231/NTP sync, Wi-Fi portal, OTA firmware, touch calibration, memory leasing.
+**New**: pairing and roles (read-only by default, Control, Admin) with CSRF protection; upcoming events from HA
+calendars; infrastructure monitoring (TCP/HTTP checks, a stdlib Python agent, node_exporter, HA sensors,
+evidence-based statuses, history charts, Wake-on-LAN, guarded service restart); energy (live power, HA statistics,
+flat/tiered tariff, estimated costs); media (HA players, an Android companion app, Media mode with art-tinted
+backdrop); dashboard themes (Light, AMOLED, Warm, Auto) and layouts; compact faces and a Nixie face; automatic
+modes (Media mode on play, ambient clock on idle); labelled mock data (`?mock=demo|degraded|offline`).
+
+Dropped earlier (hardware-specific): DS3231/NTP sync, Wi-Fi portal, OTA firmware, touch calibration, memory leasing.
 
 ## Roadmap
 
-Tracked as GitHub issues. Not yet done: Nixie and split-flap departure-board faces, themed backdrops
+Tracked in [docs/REDESIGN-TRACKING.md](docs/REDESIGN-TRACKING.md) and GitHub issues. Not yet done: split-flap departure-board and typography faces, themed backdrops
 (aurora/synthwave…), scrolling banner, photo slideshow, and on-device (Note 20) profiling — see the DeX checklist.

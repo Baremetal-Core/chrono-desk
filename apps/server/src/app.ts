@@ -161,7 +161,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     req.device = auth.authenticate(bearer ?? readCookie(req, COOKIE));
     // State-changing requests must come from this app: a custom header (forces a CORS preflight that is never
     // granted) and, when the browser sends one, a same-origin Origin. Together with SameSite=Strict this stops CSRF.
-    if (req.method !== "GET" && req.method !== "HEAD" && req.url.startsWith("/api/")) {
+    // Every method that can change state, on any path: the raw URL may be percent-encoded ("/%61pi/…") while the
+    // router still matches it, so checking the path prefix here would be bypassable.
+    if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
       if (req.headers["x-chrono-desk"] !== "1") return reply.code(403).send({ error: "missing X-Chrono-Desk header" });
       const origin = req.headers.origin;
       if (origin) {
@@ -196,7 +198,13 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   app.get("/api/health", async (): Promise<Health> => ({ ok: true, version: APP_VERSION, time: Date.now() }));
 
-  app.get("/api/config", async () => config.get());
+  // Readers that are not admins get the config without internal addresses (machines, URLs, MACs, HA address).
+  const publicConfig = () => {
+    const c = config.get();
+    return { ...c, ha: { ...c.ha, url: "" }, infra: { showHost: c.infra.showHost, devices: [] } };
+  };
+  const configFor = (device: PairedDevice | null) => (device && roleAllows(device.role, "admin") ? config.get() : publicConfig());
+  app.get("/api/config", async (req) => configFor(req.device));
   app.put("/api/config", { preHandler: need("admin") }, async (req) => {
     const before = config.get().weather;
     // Home Assistant and monitored machines are only changed through their own routes, so a stale client copy
@@ -208,7 +216,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       void weather.onPlaceChanged();
     }
     ha.invalidate();
-    hub.send("config", next);
+    hub.send("config", publicConfig());
     pushHa();
     return next;
   });
@@ -268,7 +276,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     ha.invalidate();
     const after = ha.conn();
     if (before?.url !== after?.url || before?.token !== after?.token) live.restart();
-    hub.send("config", config.get());
+    hub.send("config", publicConfig());
     pushHa();
     return ha.status();
   });
@@ -287,13 +295,16 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   // Live updates for displays (read-only, like the rest of the GET API).
   app.get("/api/stream", async (req, reply) => {
-    reply.hijack();
+    // Gather everything before taking over the response: a client that disconnects meanwhile must not leave a dead
+    // entry in the hub (its "close" event would already have fired).
     const initial = [
-      { event: "config", data: config.get() },
+      { event: "config", data: publicConfig() },
       { event: "ha", data: await ha.status() },
       { event: "infra", data: { devices: infra.snapshot() } },
       { event: "media", data: await media.payload() },
     ];
+    reply.hijack();
+    if (reply.raw.destroyed || req.raw.socket.destroyed) return;
     if (!hub.add(reply.raw, initial)) reply.raw.writeHead(503, { "Content-Type": "application/json" }).end('{"error":"too many streams"}');
   });
 
@@ -360,7 +371,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     if (new Set(ids).size !== ids.length || ids.includes("host")) throw new InfraError("device ids must be unique and not 'host'");
     await config.set({ ...config.get(), infra: body.infra });
     await secrets.setAgentTokens(body.tokens, ids);
-    hub.send("config", config.get());
+    hub.send("config", publicConfig());
     void infra.pollAll();
     return { infra: config.get().infra, tokens: tokenFlags() };
   });

@@ -7,6 +7,7 @@ import type { FastifyInstance } from "fastify";
 import { WebSocketServer, type WebSocket as WsSocket } from "ws";
 import { buildApp } from "../src/app.js";
 import { AuthStore } from "../src/auth.js";
+import { Hub } from "../src/stream.js";
 
 let dir: string;
 let app: FastifyInstance | undefined;
@@ -51,6 +52,36 @@ describe("pairing and roles", () => {
     expect((await app.inject({ method: "PUT", url: "/api/config", headers: noHeader, payload: cfg })).statusCode).toBe(403);
     expect((await app.inject({ method: "PUT", url: "/api/config", headers: { ...headers, host: "falcon.local", origin: "https://evil.example" }, payload: cfg })).statusCode).toBe(403);
     expect((await app.inject({ method: "PUT", url: "/api/config", headers: { ...headers, host: "falcon.local", origin: "https://falcon.local" }, payload: cfg })).statusCode).toBe(200);
+  });
+
+  it("applies the CSRF check to percent-encoded paths too", async () => {
+    app = await buildApp({ dataDir: dir });
+    const { headers } = await pair(app, "admin");
+    const { "x-chrono-desk": _drop, ...cookieOnly } = headers;
+    const res = await app.inject({ method: "POST", url: "/%61pi/auth/unpair", headers: { ...cookieOnly, origin: "http://evil.example" } });
+    expect(res.statusCode).toBe(403);
+    expect((await app.inject({ url: "/api/auth/me", headers })).json().device).not.toBeNull();
+  });
+
+  it("hides internal addresses from readers that are not admins", async () => {
+    app = await buildApp({ dataDir: dir });
+    const admin = await pair(app, "admin");
+    await app.inject({ method: "PUT", url: "/api/ha/config", headers: admin.headers, payload: { url: "http://10.0.0.5:8123", token: "t", entities: [] } });
+    expect((await app.inject("/api/config")).json().ha.url).toBe("");
+    const control = await pair(app, "control");
+    expect((await app.inject({ url: "/api/config", headers: control.headers })).json().ha.url).toBe("");
+    expect((await app.inject({ url: "/api/config", headers: admin.headers })).json().ha.url).toBe("http://10.0.0.5:8123");
+  });
+
+  it("keeps codes single-use and the rate limit effective under concurrent attempts", async () => {
+    const store = new AuthStore(dir);
+    const { code } = await store.createCode("admin");
+    const same = await Promise.allSettled([store.pair(code, "a"), store.pair(code, "b"), store.pair(code, "c")]);
+    expect(same.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const guesses = await Promise.allSettled(Array.from({ length: 50 }, () => store.pair("00000000", "x")));
+    const codes = guesses.map((r) => (r.status === "rejected" ? (r.reason as { status: number }).status : 200));
+    expect(codes.filter((c) => c === 401).length).toBeLessThanOrEqual(10);
+    expect(codes.filter((c) => c === 429).length).toBeGreaterThanOrEqual(40);
   });
 
   it("pairs with a single-use code, stores only hashes and sets a hardened cookie", async () => {
@@ -253,6 +284,26 @@ describe("real-time Home Assistant", () => {
       app = undefined;
       await ha.close();
     }
+  });
+
+  it("never keeps event streams whose client is gone", () => {
+    const res = (destroyed = false) => {
+      const r = { destroyed, writableEnded: false, chunks: 0, writeHead: () => r, write: () => (r.chunks++, true), on: () => r, end: () => undefined };
+      return r;
+    };
+    const hub = new Hub();
+    const gone = res(true);
+    expect(hub.add(gone as never)).toBe(true);
+    expect(hub.size).toBe(0);
+    const live = res();
+    const dying = res();
+    hub.add(live as never);
+    hub.add(dying as never);
+    expect(hub.size).toBe(2);
+    dying.destroyed = true;
+    hub.send("x", 1);
+    expect(hub.size).toBe(1);
+    hub.close();
   });
 
   it("does not hammer Home Assistant when the token is refused", async () => {

@@ -292,6 +292,10 @@ function HomeSettings() {
   const act = useAction();
   useEffect(() => {
     void api<HaStatus>("/api/ha").then(setStatus).catch(() => undefined);
+    // The pushed shared config omits the HA address for everyone; admins read it here.
+    void api<SharedConfig>("/api/config")
+      .then((c) => c.ha.url && setUrl((u) => u || c.ha.url))
+      .catch(() => undefined);
   }, []);
   const put = (body: Record<string, unknown>) => api<HaStatus>("/api/ha/config", { method: "PUT", body: { url, entities: chosen, custom, ...body } });
   const saveCfg = () =>

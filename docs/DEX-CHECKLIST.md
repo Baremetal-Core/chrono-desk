@@ -17,6 +17,13 @@ Note 20 + 10.5" display. Record results in the linked issue.
 - [ ] Launcher tiles open/close apps; back button and "Dashboard" button work
 - [ ] Calendar month swipe, day tap card; Home tiles toggle; Settings controls are comfortably tappable
 
+## Dashboard
+- [ ] Dashboard scrolls never in landscape; all five cards readable from desk distance; each theme looks right
+- [ ] Tap tiles: Home Assistant toggles show "Sending…" then the new state within ~1 s
+- [ ] Now playing: Android companion shows the phone's player; play/pause/next from the display work
+- [ ] Infrastructure: machines show correct status; Wake-on-LAN wakes a real machine
+- [ ] Automatic modes (if enabled): dashboard → clock after idle; Media mode opens when playback starts
+
 ## Animation (use Settings → Animation → preview, and real minute changes)
 - [ ] Balanced: flip clock holds ≥ 55 FPS during minute/hour flips (System app shows FPS; or Chrome `chrome://inspect` → Rendering → FPS meter)
 - [ ] Cinematic: same, including midnight cascade and calendar page flip (month-end, year-end, leap day)
@@ -31,12 +38,13 @@ Note 20 + 10.5" display. Record results in the linked issue.
 - [ ] Night mode schedule switches palette at the configured times; pixel shift visible every ~3 min (±7 px)
 
 ## Resilience
-- [ ] Stop the server: clock keeps running; weather shows cached data marked stale; UI recovers when the server returns
+- [ ] Stop the server: clock keeps running; header shows "Reconnecting…" within seconds; cached data stays; it recovers by itself when the server returns
 - [ ] Turn Wi-Fi off/on: Network = Offline → Online, no reload needed
 - [ ] Reload the page: restores face, settings and shared config
 - [ ] Kill Home Assistant: tiles show "Unavailable" and recover
 
 ## Soak (24–72 h)
 - [ ] `scripts/soak.sh` on the Pi: server RSS and FDs flat
-- [ ] System app: JS heap flat (no steady climb); FPS unchanged after 24 h
+- [ ] System app: JS heap flat (no steady climb); FPS unchanged after 24 h (reference: a 6-minute headless soak of
+      272 app switches plateaued at ~8 MB heap with flat DOM nodes/listeners; idle dashboard ≈ 1 % of a core)
 - [ ] Clock still correct after a day change, a DST/zone change if applicable, and a Chrome restart

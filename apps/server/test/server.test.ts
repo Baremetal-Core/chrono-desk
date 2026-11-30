@@ -61,7 +61,8 @@ describe("config compatibility", () => {
   it("loads a config saved by an older version and adds what is new", async () => {
     await writeFile(path.join(dir, "config.json"), JSON.stringify({ language: "en", appOrder: ["settings", "clock", "weather", "calendar", "home", "system"], ha: { url: "http://ha:8123", entities: ["light.a"] } }));
     app = await buildApp({ dataDir: dir });
-    const c = (await app.inject("/api/config")).json();
+    H = await pairAs(app);
+    const c = (await app.inject({ url: "/api/config", headers: H })).json();
     expect(c.language).toBe("en");
     expect(c.ha).toEqual({ url: "http://ha:8123", entities: ["light.a"], custom: {} });
     expect(c.appOrder).toEqual(["settings", "clock", "weather", "calendar", "home", "system", "media", "infra", "energy"]);

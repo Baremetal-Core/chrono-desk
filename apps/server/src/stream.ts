@@ -18,6 +18,8 @@ export class Hub {
 
   /** Takes over a raw response. Returns false when the hub is full (caller replies 503). */
   add(res: ServerResponse, initial: { event: string; data: unknown }[] = []): boolean {
+    for (const c of this.clients) if (c.destroyed) this.clients.delete(c);
+    if (res.destroyed) return true;
     if (this.clients.size >= MAX_CLIENTS) return false;
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
@@ -46,7 +48,8 @@ export class Hub {
 
   private broadcastRaw(chunk: string) {
     for (const c of this.clients) {
-      if (!c.writableEnded) c.write(chunk);
+      if (c.destroyed || c.writableEnded) this.clients.delete(c);
+      else c.write(chunk);
     }
   }
 }
