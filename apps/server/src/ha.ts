@@ -266,6 +266,31 @@ export class HaService {
     this.invalidate();
   }
 
+  /** A service call for other server modules (media); callers validate what they send. */
+  service(domain: string, service: string, data: Record<string, unknown>): Promise<void> {
+    return this.call(domain, service, data);
+  }
+
+  /**
+   * An image Home Assistant points to (entity_picture). Relative paths are fetched from HA with the token;
+   * absolute URLs (e.g. a music service's CDN) are fetched without it, so the token never leaves for other hosts.
+   */
+  async image(src: string, maxBytes: number): Promise<{ mime: string; data: Buffer } | null> {
+    const c = this.conn();
+    const absolute = /^https?:\/\//i.test(src);
+    if (!absolute && !c) return null;
+    const url = absolute ? src : `${c!.url}${src.startsWith("/") ? "" : "/"}${src}`;
+    const res = await fetch(url, {
+      headers: !absolute ? { Authorization: `Bearer ${c!.token}` } : {},
+      redirect: absolute ? "follow" : "manual",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const mime = res.headers.get("content-type") ?? "";
+    if (!res.ok || !/^image\/(jpeg|png|webp|gif)/.test(mime)) return null;
+    const data = Buffer.from(await res.arrayBuffer());
+    return data.length <= maxBytes ? { mime: mime.split(";")[0]!, data } : null;
+  }
+
   /**
    * Runs one of the explicitly supported actions on a configured entity, validated against its current
    * capabilities. Success means Home Assistant accepted the command; the confirmed state arrives as a state change.

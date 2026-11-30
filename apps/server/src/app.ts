@@ -12,6 +12,7 @@ import { HaLive } from "./ha-live.js";
 import { Hub } from "./stream.js";
 import { InfraError, InfraService } from "./infra.js";
 import { EnergyService } from "./energy.js";
+import { MediaError, MediaService } from "./media.js";
 import { APP_VERSION, getSystemStatus } from "./system.js";
 import { WeatherService } from "./weather.js";
 
@@ -111,6 +112,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     () => ha.conn(),
     (changed) => {
       if (changed === "all" || config.get().ha.entities.some((id) => changed.has(id))) pushHa();
+      if (changed === "all" || config.get().media.haEntities.some((id) => changed.has(id))) pushMedia();
     },
     app.log,
     undefined,
@@ -126,8 +128,25 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const infra = new InfraService(config, secrets, ha, () => getSystemStatus(opts.dataDir), app.log, () => hub.send("infra", { devices: infra.snapshot() }));
   if (opts.infraPolling) infra.start();
   const energy = new EnergyService(config, ha, live);
+  const media = new MediaService(config, ha, () => pushMedia());
+  let mediaTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastMedia = "";
+  function pushMedia() {
+    clearTimeout(mediaTimer);
+    mediaTimer = setTimeout(async () => {
+      if (!hub.size) return;
+      const m = await media.payload();
+      const json = JSON.stringify(m);
+      if (json !== lastMedia) {
+        lastMedia = json;
+        hub.send("media", m);
+      }
+    }, 150);
+  }
   // preClose: open event streams would otherwise keep server.close() waiting forever.
   app.addHook("preClose", async () => {
+    media.closeStreams();
+    clearTimeout(mediaTimer);
     infra.stop();
     live.stop();
     clearInterval(poll);
@@ -137,7 +156,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   app.decorateRequest("device", null);
   app.addHook("onRequest", async (req, reply) => {
-    req.device = auth.authenticate(readCookie(req, COOKIE));
+    // Browsers use the cookie; the Android companion sends its credential as a bearer token.
+    const bearer = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
+    req.device = auth.authenticate(bearer ?? readCookie(req, COOKIE));
     // State-changing requests must come from this app: a custom header (forces a CORS preflight that is never
     // granted) and, when the browser sends one, a same-origin Origin. Together with SameSite=Strict this stops CSRF.
     if (req.method !== "GET" && req.method !== "HEAD" && req.url.startsWith("/api/")) {
@@ -167,6 +188,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     if (err instanceof HaError) return reply.code(err.status).send({ error: err.message });
     if (err instanceof PairingError) return reply.code(err.status).send({ error: err.message });
     if (err instanceof InfraError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof MediaError) return reply.code(err.status).send({ error: err.message });
     const code = err.statusCode && err.statusCode < 500 ? err.statusCode : 500;
     if (code === 500) app.log.error({ err: err.message }, "unhandled error");
     return reply.code(code).send({ error: code === 500 ? "internal error" : err.message });
@@ -270,6 +292,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       { event: "config", data: config.get() },
       { event: "ha", data: await ha.status() },
       { event: "infra", data: { devices: infra.snapshot() } },
+      { event: "media", data: await media.payload() },
     ];
     if (!hub.add(reply.raw, initial)) reply.raw.writeHead(503, { "Content-Type": "application/json" }).end('{"error":"too many streams"}');
   });
@@ -277,10 +300,14 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   // Pairing and device management.
   app.get("/api/auth/me", async (req) => ({ device: req.device }));
   app.post("/api/auth/pair", async (req, reply) => {
-    const b = z.object({ code: z.string().trim().regex(/^\d{4}\s?\d{4}$/, "8 digits"), name: z.string().trim().min(1).max(40) }).parse(req.body);
+    const b = z
+      .object({ code: z.string().trim().regex(/^\d{4}\s?\d{4}$/, "8 digits"), name: z.string().trim().min(1).max(40), client: z.enum(["browser", "companion"]).default("browser") })
+      .parse(req.body);
     const { device, token } = await auth.pair(b.code, b.name);
+    app.log.info({ device: device.id, role: device.role, client: b.client }, "device paired");
+    // Apps keep the credential themselves (bearer token); browsers get an httpOnly cookie and never see it.
+    if (b.client === "companion") return { device, token };
     reply.header("Set-Cookie", deviceCookie(req, token, COOKIE_MAX_AGE));
-    app.log.info({ device: device.id, role: device.role }, "display paired");
     return { device };
   });
   app.post("/api/auth/unpair", { preHandler: need("control") }, async (req, reply) => {
@@ -350,6 +377,33 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const { service } = z.object({ service: z.string().max(64) }).parse(req.body);
     await infra.restart((req.params as { id: string }).id, service);
     return { ok: true };
+  });
+
+  // Media: Home Assistant players + Android companions.
+  app.get("/api/media", async () => media.payload());
+  app.get("/api/media/art/:id", async (req, reply) => {
+    const art = await media.art(decodeURIComponent((req.params as { id: string }).id)).catch(() => null);
+    if (!art) return reply.code(404).send({ error: "no artwork" });
+    return reply.header("Content-Type", art.mime).header("Cache-Control", "private, max-age=86400").send(art.data);
+  });
+  app.post("/api/media/command", { preHandler: need("control") }, async (req) => {
+    const body = z
+      .union([
+        z.object({ sourceId: z.string().max(200), action: z.enum(["play", "pause", "toggle", "next", "previous"]) }),
+        z.object({ sourceId: z.string().max(200), action: z.enum(["seek", "volume"]), value: z.number() }),
+      ])
+      .parse(req.body);
+    await media.command(body);
+    if (!live.isConnected) pushMedia();
+    return { ok: true };
+  });
+  app.post("/api/media/companion/state", { preHandler: need("control"), bodyLimit: 1_200_000 }, async (req) => {
+    media.report(req.device!.id, req.device!.name, req.body);
+    return { ok: true };
+  });
+  app.get("/api/media/companion/commands", { preHandler: need("control") }, async (req, reply) => {
+    reply.hijack();
+    media.attach(req.device!.id, reply.raw);
   });
 
   // Energy (Home Assistant sensors + statistics).

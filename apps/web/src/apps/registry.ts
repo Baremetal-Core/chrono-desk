@@ -1,7 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import type { SharedConfig } from "@chrono-desk/shared";
 import type { Key } from "../i18n";
-import { IconCalendar, IconClock, IconEnergy, IconHome, IconServers, IconSettings, IconSystem, IconWeather } from "../ui/icons";
+import { IconCalendar, IconClock, IconEnergy, IconHome, IconPlay, IconServers, IconSettings, IconSystem, IconWeather } from "../ui/icons";
 
 export type AppId = SharedConfig["appOrder"][number];
 
@@ -20,6 +20,7 @@ export const APPS: Record<AppId, AppDef> = {
   weather: { id: "weather", nameKey: "appWeather", Icon: IconWeather, accent: ["#38bdf8", "#4f46e5"], component: lazy(() => import("./weather/WeatherApp")) },
   calendar: { id: "calendar", nameKey: "appCalendar", Icon: IconCalendar, accent: ["#f472b6", "#a855f7"], component: lazy(() => import("./calendar/CalendarApp")) },
   home: { id: "home", nameKey: "appHome", Icon: IconHome, accent: ["#34d399", "#0ea5a4"], component: lazy(() => import("./home/HomeApp")) },
+  media: { id: "media", nameKey: "appMedia", Icon: IconPlay, accent: ["#d7a9c1", "#7c5c9e"], component: lazy(() => import("./media/MediaApp")) },
   infra: { id: "infra", nameKey: "appInfra", Icon: IconServers, accent: ["#83c6a0", "#2f7a5a"], component: lazy(() => import("./infra/InfraApp")) },
   energy: { id: "energy", nameKey: "appEnergy", Icon: IconEnergy, accent: ["#f5cd7c", "#d9822b"], component: lazy(() => import("./energy/EnergyApp")) },
   system: { id: "system", nameKey: "appSystem", Icon: IconSystem, accent: ["#94a3b8", "#475569"], component: lazy(() => import("./system/SystemApp")) },

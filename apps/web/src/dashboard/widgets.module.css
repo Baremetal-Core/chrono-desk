@@ -209,6 +209,7 @@
   align-items: center;
 }
 .art {
+  overflow: hidden;
   flex: none;
   height: min(100cqh, 42cqw);
   aspect-ratio: 1;
@@ -218,6 +219,12 @@
   color: rgba(255, 255, 255, 0.85);
   background: linear-gradient(145deg, var(--art-a), var(--art-b));
   box-shadow: 0 12px 32px color-mix(in srgb, var(--art-b) 45%, transparent);
+}
+.art img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
 }
 .mediaInfo {
   min-width: 0;

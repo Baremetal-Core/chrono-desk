@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType } from "react";
-import type { EnergyPayload, WeatherPayload, WidgetType } from "@chrono-desk/shared";
+import type { EnergyPayload, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
   CalendarClock,
@@ -38,6 +38,7 @@ import { useEffective } from "../settings/effective";
 import { useWeather } from "../settings/useWeather";
 import { useCalendarEvents } from "../settings/useCalendar";
 import { useEnergy } from "../settings/useEnergy";
+import { useArtAccent, useMediaCommand, usePosition } from "../settings/useMedia";
 import { kwhText, moneyText, wattText } from "../core/units";
 import { WeatherGlyph } from "../ui/icons";
 import { mockEvents, mockHome, mockMedia, mockServers, mockWeather, type MediaInfo } from "./mock";
@@ -219,25 +220,85 @@ function WeatherView({ data }: WidgetViewProps<WeatherPayload>) {
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${pad2(Math.floor(sec % 60))}`;
 
-function useMediaData(mock: MockScenario | null): WidgetState<MediaInfo | null> {
+type MediaData = { kind: "mock"; info: MediaInfo | null } | { kind: "live"; active: MediaState | null };
+
+function useMediaData(mock: MockScenario | null): WidgetState<MediaData> {
   const t = useT();
+  const { media } = useLive();
   if (mock === "offline") return { status: "error", message: t("mediaProviderDown") };
-  if (mock) return { status: "ready", data: mockMedia(mock) };
-  // Media providers (Home Assistant, Android companion…) arrive in milestone #12.
-  return { status: "empty", message: t("dashboardNoMedia") };
+  if (mock) return { status: "ready", data: { kind: "mock", info: mockMedia(mock) } };
+  if (!media) return { status: "loading" };
+  if (!media.sources.length && !media.active) return { status: "empty", message: t("dashboardNoMedia"), action: { label: "appSettings", app: "settings" } };
+  return { status: "ready", data: { kind: "live", active: media.active } };
 }
 
-function MediaView({ data }: WidgetViewProps<MediaInfo | null>) {
+function MediaIdle() {
+  const t = useT();
+  return (
+    <div className={s.mediaIdle}>
+      <Music2 size={28} />
+      <span>{t("mediaIdle")}</span>
+    </div>
+  );
+}
+
+function Progress({ m }: { m: MediaState }) {
+  const pos = usePosition(m);
+  if (m.durationSec == null || pos == null) return null;
+  return (
+    <div className={s.progressRow}>
+      <span>{mmss(pos)}</span>
+      <div className={s.progress}>
+        <i style={{ width: `${(pos / m.durationSec) * 100}%` }} />
+      </div>
+      <span>{mmss(m.durationSec)}</span>
+    </div>
+  );
+}
+
+function LiveMedia({ m }: { m: MediaState }) {
+  const t = useT();
+  const { can } = useAuth();
+  const { send, busy } = useMediaCommand();
+  const accent = useArtAccent(m.artUrl) ?? ["#D7A9C1", "#7C5C9E"];
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const control = can("control");
+  const c = m.capabilities;
+  return (
+    <div className={s.media} style={{ "--art-a": accent[0], "--art-b": accent[1] } as React.CSSProperties}>
+      <div className={s.art}>{m.artUrl ? <img src={m.artUrl} alt="" /> : <Music2 size={40} />}</div>
+      <div className={s.mediaInfo}>
+        <span className={s.source}>{m.source}</span>
+        <div className={s.track}>{m.title ?? "—"}</div>
+        <div className={s.muted}>{[m.artist, m.album].filter(Boolean).join(" · ")}</div>
+        <Progress m={m} />
+        {control && (
+          <div className={s.controls} onClick={stop} onPointerDown={stop}>
+            <button disabled={!c.previous || busy} onClick={() => void send({ sourceId: m.id, action: "previous" })} aria-label={t("mediaPrev")}>
+              <SkipBack size={22} />
+            </button>
+            <button className={s.play} disabled={busy || !(m.status === "playing" ? c.pause : c.play)} onClick={() => void send({ sourceId: m.id, action: "toggle" })} aria-label={t("mediaPlayPause")}>
+              {m.status === "playing" ? <Pause size={24} /> : <Play size={24} />}
+            </button>
+            <button disabled={!c.next || busy} onClick={() => void send({ sourceId: m.id, action: "next" })} aria-label={t("mediaNext")}>
+              <SkipForward size={22} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MediaView({ data }: WidgetViewProps<MediaData>) {
+  if (data.kind === "live") return data.active ? <LiveMedia m={data.active} /> : <MediaIdle />;
+  return <MockMedia data={data.info} />;
+}
+
+function MockMedia({ data }: { data: MediaInfo | null }) {
   const t = useT();
   const [playing, setPlaying] = useState(data?.playing ?? false);
-  if (!data) {
-    return (
-      <div className={s.mediaIdle}>
-        <Music2 size={28} />
-        <span>{t("mediaIdle")}</span>
-      </div>
-    );
-  }
+  if (!data) return <MediaIdle />;
   const pos = data.positionSec ?? 0;
   const dur = data.durationSec;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -475,6 +536,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     sizes: [4, 5, 6, 12],
     rowWeight: 1,
     minHeight: 220,
+    app: "media",
     options: z.object({ source: z.enum(["auto", "android-companion", "home-assistant", "browser", "mock"]).default("auto") }),
     useData: useMediaData,
     View: MediaView,

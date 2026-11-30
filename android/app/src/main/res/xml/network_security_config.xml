@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chrono Desk uses Caddy's internal CA. Its root certificate is installed in the user store on the phone (see
+     docs/TRUST-CERTIFICATE.md); apps ignore user CAs unless they opt in, so this app trusts them too. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

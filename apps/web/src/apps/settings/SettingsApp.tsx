@@ -17,7 +17,7 @@ import { AnimationPreview } from "./Preview";
 import { IconEye, IconEyeOff } from "../../ui/icons";
 import styles from "./Settings.module.css";
 
-type Tab = "display" | "animation" | "time" | "power" | "weather" | "calendar" | "home" | "servers" | "energy" | "apps" | "devices" | "about";
+type Tab = "display" | "animation" | "time" | "power" | "weather" | "calendar" | "home" | "media" | "servers" | "energy" | "apps" | "devices" | "about";
 const TABS: { id: Tab; key: Key }[] = [
   { id: "display", key: "sectionDisplay" },
   { id: "animation", key: "sectionAnimation" },
@@ -26,6 +26,7 @@ const TABS: { id: Tab; key: Key }[] = [
   { id: "weather", key: "sectionWeather" },
   { id: "calendar", key: "sectionCalendar" },
   { id: "home", key: "sectionHome" },
+  { id: "media", key: "sectionMedia" },
   { id: "servers", key: "sectionServers" },
   { id: "energy", key: "sectionEnergy" },
   { id: "apps", key: "sectionLauncher" },
@@ -521,6 +522,45 @@ function ServersSettings() {
   );
 }
 
+/** Media sources (shared): Home Assistant media players and the Android companion. */
+function MediaSettings() {
+  const t = useT();
+  const { config, save } = useShared();
+  const [chosen, setChosen] = useState<string[]>(config.media.haEntities);
+  const [companion, setCompanion] = useState(config.media.companion);
+  const [players, setPlayers] = useState<HaEntity[] | null>(null);
+  const act = useAction();
+  const load = () => void act.run(async () => setPlayers((await api<HaEntity[]>("/api/ha/entities")).filter((e) => e.domain === "media_player")));
+  const flip = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < 8 ? [...c, id] : c));
+  const list = players ?? chosen.map((id) => ({ id, name: id, domain: "media_player", state: "" }));
+  return (
+    <>
+      <Row label={t("mediaHaPlayers")} hint={`${chosen.length}/8`} scope="shared">
+        <Button onClick={load}>{t("mediaLoadPlayers")}</Button>
+      </Row>
+      {list.length > 0 && (
+        <div className={styles.entities}>
+          {list.map((e) => (
+            <button key={e.id} className={chosen.includes(e.id) ? styles.chipOn : ""} onClick={() => flip(e.id)}>
+              {e.name} <small>{e.id}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      <Row label={t("mediaCompanion")} scope="shared">
+        <Toggle value={companion} onChange={setCompanion} />
+      </Row>
+      <div className={styles.note}>{t("mediaCompanionHint")}</div>
+      <Row label="">
+        <Button primary onClick={() => void act.run(() => save({ media: { haEntities: chosen, companion } }))}>
+          {t("save")}
+        </Button>
+      </Row>
+      {act.msg && <div className={styles.toast}>{act.msg}</div>}
+    </>
+  );
+}
+
 /** Energy sensors and tariff (shared). Cost is always shown as an estimate. */
 function EnergySettings() {
   const t = useT();
@@ -655,7 +695,7 @@ function Apps() {
     if (perDevice) setDevice({ appOrder: o });
     else void act.run(() => save({ appOrder: o }));
   };
-  const names: Record<string, Key> = { clock: "appClock", weather: "appWeather", calendar: "appCalendar", home: "appHome", infra: "appInfra", energy: "appEnergy", system: "appSystem", settings: "appSettings" };
+  const names: Record<string, Key> = { clock: "appClock", weather: "appWeather", calendar: "appCalendar", home: "appHome", media: "appMedia", infra: "appInfra", energy: "appEnergy", system: "appSystem", settings: "appSettings" };
   return (
     <>
       <Row label={t("appOrder")} scope={perDevice ? "device" : "shared"}>
@@ -702,7 +742,7 @@ function About() {
   );
 }
 
-const VIEWS: Record<Tab, () => ReactNode> = { display: Display, animation: Animation, time: TimeLang, power: Power, weather: WeatherSettings, calendar: CalendarSettings, home: HomeSettings, servers: ServersSettings, energy: EnergySettings, apps: Apps, devices: DevicesSettings, about: About };
+const VIEWS: Record<Tab, () => ReactNode> = { display: Display, animation: Animation, time: TimeLang, power: Power, weather: WeatherSettings, calendar: CalendarSettings, home: HomeSettings, media: MediaSettings, servers: ServersSettings, energy: EnergySettings, apps: Apps, devices: DevicesSettings, about: About };
 
 export default function SettingsApp() {
   const t = useT();

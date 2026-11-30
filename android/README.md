@@ -1,0 +1,40 @@
+# Chrono Desk Companion (Android)
+
+Shows what the phone is playing (Spotify, YouTube Music, podcasts… any app with a media session) on the Chrono
+Desk dashboard and lets the display control it. Built for the Galaxy Note 20 that runs the display in DeX, but
+works on any Android 8+ phone on the same network.
+
+**Status:** compiles in CI (`.github/workflows/android.yml`, artifact `chrono-desk-companion-debug`). Not yet
+tested on a device.
+
+## How it works
+
+- `MediaBridge` is a `NotificationListenerService`. Android requires notification access to call
+  `MediaSessionManager.getActiveSessions`; the app ignores notifications themselves and reads only media
+  sessions: title, artist, album, artwork (scaled to 320 px), position, duration, supported actions, volume.
+- It posts all sessions to `POST /api/media/companion/state` (debounced, plus a 30 s heartbeat) and keeps
+  `GET /api/media/companion/commands` (Server-Sent Events) open; commands (`play`, `pause`, `toggle`, `next`,
+  `previous`, `seek`, `volume`) go to that app's `MediaController.TransportControls`.
+- Authentication: a one-time pairing code gives the app its own revocable credential (bearer token; the server
+  stores only a hash). Revoke it in Settings › Devices & access like any display.
+- HTTPS with Caddy's internal CA: the app trusts user-installed CAs (`network_security_config.xml`), so install
+  the Chrono Desk root certificate on the phone first (docs/TRUST-CERTIFICATE.md).
+
+## Install
+
+1. Download the APK from the latest "Android companion" workflow run (Actions › artifacts), or build it:
+   `gradle -p android assembleDebug` (JDK 17 + Android SDK; Android Studio works too).
+2. Install it (allow "install unknown apps" for your browser/file manager).
+3. On an admin display: Settings › Devices & access › Create pairing code (role *Control*), or on the server
+   `sudo scripts/pair.sh --role control`.
+4. Open the app, enter `https://<your server>`, the phone's name and the code, tap **Pair**.
+5. Tap **Grant notification access**, enable *Chrono Desk Companion*.
+6. Samsung: Settings › Apps › Chrono Desk Companion › Battery › **Unrestricted**, otherwise One UI may stop the
+   listener in the background.
+
+## Limits
+
+- Apps without a media session (some browsers' web players) are not visible.
+- Artwork and position are whatever the app publishes; some apps omit duration (then no seek bar).
+- If notification access is revoked or the app is force-stopped, the phone stops reporting and Chrono Desk drops
+  it after 3 minutes; the rest of the dashboard is unaffected.

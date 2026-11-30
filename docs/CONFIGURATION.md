@@ -38,6 +38,8 @@ Unknown/missing keys take defaults; an unreadable file falls back to defaults.
 | `appOrder` | array of `clock`, `weather`, `calendar`, `home`, `infra`, `energy`, `system`, `settings` | all, in that order | Launcher order (apps added by newer versions are appended automatically) |
 | `infra.showHost` | boolean | `true` | Show the Chrono Desk server itself in Infrastructure |
 | `infra.devices[]` | ≤ 12 machines | `[]` | `id`, `name`, `kind` (`pi`/`board`/`server`/`workstation`), `host` + `tcpPort` (reachability), `healthUrl`, `metrics` (`provider`: `none`/`agent`/`prometheus`/`ha`, `url`, HA `cpuEntity`/`memEntity`/`tempEntity`), `powerEntity` (HA entity whose `off` confirms "powered off"), `wol` (`mac`, `broadcast`, `port` 9), `managementUrl`, `services` (restartable via the agent). Edited only through `PUT /api/infra/config` |
+| `media.haEntities` | `media_player.*` ≤ 8 | `[]` | Home Assistant players used as media sources (Spotify via HA's Spotify integration, Cast, TVs…) |
+| `media.companion` | boolean | `true` | Accept now-playing from paired Android companions |
 | `energy` | object | none | `powerEntity` (W/kW), `energyEntity` (kWh, `state_class: total_increasing`), `currency` (ISO 4217), `tariff` (`none`/`flat`/`tiered`), `flatPrice`, `tiers` (`[{upTo, price}]`, cumulative monthly kWh, last `upTo: null`), `vatPercent` |
 | `showLunar` | boolean | `true` | Show the lunar calendar |
 | `showHolidays` | boolean | `true` | Show holidays |
@@ -83,7 +85,7 @@ below is `http://127.0.0.1:8080`.
 | POST | `/api/ha/action` | `{entityId, action, value?}`: `toggle`, `turn_on`, `turn_off`, `brightness` (1–100, dimmable lights), `set_temperature` (within the device's min/max), `hvac_mode` (one of its modes) (**control**) | `{ok:true}` = accepted by HA; the confirmed state arrives as a state change; 400 if not supported |
 | GET | `/api/stream` | Server-Sent Events: `config` (shared config) and `ha` (`HaStatus`) on connect and on every change; comment ping every 25 s | `text/event-stream` |
 | GET | `/api/auth/me` | This display's pairing | `{device: PairedDevice \| null}` |
-| POST | `/api/auth/pair` | `{code: "1234 5678", name}` → sets the `cd_device` cookie | `{device}`; 401 wrong/expired; 429 too many attempts |
+| POST | `/api/auth/pair` | `{code: "1234 5678", name, client?}` → sets the `cd_device` cookie (`client: "companion"`: returns `{device, token}` for apps instead) | `{device}`; 401 wrong/expired; 429 too many attempts |
 | POST | `/api/auth/unpair` | Forget this display (**control**) | `{ok:true}` |
 | GET | `/api/auth/devices` | Paired displays (**admin**; never includes credentials) | `PairedDevice[]` |
 | PATCH | `/api/auth/devices/:id` | `{name?, role?}` (**admin**; the last admin cannot be demoted) | `PairedDevice` |
@@ -97,6 +99,11 @@ below is `http://127.0.0.1:8080`.
 | POST | `/api/infra/refresh` | `{id?}` re-check now (**control**) | `InfraPayload` |
 | POST | `/api/infra/:id/wake` | Wake-on-LAN from the server (3 magic packets) (**control**) | `{ok:true}`; 400 without a MAC |
 | POST | `/api/infra/:id/restart` | `{service}` via the agent; both allow-lists must contain it (**admin**, UI asks to confirm) | `{ok:true}`; 403 not allowed; 502 agent error |
+| GET | `/api/media` | Media sources and the active one (also SSE `media`) | `MediaPayload` |
+| GET | `/api/media/art/:id` | Artwork through the server (HA images fetched with the server token; external CDN URLs without it) | image; 404 |
+| POST | `/api/media/command` | `{sourceId, action, value?}`: `play`, `pause`, `toggle`, `next`, `previous`, `seek` (s), `volume` (0–1), only if the source reports the capability (**control**) | `{ok:true}`; 400 unsupported; 409 phone offline |
+| POST | `/api/media/companion/state` | Android companion: all sessions of the phone, artwork as base64 ≤ 400 kB (**control**, bearer token) | `{ok:true}` |
+| GET | `/api/media/companion/commands` | Android companion: SSE stream of `command` events (**control**, bearer token) | `text/event-stream` |
 | GET | `/api/energy` | Power (measured), today / month / 31 days (HA statistics), estimated costs | `EnergyPayload` |
 | GET | `/api/system` | Host stats (CPU % since the previous call, memory from `MemAvailable`) | `SystemStatus` |
 

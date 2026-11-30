@@ -9,7 +9,7 @@ The existing application remains the baseline; optional integrations must not pr
 | Live core integrations | [#9](https://github.com/Baremetal-Core/chrono-desk/issues/9) | Done (real HA calendars untested) | Real clock, calendar and weather; extended forecast; compatible settings and offline behavior |
 | Authentication and Home Assistant | [#10](https://github.com/Baremetal-Core/chrono-desk/issues/10) | Done (real HA + Note 20 pairing untested) | Authenticated and authorized controls, real-time HA updates, protected secrets and tested failures |
 | Infrastructure and energy | [#11](https://github.com/Baremetal-Core/chrono-desk/issues/11) | Done (real machines/HA energy untested; MQTT not implemented) | Configurable providers, safe actions, meaningful unknown states, energy and tariff views |
-| Media providers | [#12](https://github.com/Baremetal-Core/chrono-desk/issues/12) | Not started | Capability-aware providers and controls; Android companion feasibility evaluated |
+| Media providers | [#12](https://github.com/Baremetal-Core/chrono-desk/issues/12) | Done (companion compiles in CI; not tested on a phone) | Capability-aware providers and controls; Android companion feasibility evaluated |
 | Customization and modes | [#13](https://github.com/Baremetal-Core/chrono-desk/issues/13) | Not started | Layout profiles, themes, optional automatic modes, compact and immersive faces |
 | Reliability and deployment | [#14](https://github.com/Baremetal-Core/chrono-desk/issues/14) | Not started | Reconnection, security, documentation, physical DeX profiling and soak verified |
 
@@ -109,6 +109,23 @@ faces and DeX verification respectively.
   (hand-checked tiered cost); layout re-checked at 1920×1080, 1280×800, 390×844.
 - Not done / not verified: MQTT provider (not implemented), real BeagleBone/OptiPlex/Ryzen, Wake-on-LAN on real
   hardware, energy against the real Home Assistant.
+
+### #12 Media providers and Android companion — done
+
+- Feasibility: browsers cannot read system-wide playback → no browser provider (documented). Spotify through
+  Home Assistant's Spotify integration (no extra OAuth app). Android companion feasible with notification access
+  + MediaSessionManager; built here as a dependency-free Kotlin app, compiled in CI (aarch64 host cannot run the
+  Android build tools), not yet run on a device.
+- Server `media.ts`: HA `media_player` sources (capabilities from the feature bitmask), companion reports and
+  relayed commands, active-source selection, artwork proxy (token only for HA's own URLs), SSE `media`,
+  capability-checked `POST /api/media/command`; companions pair with `client: "companion"` and use a bearer token.
+- UI: live Now Playing card (art-derived accent, extrapolated progress, controls for Control displays), Media
+  mode app (large artwork, blurred backdrop, seek, volume, source switcher), Settings → Media sources, dock entry.
+- Evidence: 36 server tests (+4 media: mapping, arbitration, HA commands, art proxy token isolation, companion
+  pairing/report/cover reset/command relay/validation) and 41 web tests (+position extrapolation); end-to-end
+  against a fake HA speaker with proxied artwork and a simulated phone report; screenshots of card and Media mode;
+  UI play/pause confirmed by the fake HA over WebSocket.
+- Not verified: the companion on the Note 20 (One UI battery restrictions, real apps' metadata), real Spotify via HA.
 
 ## Dependencies and safeguards
 

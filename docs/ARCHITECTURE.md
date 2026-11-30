@@ -86,6 +86,18 @@ broadcast), never from a browser. Service restarts go to the agent and need both
 a confirmation. `energy.ts` reads power live and kWh from Home Assistant's long-term statistics over the existing
 WebSocket (request/response calls in `ha-live.ts`), and estimates cost with a pure flat/tiered tariff function.
 
+## Media
+
+`media.ts` merges sources: Home Assistant `media_player` entities (state, metadata, position, feature bitmask →
+capabilities) and Android companions (each phone posts all its sessions; commands go back over the phone's own SSE
+stream). The active source is whatever is playing, else the latest paused one. Artwork is always served by the
+Chrono Desk server, so HA URLs and tokens never reach a display, and a new track never shows the previous cover.
+Displays extrapolate the position between reports. A browser cannot read other apps' playback (the Media Session
+API only describes the page's own media), so there is no "browser" provider; Spotify is covered through Home
+Assistant's Spotify integration instead of a separate OAuth app. The companion (`android/`) is a dependency-free
+Kotlin app: `NotificationListenerService` + `MediaSessionManager`, notification contents ignored, paired with
+its own revocable credential; CI builds it.
+
 ## Security notes
 
 * The HA token is write-only through the API and absent from every response and log.

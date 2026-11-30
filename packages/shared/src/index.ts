@@ -9,7 +9,7 @@ export const HaCustomSchema = z.object({
   icon: z.enum(HA_ICONS).optional(),
 });
 
-export const APP_IDS = ["clock", "weather", "calendar", "home", "infra", "energy", "system", "settings"] as const;
+export const APP_IDS = ["clock", "weather", "calendar", "home", "media", "infra", "energy", "system", "settings"] as const;
 export type AppIdShared = (typeof APP_IDS)[number];
 
 const httpUrl = z
@@ -102,6 +102,14 @@ export const SharedConfigSchema = z.object({
     .transform((o) => [...new Set(o), ...APP_IDS.filter((id) => !o.includes(id))]),
   infra: InfraConfigSchema.default({}),
   energy: EnergyConfigSchema.default({}),
+  media: z
+    .object({
+      /** Home Assistant media_player entities used as sources (Spotify, Cast, TVs…). */
+      haEntities: z.array(z.string().regex(/^media_player\.[a-z0-9_]+$/)).max(8).default([]),
+      /** Accept now-playing from paired Android companions. */
+      companion: z.boolean().default(true),
+    })
+    .default({}),
   showLunar: z.boolean().default(true),
   showHolidays: z.boolean().default(true),
   /** Home Assistant calendar entities shown as upcoming events (optional; needs Home Assistant). */
@@ -340,6 +348,47 @@ export interface EnergyPayload {
   monthCost: number | null;
   fetchedAt: number;
 }
+
+export interface MediaCapabilities {
+  play: boolean;
+  pause: boolean;
+  next: boolean;
+  previous: boolean;
+  seek: boolean;
+  volume: boolean;
+}
+/** One media source as reported by its provider. Times are epoch ms; null = not reported. */
+export interface MediaState {
+  /** Stable id, e.g. "ha:media_player.spotify" or "android:<device>:<package>". */
+  id: string;
+  provider: "home-assistant" | "android";
+  /** App or device name ("Spotify", "YouTube Music", "Living room TV"). */
+  source: string;
+  status: "playing" | "paused" | "idle" | "off";
+  title: string | null;
+  artist: string | null;
+  album: string | null;
+  /** Server-proxied artwork URL (same origin), changes when the track changes. */
+  artUrl: string | null;
+  durationSec: number | null;
+  /** Position at `positionAt`; displays extrapolate while playing. */
+  positionSec: number | null;
+  positionAt: number | null;
+  volume: number | null; // 0..1
+  capabilities: MediaCapabilities;
+  updatedAt: number;
+}
+/** GET /api/media (also pushed as SSE "media"). */
+export interface MediaPayload {
+  /** The source to show: playing beats paused, then the most recent change. */
+  active: MediaState | null;
+  sources: MediaState[];
+}
+/** POST /api/media/command */
+export type MediaCommand =
+  | { sourceId: string; action: "play" | "pause" | "toggle" | "next" | "previous" }
+  | { sourceId: string; action: "seek"; value: number }
+  | { sourceId: string; action: "volume"; value: number };
 
 /** GET /api/health */
 export interface Health {
