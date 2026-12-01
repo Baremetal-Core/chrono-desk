@@ -633,6 +633,7 @@ function LayoutSettings() {
   };
   const hidden = WIDGET_TYPES.filter((type) => !layout.some((w) => w.type === type));
   const clock = layout.find((w) => w.type === "clock");
+  const energyW = layout.find((w) => w.type === "energy");
   return (
     <>
       <Row label={t("sectionLayout")} scope={perDevice ? "device" : "shared"}>
@@ -686,6 +687,18 @@ function LayoutSettings() {
               { value: "analog", label: t("faceAnalog") },
               { value: "nixie", label: t("faceNixie") },
               { value: "mix", label: t("faceMix") },
+            ]}
+          />
+        </Row>
+      )}
+      {energyW && (
+        <Row label={t("energyWidgetChart")}>
+          <Segmented<string>
+            value={String((energyW.options as { chart?: string }).chart ?? "day")}
+            onChange={(chart) => commit(layout.map((x) => (x.id === energyW.id ? { ...x, options: { ...x.options, chart } } : x)))}
+            options={[
+              { value: "hour", label: t("byHour") },
+              { value: "day", label: t("byDay") },
             ]}
           />
         </Row>

@@ -74,7 +74,7 @@ const kwhShort = (v: number) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? v.to
  * Bars split in two parts (bottom `a`, top `b`); slots without data stay empty. With `values`, each bar carries its
  * total above it (`valueClass` lets a card hide them when the bars get too thin).
  */
-export function StackedBars({ items, colors, height = 260, labels = true, values = false, valueClass, fontSize = 14 }: { items: StackItem[]; colors: [string, string]; height?: number | string; labels?: boolean; values?: boolean; valueClass?: string; fontSize?: number }) {
+export function StackedBars({ items, colors, height = 260, labels = true, values = false, valueClass, fontSize = 14, selected, onSelect }: { items: StackItem[]; colors: [string, string]; height?: number | string; labels?: boolean; values?: boolean; valueClass?: string; fontSize?: number; selected?: number; onSelect?: (i: number) => void }) {
   const max = Math.max(...items.map((i) => (i.a ?? 0) + (i.b ?? 0)), 0) || 1;
   return (
     <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height }}>
@@ -83,7 +83,12 @@ export function StackedBars({ items, colors, height = 260, labels = true, values
         const b = it.b ?? 0;
         const total = it.a == null && it.b == null ? null : a + b;
         return (
-          <div key={i} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }} title={`${it.label}: ${(a + b).toFixed(2)} kWh`}>
+          <div
+            key={i}
+            style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end", cursor: onSelect ? "pointer" : undefined, opacity: selected == null || selected === i ? 1 : 0.45, transition: "opacity 0.15s" }}
+            title={`${it.label}: ${(a + b).toFixed(2)} kWh`}
+            onClick={onSelect && ((e) => (e.stopPropagation(), onSelect(i)))}
+          >
             {values && total != null && (
               <span className={valueClass} style={{ fontSize, fontWeight: 600, lineHeight: 1, whiteSpace: "nowrap", color: "var(--md-text-2)", fontVariantNumeric: "tabular-nums" }}>
                 {kwhShort(total)}

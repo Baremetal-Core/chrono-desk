@@ -267,6 +267,9 @@ Eighth feedback round:
 - **Energy views by hour / day / month** with kWh above each bar and a period total. Local samples (now also hourly,
   72 h kept; days kept ~13 months) are merged with Home Assistant's own hourly / monthly statistics of the month and
   AC sensors; the month sensors are authoritative for this and last month. Fixed bars under 1 kWh rendering part-empty.
+- **Energy card chart** is configurable (Settings › Dashboard layout › Energy chart: Hour = last 24 h, Day = last
+  14 days). No numbers on the bars; a value line above the chart shows the selected bar (latest by default, tap any bar)
+  with its AC share.
 
 ## Dependencies and safeguards
 

@@ -58,7 +58,7 @@ import { useLive } from "../settings/live";
 import { useHaCommands } from "../settings/useHaCommands";
 import { HomeTiles, isHomeTile } from "./HomeTiles";
 import { MediaPlayerSheet, SeekBar } from "./MediaControls";
-import { EnergyBadge, EnergyView, useEnergyData } from "./EnergyWidget";
+import { EnergyBadge, EnergyOptions, EnergyView, useEnergyData } from "./EnergyWidget";
 import s from "./widgets.module.css";
 
 export interface WidgetViewProps<T> {
@@ -680,7 +680,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     rowMin: 230,
     minHeight: 260,
     app: "energy",
-    options: z.object({}),
+    options: EnergyOptions,
     useData: useEnergyData,
     View: EnergyView,
     Badge: EnergyBadge,

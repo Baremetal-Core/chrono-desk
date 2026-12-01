@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { z } from "zod";
 import type { EnergyPayload } from "@chrono-desk/shared";
 import { Zap } from "lucide-react";
 import { useT } from "../i18n";
@@ -24,6 +26,7 @@ function mockEnergy(now: number, scenario: MockScenario): EnergyPayload {
     acTodayKwh: 3.1,
     acMonthKwh: scenario === "degraded" ? null : 96,
     daily: [],
+    hourly: Array.from({ length: 24 }, (_, i) => ({ key: new Date(now - (23 - i) * HOUR + 7 * HOUR).toISOString().slice(0, 13), totalKwh: 0.15 + ((i * 7) % 5) * 0.08, acKwh: i > 10 && i < 22 ? 0.1 + (i % 3) * 0.05 : 0.02 })),
     history: Array.from({ length: 14 }, (_, i) => ({ day: day(13 - i), totalKwh: 5 + ((i * 7) % 5) + (i % 3) * 0.8, acKwh: 2 + ((i * 5) % 4) * 0.7 })),
     currency: "VND",
     todayCost: 14_800,
@@ -73,13 +76,24 @@ function Stat({ label, kwh, cost, sub, tone, big }: { label: string; kwh: number
   );
 }
 
-/** This month vs last month, AC today, and the daily house/AC chart when there is room. */
-export function EnergyView({ data }: WidgetViewProps<EnergyPayload>) {
+export const EnergyOptions = z.object({ chart: z.enum(["day", "hour"]).default("day") });
+
+/** This month vs last month, AC today, and a house/AC chart (days or hours) with a tap-to-read value line. */
+export function EnergyView({ data, options }: WidgetViewProps<EnergyPayload>) {
   const t = useT();
   const c = useClockMinute();
+  const { chart } = EnergyOptions.catch({ chart: "day" }).parse(options ?? {});
+  const [pick, setPick] = useState<number | null>(null);
   const money = (v: number | null | undefined) => (v != null ? moneyText(v, data.currency, c.lang) : null);
   const delta = data.monthKwh != null && data.lastMonthKwh ? Math.round(((data.monthKwh - data.lastMonthKwh) / data.lastMonthKwh) * 100) : null;
-  const days = (data.history ?? []).filter((d) => d.totalKwh != null || d.acKwh != null).slice(-14);
+  const has = (d: { totalKwh: number | null; acKwh: number | null }) => d.totalKwh != null || d.acKwh != null;
+  const rows =
+    chart === "hour"
+      ? (data.hourly ?? []).filter(has).slice(-24).map((d) => ({ label: `${d.key.slice(11)}h`, when: `${d.key.slice(11)}:00`, total: d.totalKwh, ac: d.acKwh }))
+      : (data.history ?? []).filter(has).slice(-14).map((d) => ({ label: d.day.slice(8), when: `${d.day.slice(8)}/${d.day.slice(5, 7)}`, total: d.totalKwh, ac: d.acKwh }));
+  const sel = pick != null && pick < rows.length ? pick : rows.length - 1; // the latest bar until one is tapped
+  const r = rows[sel];
+  const short = (v: number | null) => (v == null ? "—" : v >= 10 ? Math.round(v) : v.toFixed(v >= 1 ? 1 : 2));
   return (
     <div className={s.energy}>
       <div className={s.grid}>
@@ -101,9 +115,20 @@ export function EnergyView({ data }: WidgetViewProps<EnergyPayload>) {
         <Stat label={t("energyLastMonth")} kwh={data.lastMonthKwh} cost={money(data.lastMonthCost)} tone="var(--md-text-2)" />
         {data.acTodayKwh !== undefined && <Stat label={t("acToday")} kwh={data.acTodayKwh} tone="#5aa8f2" />}
       </div>
-      {days.length > 0 && (
-        <div className={s.chart} aria-hidden>
-          <StackedBars items={days.map((d) => ({ label: d.day.slice(8), ...splitDay(d.totalKwh, d.acKwh) }))} colors={["#5aa8f2", "#b9a4f0"]} height="100%" labels values valueClass={s.val} fontSize={11} />
+      {rows.length > 0 && r && (
+        <div className={s.chartBox} data-noswipe>
+          <div className={s.readout}>
+            <span>{r.when}</span>
+            <b>{short(r.total)} kWh</b>
+            {r.ac != null && (
+              <span className={s.ac}>
+                <i /> {short(r.ac)}
+              </span>
+            )}
+          </div>
+          <div className={s.chart}>
+            <StackedBars items={rows.map((d) => ({ label: d.label, ...splitDay(d.total, d.ac) }))} colors={["#5aa8f2", "#b9a4f0"]} height="100%" labels={false} selected={sel} onSelect={setPick} />
+          </div>
         </div>
       )}
     </div>
