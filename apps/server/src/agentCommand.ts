@@ -1,3 +1,4 @@
+import { createSocket } from "node:dgram";
 import { get as httpGet } from "node:http";
 import { networkInterfaces } from "node:os";
 
@@ -29,13 +30,27 @@ export function caddyRootCaB64(adminUrl = process.env.CADDY_ADMIN ?? "http://127
 }
 
 /** This machine's LAN IPv4 (skipping loopback, Docker bridges and Tailscale), or null. */
-export function lanIp(): string | null {
-  for (const [name, addrs] of Object.entries(networkInterfaces())) {
-    if (/^(lo|docker|br-|veth|tailscale|virbr|cni|flannel)/.test(name)) continue;
-    const a = addrs?.find((x) => x.family === "IPv4" && !x.internal);
-    if (a) return a.address;
+export async function lanIp(): Promise<string | null> {
+  try {
+    for (const [name, addrs] of Object.entries(networkInterfaces())) {
+      if (/^(lo|docker|br-|veth|tailscale|virbr|cni|flannel)/.test(name)) continue;
+      const a = addrs?.find((x) => x.family === "IPv4" && !x.internal);
+      if (a) return a.address;
+    }
+    return null;
+  } catch {
+    // The systemd unit allows no AF_NETLINK, so listing interfaces fails there. Ask the kernel which source address
+    // it would use towards the internet instead (a connected UDP socket sends nothing).
+    return new Promise((resolve) => {
+      const sock = createSocket("udp4");
+      const done = (v: string | null) => (sock.close(), resolve(v));
+      sock.once("error", () => done(null));
+      sock.connect(53, "1.1.1.1", () => {
+        const a = sock.address().address;
+        done(a && a !== "0.0.0.0" && !a.startsWith("127.") ? a : null);
+      });
+    });
   }
-  return null;
 }
 
 /**

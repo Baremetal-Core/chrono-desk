@@ -431,7 +431,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const server = b.server ?? origin;
     const token = await secrets.newPushToken(id);
     const caB64 = await caddyRootCaB64();
-    return { token, command: agentRunCommand({ server, token, caB64, ip: b.ip ?? lanIp(), mapHost: !!b.ip }), caFound: !!caB64 };
+    return { token, command: agentRunCommand({ server, token, caB64, ip: b.ip ?? (await lanIp()), mapHost: !!b.ip }), caFound: !!caB64 };
   });
   app.post("/api/infra/refresh", { preHandler: need("control") }, async (req) => {
     const { id } = z.object({ id: z.string().max(32).optional() }).parse(req.body ?? {});
