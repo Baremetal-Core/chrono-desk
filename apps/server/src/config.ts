@@ -1,5 +1,8 @@
 import { mkdir, readFile, rename, writeFile, chmod } from "node:fs/promises";
 import path from "node:path";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+
+const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 import { SharedConfigSchema, defaultSharedConfig, type SharedConfig } from "@chrono-desk/shared";
 
 export async function writeAtomic(file: string, data: string, mode = 0o644): Promise<void> {
@@ -54,6 +57,8 @@ export class SecretStore {
   private readonly file: string;
   private token = "";
   private agents: Record<string, string> = {};
+  /** Push agents: SHA-256 of each machine's token (the token itself is shown once, never stored). */
+  private push: Record<string, string> = {};
 
   constructor(
     dataDir: string,
@@ -63,14 +68,16 @@ export class SecretStore {
   }
 
   async load(): Promise<void> {
-    const raw = (await readJson(this.file)) as { haToken?: unknown; agentTokens?: unknown } | undefined;
+    const raw = (await readJson(this.file)) as { haToken?: unknown; agentTokens?: unknown; pushTokens?: unknown } | undefined;
+    const p = raw?.pushTokens;
+    this.push = p && typeof p === "object" ? (Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v === "string")) as Record<string, string>) : {};
     this.token = typeof raw?.haToken === "string" ? raw.haToken : "";
     const a = raw?.agentTokens;
     this.agents = a && typeof a === "object" ? Object.fromEntries(Object.entries(a).filter(([, v]) => typeof v === "string")) as Record<string, string> : {};
   }
 
   private persist(): Promise<void> {
-    return writeAtomic(this.file, JSON.stringify({ haToken: this.token, agentTokens: this.agents }) + "\n", 0o600);
+    return writeAtomic(this.file, JSON.stringify({ haToken: this.token, agentTokens: this.agents, pushTokens: this.push }) + "\n", 0o600);
   }
 
   getHaToken(): string {
@@ -94,6 +101,28 @@ export class SecretStore {
     return !!this.agents[deviceId];
   }
 
+  /** New push-agent token for a machine (replaces the previous one, which stops working). */
+  async newPushToken(deviceId: string): Promise<string> {
+    const token = `cda_${randomBytes(24).toString("base64url")}`;
+    this.push = { ...this.push, [deviceId]: sha256(token) };
+    await this.persist();
+    return token;
+  }
+
+  pushTokenSet(deviceId: string): boolean {
+    return !!this.push[deviceId];
+  }
+
+  /** The machine a push token belongs to, or null (constant-time comparison of the hashes). */
+  pushDevice(token: string): string | null {
+    const h = Buffer.from(sha256(token), "hex");
+    for (const [id, v] of Object.entries(this.push)) {
+      const b = Buffer.from(v, "hex");
+      if (b.length === h.length && timingSafeEqual(b, h)) return id;
+    }
+    return null;
+  }
+
   /** Sets ("" clears) tokens and drops those of devices that no longer exist. */
   async setAgentTokens(patch: Record<string, string>, keep: string[]): Promise<void> {
     const next: Record<string, string> = {};
@@ -102,6 +131,7 @@ export class SecretStore {
       if (v) next[id] = v;
     }
     this.agents = next;
+    this.push = Object.fromEntries(Object.entries(this.push).filter(([id]) => keep.includes(id)));
     await this.persist();
   }
 }

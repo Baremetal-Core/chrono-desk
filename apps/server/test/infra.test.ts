@@ -1,5 +1,5 @@
 import { createSocket } from "node:dgram";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer as createHttp } from "node:http";
 import { createServer as createTcp } from "node:net";
 import { tmpdir } from "node:os";
@@ -308,5 +308,39 @@ describe("infrastructure service", () => {
   it("reports energy as not configured without sensors", async () => {
     app = await buildApp({ dataDir: dir });
     expect((await app.inject("/api/energy")).json()).toMatchObject({ configured: false, powerW: null, monthCost: null });
+  });
+});
+
+describe("push agents", () => {
+  it("accept reports only with the machine's own token and deliver queued restarts with the next report", async () => {
+    app = await buildApp({ dataDir: dir });
+    const admin = await pair(app, "admin");
+    const infra = { showHost: false, devices: [{ id: "nas", name: "NAS", kind: "server", host: "", tcpPort: null, metrics: { provider: "push" }, services: ["smbd"] }] };
+    expect((await app.inject({ method: "PUT", url: "/api/infra/config", headers: admin, payload: { infra } })).statusCode).toBe(200);
+    const control = await pair(app, "control");
+    expect((await app.inject({ method: "POST", url: "/api/infra/nas/agent-token", headers: control })).statusCode).toBe(403);
+    const { token } = (await app.inject({ method: "POST", url: "/api/infra/nas/agent-token", headers: admin })).json();
+    expect(token).toMatch(/^cda_/);
+
+    const report = (tok: string, body: unknown = { cpu: 21, mem: 40, disk: 55, tempC: 44, services: [{ name: "smbd", ok: true }] }) =>
+      app!.inject({ method: "POST", url: "/api/infra/agent/report", headers: { "x-chrono-desk": "1", authorization: `Bearer ${tok}` }, payload: body as object });
+    expect((await report("cda_wrong")).statusCode).toBe(401);
+    // The token is stored only as a hash.
+    expect(await readFile(path.join(dir, "secrets.json"), "utf8")).not.toContain(token);
+
+    const first = await report(token);
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toEqual({ restart: [], intervalSec: 15 });
+    const dev = (await app.inject("/api/infra")).json().devices[0];
+    expect(dev).toMatchObject({ id: "nas", status: "online", cpu: 21, mem: 40, tempC: 44 });
+
+    expect((await app.inject({ method: "POST", url: "/api/infra/nas/restart", headers: admin, payload: { service: "smbd" } })).statusCode).toBe(200);
+    expect((await report(token)).json().restart).toEqual(["smbd"]);
+    expect((await report(token)).json().restart).toEqual([]); // delivered once
+
+    // A new token replaces the old one.
+    const { token: t2 } = (await app.inject({ method: "POST", url: "/api/infra/nas/agent-token", headers: admin })).json();
+    expect((await report(token)).statusCode).toBe(401);
+    expect((await report(t2)).statusCode).toBe(200);
   });
 });

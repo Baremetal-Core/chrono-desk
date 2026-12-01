@@ -487,7 +487,7 @@ const newDevice = (n: number): InfraDeviceConfig => ({
   host: "",
   tcpPort: 22,
   healthUrl: "",
-  metrics: { provider: "none", url: "", cpuEntity: "", memEntity: "", tempEntity: "" },
+  metrics: { provider: "push", url: "", cpuEntity: "", memEntity: "", tempEntity: "" },
   powerEntity: "",
   wol: { mac: "", broadcast: "255.255.255.255", port: 9 },
   managementUrl: "",
@@ -502,7 +502,15 @@ function ServersSettings() {
   const [form, setForm] = useState<InfraForm | null>(null);
   const [tokenSet, setTokenSet] = useState<Record<string, boolean>>({});
   const [tokens, setTokens] = useState<Record<string, string>>({});
+  const [pushToken, setPushToken] = useState<{ id: string; token: string } | null>(null);
   const act = useAction();
+  const saved = (id: string) => !id.startsWith("device-") && tokenSet[id] !== undefined;
+  const createPush = (id: string) =>
+    void act.run(async () => {
+      const r = await api<{ token: string }>(`/api/infra/${encodeURIComponent(id)}/agent-token`, { method: "POST" });
+      setPushToken({ id, token: r.token });
+      setTokenSet((x) => ({ ...x, [id]: true }));
+    });
   useEffect(() => {
     if (!can("admin")) return;
     void api<{ infra: InfraForm; tokens: Record<string, boolean> }>("/api/infra/config")
@@ -561,7 +569,8 @@ function ServersSettings() {
               onChange={(provider) => set(i, { metrics: { ...d.metrics, provider } })}
               options={[
                 { value: "none", label: "—" },
-                { value: "agent", label: "Agent" },
+                { value: "push", label: t("agentPush") },
+                { value: "agent", label: t("agentPull") },
                 { value: "prometheus", label: "node_exporter" },
                 { value: "ha", label: "Home Assistant" },
               ]}
@@ -576,6 +585,21 @@ function ServersSettings() {
             <Row label={t("devToken")} hint={tokenSet[d.id] ? t("devTokenSet") : undefined}>
               <TextInput type="password" value={tokens[d.id] ?? ""} onChange={(v) => setTokens((x) => ({ ...x, [d.id]: v }))} placeholder={tokenSet[d.id] ? "••••••••" : ""} width={420} />
             </Row>
+          )}
+          {d.metrics.provider === "push" && (
+            <Row label={t("devToken")} hint={saved(d.id) ? (tokenSet[d.id] ? t("devTokenSet") : t("agentNoToken")) : t("agentSaveFirst")}>
+              <Button onClick={() => createPush(d.id)} disabled={!saved(d.id)}>
+                {tokenSet[d.id] ? t("agentNewToken") : t("agentCreateToken")}
+              </Button>
+            </Row>
+          )}
+          {pushToken?.id === d.id && (
+            <div className={styles.tokenBox}>
+              <div>{t("agentTokenOnce")}</div>
+              <code>{pushToken.token}</code>
+              <div>{t("agentRun")}</div>
+              <code>{`CHRONO_AGENT_SERVER=${location.origin}  CHRONO_AGENT_TOKEN=${pushToken.token}`}</code>
+            </div>
           )}
           {d.metrics.provider === "ha" && (
             <Row label={t("devHaSensors")}>
@@ -594,7 +618,7 @@ function ServersSettings() {
           <Row label={t("devManage")}>
             <TextInput value={d.managementUrl} onChange={(managementUrl) => set(i, { managementUrl })} placeholder="https://192.168.1.20:5001/" width={620} />
           </Row>
-          {d.metrics.provider === "agent" && (
+          {(d.metrics.provider === "agent" || d.metrics.provider === "push") && (
             <Row label={t("devServices")}>
               <TextInput value={d.services.join(", ")} onChange={(v) => set(i, { services: v.split(/[\s,]+/).filter(Boolean).slice(0, 10) })} placeholder="smbd, docker" width={620} />
             </Row>

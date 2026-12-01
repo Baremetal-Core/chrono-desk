@@ -85,7 +85,8 @@ export const InfraDeviceSchema = z.object({
   healthUrl: httpUrl.default(""),
   metrics: z
     .object({
-      provider: z.enum(["none", "agent", "prometheus", "ha"]).default("none"),
+      /** push: the agent connects to Chrono Desk and reports (nothing has to reach the machine). */
+      provider: z.enum(["none", "push", "agent", "prometheus", "ha"]).default("none"),
       /** Agent or node_exporter URL. */
       url: httpUrl.default(""),
       /** Home Assistant sensors (provider "ha"). */

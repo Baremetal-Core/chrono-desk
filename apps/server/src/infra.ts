@@ -11,6 +11,8 @@ const CHECK_TIMEOUT_MS = 3500;
 const HISTORY_MS = 24 * 3600_000;
 const MAX_BODY = 512 * 1024;
 const WAKE_WINDOW_MS = 3 * 60_000;
+/** A push agent that has not reported for this long counts as unreachable (it reports every ~15 s). */
+export const PUSH_SILENT_MS = 90_000;
 export const HOST_ID = "host";
 
 type Logger = { warn: (o: unknown, m?: string) => void; info: (o: unknown, m?: string) => void };
@@ -82,6 +84,9 @@ export class InfraService {
   private readonly prev = new Map<string, Sample>();
   private readonly history = new Map<string, Point[]>();
   private readonly waking = new Map<string, number>();
+  /** Push agents: last report and restarts waiting to be picked up with the next report. */
+  private readonly pushed = new Map<string, { at: number; sample: Sample }>();
+  private readonly pendingRestarts = new Map<string, Set<string>>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private running: Promise<void> | null = null;
 
@@ -154,6 +159,8 @@ export class InfraService {
   }
 
   private forget(id: string) {
+    this.pushed.delete(id);
+    this.pendingRestarts.delete(id);
     this.state.delete(id);
     this.prev.delete(id);
     this.history.delete(id);
@@ -211,6 +218,16 @@ export class InfraService {
       );
     }
     const m = d.metrics;
+    if (m.provider === "push") {
+      const p = this.pushed.get(d.id);
+      if (p && t - p.at < PUSH_SILENT_MS) {
+        sample = { ...p.sample, at: t };
+        c.metrics = true;
+      } else {
+        c.metrics = false;
+        reasons.push(p ? `agent silent for ${Math.round((t - p.at) / 60_000)} min` : "agent has not connected yet");
+      }
+    }
     if ((m.provider === "agent" || m.provider === "prometheus") && m.url) {
       tasks.push(
         (async () => {
@@ -289,7 +306,7 @@ export class InfraService {
       wakingUntil: up ? null : wakingUntil,
       actions: {
         wake: !!d.wol?.mac,
-        restart: d.metrics?.provider === "agent" ? (d.services ?? []) : [],
+        restart: d.metrics?.provider === "agent" || d.metrics?.provider === "push" ? (d.services ?? []) : [],
         managementUrl: d.managementUrl || null,
       },
     });
@@ -321,12 +338,38 @@ export class InfraService {
     this.onChange();
   }
 
+  /**
+   * A report from a push agent (authenticated by its token). Returns what the agent should do now: restarts queued
+   * since its last report (only services in our allow-list; the agent checks its own list too).
+   */
+  receivePush(id: string, body: unknown): { restart: string[]; intervalSec: number } {
+    const d = this.devices().find((x) => x.id === id);
+    if (!d || d.metrics.provider !== "push") throw new InfraError("this machine is not set up for a push agent", 409);
+    const t = this.now();
+    const sample = parseAgent(body, t); // throws on malformed reports
+    const first = !this.pushed.has(id);
+    this.pushed.set(id, { at: t, sample });
+    // Record right away so the dashboard sees the machine come online without waiting for the next poll round.
+    this.record(d, sample, { tcp: null, http: null, metrics: true, power: null }, null, null);
+    this.onChange();
+    if (first) this.log.info({ device: id }, "push agent connected");
+    const restart = [...(this.pendingRestarts.get(id) ?? [])].filter((x) => d.services.includes(x));
+    this.pendingRestarts.delete(id);
+    return { restart, intervalSec: 15 };
+  }
+
   /** Asks the device's agent to restart one service from both allow-lists (ours and the agent's own). */
   async restart(id: string, service: string): Promise<void> {
     const d = this.devices().find((x) => x.id === id);
     if (!d) throw new InfraError("no such device", 404);
-    if (d.metrics.provider !== "agent" || !d.metrics.url) throw new InfraError("restarting needs the Chrono Desk agent", 400);
     if (!d.services.includes(service)) throw new InfraError("service is not in the allowed list", 403);
+    if (d.metrics.provider === "push") {
+      // Nothing can reach the machine: the request rides on the agent's next report (within ~15 s).
+      this.pendingRestarts.set(id, new Set([...(this.pendingRestarts.get(id) ?? []), service]));
+      this.log.info({ device: id, service }, "service restart queued for the push agent");
+      return;
+    }
+    if (d.metrics.provider !== "agent" || !d.metrics.url) throw new InfraError("restarting needs the Chrono Desk agent", 400);
     const token = this.secrets.getAgentToken(id);
     if (!token) throw new InfraError("no agent token set for this device", 400);
     const url = new URL("restart", m(d.metrics.url));

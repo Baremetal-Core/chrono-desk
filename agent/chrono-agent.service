@@ -4,15 +4,18 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-# The token lives in /etc/chrono-agent/token (mode 600) on this machine; paste the same value into
-# Chrono Desk (Settings -> Servers -> device -> Agent token).
+# Push mode: the agent connects out to Chrono Desk; nothing has to reach this machine.
+# The token comes from Chrono Desk (Settings -> Servers -> machine -> Create agent token) and lives in
+# /etc/chrono-agent/token (mode 600).
+Environment=CHRONO_AGENT_SERVER=https://falcon.local
+# Trust Chrono Desk's local CA (copy root.crt from the server; see agent/README.md):
+Environment=CHRONO_AGENT_CA=/etc/chrono-agent/chrono-root-ca.crt
 LoadCredential=token:/etc/chrono-agent/token
 Environment=CHRONO_AGENT_TOKEN_FILE=%d/token
-Environment=CHRONO_AGENT_PORT=9101
 # systemd units to report on the dashboard (optional):
 #Environment=CHRONO_AGENT_SERVICES=ssh,docker,smbd
 ExecStart=/usr/bin/python3 /usr/local/lib/chrono-agent/chrono-agent.py
-Restart=on-failure
+Restart=always
 RestartSec=5
 
 # Read-only metrics need no privileges.

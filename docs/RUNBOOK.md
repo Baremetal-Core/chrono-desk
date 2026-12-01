@@ -219,7 +219,9 @@ display, the same screen creates codes for more displays, changes roles and revo
 
 ### 7.6 Monitoring other machines
 
-1. On each machine, either install the agent (`agent/README.md`, ~1 min, Python only) or point Chrono Desk at an
+1. On each machine, run the agent in **push mode** (it connects out to Chrono Desk; no open port): Settings → Servers →
+   Add machine → Agent (push) → Save → Create agent token, then start it with Docker (`agent/compose.yaml`, image
+   `ghcr.io/baremetal-core/chrono-agent`) or systemd (`agent/README.md`). Or point Chrono Desk at an
    existing `node_exporter` / Home Assistant sensors, or just use reachability (TCP port, HTTP URL).
 2. Settings → Servers (admin display) → Add machine. Use a fixed IP or a hostname the server resolves.
 3. "Powered off" needs proof: set *HA power entity* (smart plug, UPS outlet…). Without it a machine that does not
@@ -331,6 +333,7 @@ and watch the DeX browser's memory (Chrome `chrome://memory-internals` or `adb s
 | Pairing: "too many attempts" | 10 wrong codes in 10 min | Wait 10 minutes; create a fresh code |
 | Machine always "unreachable" | Wrong host/port, firewall on the machine, or it really is off without a power entity | From the Pi: `nc -vz <host> <port>`; `curl -H "Authorization: Bearer …" http://<host>:9101/metrics` |
 | Machine shows "agent: HTTP 401" | Token in Chrono Desk ≠ `/etc/chrono-agent/token` | Paste the token again (Settings → Servers) |
+| Push machine "agent has not connected yet" / "agent silent" | Agent stopped, wrong server address, untrusted certificate, or token replaced | `docker compose logs` or `journalctl -u chrono-agent` on the machine: it says which (`HTTP 401` = create a token again; `CERTIFICATE_VERIFY_FAILED` = set `CHRONO_AGENT_CA`) |
 | Wake-on-LAN does nothing | WoL off in BIOS/NIC, wrong MAC, or broadcast not reaching the subnet | `ethtool <if> \| grep Wake-on` on the machine (want `g`); use the subnet broadcast (e.g. `192.168.1.255`) |
 | Energy: "no statistics for the energy sensor" | Sensor lacks `state_class: total(_increasing)` or HA recorder excludes it | HA → Developer tools → Statistics; use a utility meter / energy sensor that appears there |
 | Smart Home shows "Polling" instead of "Live" | HA WebSocket down (HA restarting, token refused, proxy blocks WebSocket) | `logs.sh -s "10 min ago" \| grep -i websocket`; states still update every 3 s via REST |

@@ -387,7 +387,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   app.get("/api/system", async () => getSystemStatus(opts.dataDir));
 
   // Monitored machines.
-  const tokenFlags = () => Object.fromEntries(config.get().infra.devices.map((d) => [d.id, secrets.agentTokenSet(d.id)]));
+  const tokenFlags = () => Object.fromEntries(config.get().infra.devices.map((d) => [d.id, d.metrics.provider === "push" ? secrets.pushTokenSet(d.id) : secrets.agentTokenSet(d.id)]));
   app.get("/api/infra", async () => ({ devices: infra.snapshot() }));
   app.get("/api/infra/:id/history", async (req) => {
     const { id } = req.params as { id: string };
@@ -404,6 +404,24 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     hub.send("config", publicConfig());
     void infra.pollAll();
     return { infra: config.get().infra, tokens: tokenFlags() };
+  });
+  // Push agents: no paired display, just the machine's own token (Authorization: Bearer cda_…).
+  app.post("/api/infra/agent/report", { bodyLimit: 64_000 }, async (req, reply) => {
+    const token = /^Bearer (cda_\S+)$/.exec(req.headers.authorization ?? "")?.[1];
+    const id = token ? secrets.pushDevice(token) : null;
+    if (!id) return reply.code(401).send({ error: "unknown agent token" });
+    try {
+      return infra.receivePush(id, req.body);
+    } catch (e) {
+      if (e instanceof InfraError) throw e;
+      return reply.code(400).send({ error: "malformed report" });
+    }
+  });
+  app.post("/api/infra/:id/agent-token", { preHandler: need("admin") }, async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const d = config.get().infra.devices.find((x) => x.id === id);
+    if (!d) throw new InfraError("no such device", 404);
+    return { token: await secrets.newPushToken(id) };
   });
   app.post("/api/infra/refresh", { preHandler: need("control") }, async (req) => {
     const { id } = z.object({ id: z.string().max(32).optional() }).parse(req.body ?? {});

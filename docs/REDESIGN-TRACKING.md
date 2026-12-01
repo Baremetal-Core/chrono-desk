@@ -271,6 +271,15 @@ Eighth feedback round:
   14 days). No numbers on the bars; a value line above the chart shows the selected bar (latest by default, tap any bar)
   with its AC share.
 
+Push agents:
+- The agent now **connects out** to Chrono Desk (`POST /api/infra/agent/report` every ~15 s) instead of being polled;
+  no open port on the monitored machine. Per-machine token created in Settings › Servers (shown once, stored as a
+  SHA-256 hash, recreating revokes); silent > 90 s = unreachable; restarts are queued and delivered in the next reply
+  (still double allow-listed). Pull mode remains for existing setups.
+- Container image `ghcr.io/baremetal-core/chrono-agent` (amd64/arm64/armv7, non-root, read-only host mounts) built by
+  `.github/workflows/agent-image.yml`, with `agent/compose.yaml` (`restart: unless-stopped`); systemd unit updated
+  for push mode (`Restart=always`). Verified locally: process and container both report host metrics end to end.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

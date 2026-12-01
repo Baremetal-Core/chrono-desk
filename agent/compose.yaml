@@ -1,0 +1,18 @@
+# docker compose up -d   (restart: unless-stopped keeps it running across reboots)
+services:
+  chrono-agent:
+    image: ghcr.io/baremetal-core/chrono-agent:latest
+    restart: unless-stopped
+    read_only: true
+    environment:
+      CHRONO_AGENT_SERVER: https://falcon.local
+      CHRONO_AGENT_CA: /etc/chrono-agent/chrono-root-ca.crt
+      CHRONO_AGENT_TOKEN_FILE: /etc/chrono-agent/token
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host:ro
+      - ./token:/etc/chrono-agent/token:ro
+      - ./chrono-root-ca.crt:/etc/chrono-agent/chrono-root-ca.crt:ro
+    # falcon.local must resolve inside the container; if mDNS does not work there, map it:
+    # extra_hosts: ["falcon.local:192.168.1.74"]
