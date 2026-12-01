@@ -365,6 +365,8 @@ export interface EnergyPayload {
   lastMonthCost?: number | null;
   acTodayKwh?: number | null;
   acMonthKwh?: number | null;
+  /** Daily house and AC consumption sampled by the server from the sensors above (oldest first). */
+  history?: { day: string; totalKwh: number | null; acKwh: number | null }[];
   fetchedAt: number;
 }
 

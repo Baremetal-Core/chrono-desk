@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { haTiles, mockScenario, resolveLayout, rowWeights, rowSpecs, withEnergy } from "./model";
 import { dialFraction } from "./HomeControls";
+import { compactMix } from "./widgets";
 
 const registry = { clock: { sizes: [5, 7, 12] }, weather: { sizes: [5] }, "home-assistant": { sizes: [12] } };
 
@@ -100,15 +101,27 @@ describe("thermostat dial", () => {
 
 describe("energy widget placement", () => {
   const base = [
-    { id: "c", type: "clock" as const, width: 12, options: {} },
+    { id: "m", type: "now-playing" as const, width: 5, options: {} },
+    { id: "i", type: "infrastructure" as const, width: 7, options: {} },
     { id: "h", type: "home-assistant" as const, width: 12, options: {} },
   ];
-  it("joins the smart home row when enabled and disappears when disabled", () => {
-    expect(withEnergy(base, true).map((w) => `${w.type}:${w.width}`)).toEqual(["clock:12", "home-assistant:8", "energy:4"]);
-    expect(withEnergy([...base, { id: "e", type: "energy", width: 6, options: {} }], false).map((w) => w.type)).toEqual(["clock", "home-assistant"]);
+  it("goes between Now playing and the next card, which gives up the columns", () => {
+    expect(withEnergy(base, true).map((w) => `${w.type}:${w.width}`)).toEqual(["now-playing:5", "energy:3", "infrastructure:4", "home-assistant:12"]);
   });
-  it("keeps a placement the user chose", () => {
+  it("disappears when disabled and keeps a placement the user chose", () => {
     const own = [...base, { id: "e", type: "energy" as const, width: 6, options: {} }];
+    expect(withEnergy(own, false).map((w) => w.type)).toEqual(["now-playing", "infrastructure", "home-assistant"]);
     expect(withEnergy(own, true)).toBe(own);
+  });
+  it("gets its own row when there is no room next to Now playing", () => {
+    expect(withEnergy([base[2]!], true).map((w) => `${w.type}:${w.width}`)).toEqual(["home-assistant:12", "energy:12"]);
+  });
+});
+
+describe("dashboard clock mix", () => {
+  it("maps the clock screen's mix faces to compact faces and rotates at its period", () => {
+    const faces = ["flip", "sevenSeg", "digital", "analog"] as const; // sevenSeg and digital share the digital face
+    expect([0, 5, 10, 15].map((m) => compactMix(faces, 5, m))).toEqual(["flip", "digital", "analog", "flip"]);
+    expect(compactMix([], 5, 0)).toBe("flip"); // nothing selected: all compact faces take turns
   });
 });

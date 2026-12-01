@@ -189,7 +189,8 @@
 .card[role="button"] {
   cursor: pointer;
 }
-.card[role="button"]:active {
+/* Pressing a control inside a card must not look like pressing the card. */
+.card[role="button"]:active:not(:has(button:active, [role="slider"]:active, [data-usable="true"]:active)) {
   transform: scale(0.992);
   filter: brightness(1.08);
 }

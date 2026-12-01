@@ -221,6 +221,17 @@ Fourth feedback round:
 - **Long device names** wrap onto two lines; the full name is in the tooltip.
 - **"On" lights/switches** use a muted amber instead of bright orange.
 
+Fifth feedback round (Android companion confirmed working on the phone):
+- **Energy card** moved between Now playing (keeps 5 columns) and Infrastructure (gives up 3); "AC this month" removed.
+- **Locally sampled energy history:** the server samples the energy sensors every 5 minutes into
+  `DATA_DIR/energy-history.json` (kept 62 days, included in backups). Daily house consumption = change in the month
+  total (today's sensor as fallback); AC = its today sensor. Stacked house/AC bars in the Energy app and on the
+  dashboard card when there is room. Older Home Assistant statistics remain the fallback.
+- **Now playing:** only the buttons stop a tap (the rest of the card opens the Media app); pressing a button no longer
+  animates the whole card; an equalizer moves while playing.
+- **Dashboard clock seconds** for flip, digital and Nixie (analog has its second hand), and a "Mix" face that follows
+  the clock screen's mix faces and period.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

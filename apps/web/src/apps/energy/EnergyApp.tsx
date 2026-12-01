@@ -3,7 +3,7 @@ import { kwhText, moneyText, wattText } from "../../core/units";
 import { useClockMinute } from "../../faces/useClock";
 import { useEnergy } from "../../settings/useEnergy";
 import { useShared } from "../../settings/shared";
-import { Bars } from "../../ui/Chart";
+import { Bars, StackedBars, splitDay } from "../../ui/Chart";
 import styles from "./Energy.module.css";
 
 /**
@@ -19,6 +19,8 @@ export default function EnergyApp() {
   if (!energy.configured) return <div className={styles.msg}>{t("energyNone")}</div>;
   const cur = energy.currency;
   const days = energy.daily.slice(-30).map((d) => ({ label: d.day.slice(8), value: d.kwh }));
+  // Prefer the server's own sampled history (house + AC); fall back to Home Assistant statistics.
+  const sampled = (energy.history ?? []).filter((d) => d.totalKwh != null || d.acKwh != null).slice(-30);
   const tariff = config.energy;
   const money = (v: number | null | undefined) => (v != null ? moneyText(v, cur, c.lang) : null);
   const Card = ({ label, value, cost }: { label: React.ReactNode; value: string; cost?: string | null }) => (
@@ -46,7 +48,25 @@ export default function EnergyApp() {
       </div>
       <section className={styles.chart}>
         <h3>{t("energyDaily")} · kWh</h3>
-        {days.length ? <Bars items={days} color="var(--md-warm)" height={330} highlightLast /> : <div className={styles.none}>—</div>}
+        {sampled.length ? (
+          <>
+            <StackedBars items={sampled.map((d) => ({ label: d.day.slice(8), ...splitDay(d.totalKwh, d.acKwh) }))} colors={["#5aa8f2", "#b9a4f0"]} height={300} />
+            <div className={styles.legend}>
+              <span>
+                <i style={{ background: "#5aa8f2" }} />
+                {t("acLabel")}
+              </span>
+              <span>
+                <i style={{ background: "#b9a4f0" }} />
+                {t("restOfHouse")}
+              </span>
+            </div>
+          </>
+        ) : days.length ? (
+          <Bars items={days} color="var(--md-warm)" height={330} highlightLast />
+        ) : (
+          <div className={styles.none}>{t("historyCollecting")}</div>
+        )}
       </section>
       <footer className={styles.foot}>
         {tariff.tariff === "flat" && `${t("tariffFlat")}: ${moneyText(tariff.flatPrice, cur, c.lang)}/kWh`}

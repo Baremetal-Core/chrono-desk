@@ -101,3 +101,11 @@
   background: #ffb070;
   box-shadow: 0 0 calc(var(--t) * 0.12) #ff7a1a;
 }
+
+/* With seconds the readout is wider: 8 characters / 6 tubes share the same width. */
+.digital[data-seconds="true"] {
+  font-size: clamp(40px, min(12.5cqw, 62cqh), 220px);
+}
+.nixie:has(> .tube:nth-of-type(5)) {
+  --t: clamp(26px, min(6.6cqw, 34cqh), 110px);
+}

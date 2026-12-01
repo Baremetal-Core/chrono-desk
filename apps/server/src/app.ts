@@ -12,6 +12,7 @@ import { HaLive } from "./ha-live.js";
 import { Hub } from "./stream.js";
 import { InfraError, InfraService } from "./infra.js";
 import { EnergyService } from "./energy.js";
+import { EnergyHistory } from "./energyHistory.js";
 import { MediaError, MediaService } from "./media.js";
 import { APP_VERSION, getSystemStatus } from "./system.js";
 import { WeatherService } from "./weather.js";
@@ -127,7 +128,12 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   const infra = new InfraService(config, secrets, ha, () => getSystemStatus(opts.dataDir), app.log, () => hub.send("infra", { devices: infra.snapshot() }));
   if (opts.infraPolling) infra.start();
-  const energy = new EnergyService(config, ha, live);
+  const energy = new EnergyService(config, ha, live, Date.now, new EnergyHistory(opts.dataDir));
+  if (opts.infraPolling) {
+    const sampleEnergy = setInterval(() => void energy.sample().catch(() => undefined), 5 * 60_000);
+    sampleEnergy.unref();
+    app.addHook("onClose", async () => clearInterval(sampleEnergy));
+  }
   const media = new MediaService(config, ha, () => pushMedia());
   let mediaTimer: ReturnType<typeof setTimeout> | undefined;
   let lastMedia = "";

@@ -56,33 +56,13 @@
 .delta[data-up="false"] {
   color: var(--md-healthy);
 }
-.bars {
+.chart {
   flex: 1;
   min-height: 0;
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-}
-.bars i {
-  flex: 1;
-  border-radius: 4px 4px 2px 2px;
-  background: color-mix(in srgb, var(--md-energy, #b9a4f0) 35%, transparent);
-}
-.bars i[data-last="true"] {
-  background: var(--md-energy, #b9a4f0);
-}
-.note {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-style: italic;
-  color: var(--md-text-3);
 }
 /* Short card: figures only. */
 @container (height < 200px) {
-  .bars,
-  .note {
+  .chart {
     display: none;
   }
 }

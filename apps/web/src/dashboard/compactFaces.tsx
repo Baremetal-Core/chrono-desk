@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { pad2 } from "../core/format";
 import { useSecond } from "../core/ticker";
 import type { Palette } from "../core/palette";
@@ -9,17 +9,34 @@ interface P {
   minute: number;
   format: "12" | "24";
   palette: Palette;
+  /** Show seconds (digital and Nixie; the analog dial always has its second hand). */
+  seconds?: boolean;
+}
+
+/** Ticks on its own so the rest of the face does not re-render every second. */
+function Sec({ render }: { render: (ss: string) => ReactNode }) {
+  return <>{render(pad2(useSecond() % 60))}</>;
 }
 
 const hourText = (h: number, format: "12" | "24") => (format === "12" ? String(h % 12 || 12) : pad2(h));
 
 /** Large tabular digits with the time-of-day gradient (Chrono Node look). */
-export const CompactDigital = memo(function CompactDigital({ hour, minute, format, palette }: P) {
+export const CompactDigital = memo(function CompactDigital({ hour, minute, format, palette, seconds }: P) {
   return (
-    <div className={s.digital} style={{ backgroundImage: `linear-gradient(180deg, ${palette.top}, ${palette.bottom})` }}>
+    <div className={s.digital} data-seconds={!!seconds} style={{ backgroundImage: `linear-gradient(180deg, ${palette.top}, ${palette.bottom})` }}>
       {hourText(hour, format)}
       <span className={s.colon}>:</span>
       {pad2(minute)}
+      {seconds && (
+        <Sec
+          render={(ss) => (
+            <>
+              <span className={s.colon}>:</span>
+              {ss}
+            </>
+          )}
+        />
+      )}
     </div>
   );
 });
@@ -56,7 +73,7 @@ export function NixieDigit({ value }: { value: string }) {
   );
 }
 
-export const CompactNixie = memo(function CompactNixie({ hour, minute, format }: P) {
+export const CompactNixie = memo(function CompactNixie({ hour, minute, format, seconds }: P) {
   const hh = hourText(hour, format).padStart(2, "0");
   const mm = pad2(minute);
   return (
@@ -66,6 +83,17 @@ export const CompactNixie = memo(function CompactNixie({ hour, minute, format }:
       <span className={s.nixieDot} />
       <NixieDigit value={mm[0]!} />
       <NixieDigit value={mm[1]!} />
+      {seconds && (
+        <Sec
+          render={(ss) => (
+            <>
+              <span className={s.nixieDot} />
+              <NixieDigit value={ss[0]!} />
+              <NixieDigit value={ss[1]!} />
+            </>
+          )}
+        />
+      )}
     </div>
   );
 });

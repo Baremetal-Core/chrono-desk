@@ -643,11 +643,13 @@ function LayoutSettings() {
               { value: "digital", label: t("faceDigital") },
               { value: "analog", label: t("faceAnalog") },
               { value: "nixie", label: t("faceNixie") },
+              { value: "mix", label: t("faceMix") },
             ]}
           />
         </Row>
       )}
-      {clock && (
+      {/* The analog dial always has a second hand. */}
+      {clock && (clock.options as { face?: string }).face !== "analog" && (
         <Row label={t("clockWidgetSeconds")}>
           <Toggle
             value={(clock.options as { seconds?: boolean }).seconds === true}

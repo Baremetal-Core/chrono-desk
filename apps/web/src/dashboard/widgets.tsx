@@ -2,7 +2,6 @@ import { useMemo, useState, type ComponentType, type CSSProperties, type Synthet
 import type { EnergyPayload, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
-  AudioLines,
   CalendarClock,
   Clock3,
   Cloud,
@@ -34,12 +33,13 @@ import { CompactAnalog, CompactDigital, CompactNixie } from "./compactFaces";
 import { PairFlip } from "./PairFlip";
 import { useClockMinute } from "../faces/useClock";
 import { pad2 } from "../core/format";
+import { mixIndex } from "../core/palette";
+import type { FaceId } from "../settings/device";
 import { lunarInfo } from "../core/lunarText";
 import { addDays, type YMD } from "../core/calendarPlan";
 import { nextHoliday, upcoming, whenOf, ymdKey } from "../core/events";
 import { whenText } from "../core/eventText";
 import { gmtOffset, partsIn, zoneLabel } from "../core/time";
-import { useSecond } from "../core/ticker";
 import { aqiColor, describeWeather, iconFor, type IconKind } from "../core/wmo";
 import { localeOf, useT, type Key } from "../i18n";
 import { useDevice } from "../settings/device";
@@ -108,10 +108,6 @@ function ClockTitle() {
   return <>{new Intl.DateTimeFormat(localeOf(c.lang), { weekday: "long", month: "long", day: "numeric", timeZone: c.tz }).format(c.ms)}</>;
 }
 
-function Seconds() {
-  return <span className={s.seconds}>:{pad2(useSecond() % 60)}</span>;
-}
-
 /** The next calendar event, or else the next holiday: something useful even without Home Assistant. */
 function NextUp({ mock }: WidgetViewProps<null>) {
   const c = useClockMinute();
@@ -143,24 +139,35 @@ function NextUp({ mock }: WidgetViewProps<null>) {
   );
 }
 
-const ClockOptions = z.object({ face: z.enum(["flip", "digital", "analog", "nixie"]).default("flip"), seconds: z.boolean().default(false) });
+const ClockOptions = z.object({ face: z.enum(["flip", "digital", "analog", "nixie", "mix"]).default("flip"), seconds: z.boolean().default(false) });
+type CompactFace = "flip" | "digital" | "analog" | "nixie";
+/** Clock-screen faces mapped to the dashboard's compact faces (for "mix"). */
+const COMPACT_OF: Partial<Record<FaceId, CompactFace>> = { flip: "flip", digital: "digital", sevenSeg: "digital", weatherBackdrop: "digital", analog: "analog", nixie: "nixie" };
+/** "mix" takes turns through the clock screen's mix faces, at its rotation period. */
+export function compactMix(mixFaces: readonly FaceId[], mixMinutes: number, epochMinute: number): CompactFace {
+  const list = [...new Set(mixFaces.map((f) => COMPACT_OF[f]).filter((f): f is CompactFace => !!f))];
+  const faces = list.length ? list : (["flip", "digital", "analog", "nixie"] as CompactFace[]);
+  return faces[mixIndex(epochMinute, mixMinutes, faces.length)]!;
+}
 
 function ClockView({ options }: WidgetViewProps<null>) {
-  const { face, seconds } = ClockOptions.catch({ face: "flip", seconds: false }).parse(options ?? {});
+  const opts = ClockOptions.catch({ face: "flip", seconds: false }).parse(options ?? {});
+  const seconds = opts.seconds;
   const c = useClockMinute();
   const dev = useDevice();
   const eff = useEffective();
   const t = useT();
   const date = { year: c.parts.year, month: c.parts.month, day: c.parts.day };
+  const face = opts.face === "mix" ? compactMix(dev.mixFaces, dev.mixMinutes, Math.floor(c.ms / 60_000)) : opts.face;
   const lunar = eff.showLunar ? lunarInfo(date, c.lang, t) : null;
   const meridiem = c.format === "12" ? (c.parts.hour < 12 ? "AM" : "PM") : null;
   return (
     <div className={s.clock}>
       <div className={s.clockStage} data-face={face}>
         {face === "flip" && <PairFlip hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} seconds={seconds} />}
-        {face === "digital" && <CompactDigital hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
+        {face === "digital" && <CompactDigital hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} seconds={seconds} />}
         {face === "analog" && <CompactAnalog hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
-        {face === "nixie" && <CompactNixie hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} />}
+        {face === "nixie" && <CompactNixie hour={c.parts.hour} minute={c.parts.minute} format={c.format} palette={c.palette} seconds={seconds} />}
       </div>
       <div className={s.clockFoot}>
         <span className={s.zone}>{zoneLabel(c.tz)}</span>
@@ -173,7 +180,6 @@ function ClockView({ options }: WidgetViewProps<null>) {
         <span className={s.offset}>
           {meridiem && <b>{meridiem}</b>}
           {gmtOffset(c.tz, c.ms)}
-          {seconds && face !== "flip" && <Seconds />}
         </span>
       </div>
     </div>
@@ -297,8 +303,18 @@ function useMediaData(mock: MockScenario | null): WidgetState<MediaData> {
   return { status: "ready", data: { kind: "live", active: media.active } };
 }
 
-function MediaBadge() {
-  return <AudioLines size={24} className={s.wave} aria-hidden />;
+/** Equalizer bars: moving while something plays, resting otherwise. */
+function MediaBadge({ data }: WidgetViewProps<MediaData>) {
+  const playing = data.kind === "live" ? data.active?.status === "playing" : !!data.info?.playing;
+  return (
+    <span className={s.eq} data-playing={playing} aria-hidden>
+      <i />
+      <i />
+      <i />
+      <i />
+      <i />
+    </span>
+  );
 }
 
 function MediaIdle() {
@@ -352,14 +368,15 @@ function MediaPanel({ tr, control, busy, onCmd }: { tr: TrackView; control: bool
         </div>
       )}
       {control && (
-        <div className={s.controls} onClick={stop} onPointerDown={stop}>
-          <button disabled={!tr.can.previous || busy} onClick={() => onCmd("previous")} aria-label={t("mediaPrev")}>
+        // Only the buttons themselves keep taps from opening the Media app; the rest of the row opens it.
+        <div className={s.controls}>
+          <button disabled={!tr.can.previous || busy} onClick={(e) => (stop(e), onCmd("previous"))} onPointerDown={stop} aria-label={t("mediaPrev")}>
             <SkipBack size={26} strokeWidth={1.8} />
           </button>
-          <button className={s.play} disabled={!tr.can.toggle || busy} onClick={() => onCmd("toggle")} aria-label={t("mediaPlayPause")}>
+          <button className={s.play} disabled={!tr.can.toggle || busy} onClick={(e) => (stop(e), onCmd("toggle"))} onPointerDown={stop} aria-label={t("mediaPlayPause")}>
             {tr.playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
           </button>
-          <button disabled={!tr.can.next || busy} onClick={() => onCmd("next")} aria-label={t("mediaNext")}>
+          <button disabled={!tr.can.next || busy} onClick={(e) => (stop(e), onCmd("next"))} onPointerDown={stop} aria-label={t("mediaNext")}>
             <SkipForward size={26} strokeWidth={1.8} />
           </button>
         </div>
@@ -598,7 +615,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     nameKey: "dashboardInfrastructure",
     Icon: Server,
     accent: "var(--md-healthy)",
-    sizes: [6, 7, 8, 12],
+    sizes: [4, 6, 7, 8, 12],
     rowWeight: 1.2,
     rowMin: 230,
     minHeight: 280,
@@ -629,10 +646,10 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     nameKey: "appEnergy",
     Icon: Zap,
     accent: "var(--md-energy, #b9a4f0)",
-    sizes: [4, 5, 6, 12],
-    rowWeight: 0.9,
-    rowMin: 250,
-    minHeight: 240,
+    sizes: [3, 4, 5, 6, 12],
+    rowWeight: 1.2,
+    rowMin: 230,
+    minHeight: 260,
     app: "energy",
     options: z.object({}),
     useData: useEnergyData,

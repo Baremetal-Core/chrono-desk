@@ -81,3 +81,21 @@
 .error {
   color: var(--md-warning);
 }
+
+.legend {
+  display: flex;
+  gap: 28px;
+  margin-top: 14px;
+  font-size: 20px;
+  color: var(--md-text-2);
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.legend i {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}

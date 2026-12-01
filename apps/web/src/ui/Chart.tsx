@@ -60,3 +60,39 @@ export function Bars({ items, color, height = 260, highlightLast = false }: { it
     </div>
   );
 }
+
+export interface StackItem {
+  label: string;
+  /** Bottom segment (e.g. air conditioner) and the rest on top; null = no data for that part. */
+  a: number | null;
+  b: number | null;
+}
+
+/** Daily bars split in two parts (bottom `a`, top `b`); days without data keep their slot empty. */
+export function StackedBars({ items, colors, height = 260, labels = true }: { items: StackItem[]; colors: [string, string]; height?: number | string; labels?: boolean }) {
+  const max = Math.max(...items.map((i) => (i.a ?? 0) + (i.b ?? 0)), 0) || 1;
+  return (
+    <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height }}>
+      {items.map((it, i) => {
+        const a = it.a ?? 0;
+        const b = it.b ?? 0;
+        return (
+          <div key={i} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }} title={`${it.label}: ${(a + b).toFixed(1)} kWh`}>
+            <div style={{ width: "100%", height: `${((a + b) / max) * 100}%`, minHeight: a + b > 0 ? 3 : 0, display: "flex", flexDirection: "column", borderRadius: 5, overflow: "hidden" }}>
+              <div style={{ flex: b, background: colors[1] }} />
+              <div style={{ flex: a, background: colors[0] }} />
+            </div>
+            {labels && <span style={{ fontSize: 14, color: "var(--md-text-3)", whiteSpace: "nowrap" }}>{it.label}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Split a day's total into the AC part and the rest (the AC never exceeds the total). */
+export function splitDay(totalKwh: number | null, acKwh: number | null): { a: number | null; b: number | null } {
+  if (totalKwh == null) return { a: acKwh, b: null };
+  const ac = acKwh == null ? 0 : Math.min(acKwh, totalKwh);
+  return { a: acKwh == null ? null : ac, b: Math.max(0, totalKwh - ac) };
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #: Usage: sudo backup.sh [options]
 #:
-#: Archives $DATA_DIR/config.json, secrets.json (the HA token!) and devices.json
+#: Archives $DATA_DIR/config.json, secrets.json (the HA token!), devices.json and energy-history.json
 #: (hashed display credentials) into
 #: $BACKUP_DIR/chrono-desk-<timestamp>.tar.gz (mode 0600) and prunes old archives.
 #:
@@ -28,7 +28,7 @@ umask 077
 install -d -m 0700 "$BACKUP_DIR"
 
 FILES=()
-for f in config.json secrets.json devices.json; do
+for f in config.json secrets.json devices.json energy-history.json; do
   [[ -f "$DATA_DIR/$f" ]] && FILES+=("$f")
 done
 ((${#FILES[@]} > 0)) || { info "nothing to back up in $DATA_DIR"; exit 0; }

@@ -2,6 +2,7 @@ import type { EnergyConfig, EnergyPayload } from "@chrono-desk/shared";
 import type { ConfigStore } from "./config.js";
 import type { HaService } from "./ha.js";
 import type { HaLive } from "./ha-live.js";
+import type { EnergyHistory } from "./energyHistory.js";
 
 const STATS_TTL_MS = 5 * 60_000;
 
@@ -87,7 +88,15 @@ export class EnergyService {
     private readonly ha: HaService,
     private readonly live: HaLive,
     private readonly now: () => number = Date.now,
+    private readonly history?: EnergyHistory,
   ) {}
+
+  private lastRecord = 0;
+
+  /** Read the sensors so the local history keeps filling while no display is open. */
+  async sample(): Promise<void> {
+    if (this.config.get().energy.enabled) await this.get();
+  }
 
   invalidate(): void {
     this.stats = null;
@@ -185,12 +194,20 @@ export class EnergyService {
           /* no statistics: the history chart stays empty */
         }
       }
+      // Keep the day's latest readings (at most once a minute) for the locally sampled history.
+      if (this.history && t - this.lastRecord >= 60_000 && (out.todayKwh != null || out.monthKwh != null || out.acTodayKwh != null || out.acMonthKwh != null)) {
+        this.lastRecord = t;
+        await this.history
+          .record(dayKey(t, tz), t, { today: cfg.todayEntity ? out.todayKwh : null, month: cfg.monthEntity ? out.monthKwh : null, acToday: out.acTodayKwh ?? null, acMonth: out.acMonthKwh ?? null })
+          .catch(() => undefined);
+      }
       out.monthCost = out.monthKwh != null ? energyCost(out.monthKwh, cfg) : null;
       if (out.monthKwh != null && out.todayKwh != null) {
         const before = energyCost(Math.max(0, out.monthKwh - out.todayKwh), cfg);
         out.todayCost = out.monthCost != null && before != null ? out.monthCost - before : null;
       } else if (out.todayKwh != null) out.todayCost = energyCost(out.todayKwh, cfg);
     }
+    if (this.history) out.history = await this.history.daily().catch(() => []);
     out.error = errors.length ? errors.join("; ") : null;
     return out;
   }
