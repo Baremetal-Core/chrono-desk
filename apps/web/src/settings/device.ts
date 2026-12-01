@@ -35,6 +35,8 @@ export interface DeviceSettings {
   idleSleepSec: number; // Auto Sleep: release wake lock after this idle time
   returnToClockSec: number; // 0 = never
   pixelShift: boolean;
+  /** Quote of the day in the dashboard's top bar. */
+  showQuote: boolean;
   fullscreenOnTouch: boolean;
   // Per-device overrides of shared settings: "shared"/null means follow the server.
   showLunar: "shared" | "on" | "off";
@@ -80,6 +82,7 @@ export const DEVICE_DEFAULTS: DeviceSettings = {
   idleSleepSec: 600,
   returnToClockSec: 30,
   pixelShift: true,
+  showQuote: true,
   fullscreenOnTouch: true,
   showLunar: "shared",
   showHolidays: "shared",

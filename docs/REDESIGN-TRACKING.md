@@ -291,6 +291,24 @@ Push agents:
   `agent-token.sh`. The embedded CA is added to the system CAs, so Tailscale/public certificates keep working.
   "This server" (falcon) stays built in.
 
+Dashboard round (Docker agents in use):
+- **Now playing:** buttons no longer grey out while a command is sent (that dimming read as the card flashing);
+  play/pause flips at once, artwork colours are cached and the previous art stays until the next has loaded, and a
+  source that drops out for a moment keeps the card for 4 s instead of blinking to "nothing playing".
+- **Infrastructure:** one or two machines get a tile each (CPU/RAM/disk bars with values, temperature, ↓/↑ rates,
+  uptime, load); three or more get aligned full-width rows with the same readings (network/uptime drop out on narrow
+  or short cards). No more empty gap between name and readings.
+- **Smart home card:** no switches on the dashboard (the tile colour is the state; icon toggles, body opens the panel);
+  bigger names and readings. The Smart home app keeps its switches.
+- **Swipe up anywhere** on a dashboard that fits the screen opens the launcher (not from sliders/inputs or while a popup
+  is open); the bottom-edge gesture still works when the dashboard scrolls.
+- **Date** as a small calendar page beside the weekday and month/year.
+- **Quote of the day** in the top bar: ZenQuotes (server-side, daily, cached) alternating every 45 s with the
+  proverb of the day; Settings › Display › Quote of the day (per display).
+- **Card gradients:** eight presets chosen per card in Settings › Dashboard layout; *Mix* gives every card a different
+  one (press again for another combination), *Default* restores the widgets' own colours. Night mode still flattens.
+- Verified with screenshots at 1920×1280 and 1920×1080 (demo and live data), swipe-up via pointer drag, 3 new tests.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

@@ -294,6 +294,22 @@ button.icon:active {
   color: #fff3c4;
 }
 
+/* Dashboard card: no switch (the colour shows on/off), so the name and reading get the space. */
+.tiles[data-variant="card"] .icon {
+  width: 56px;
+  height: 56px;
+}
+.tiles[data-variant="card"] .name {
+  font-size: clamp(19px, 1.5vw, 27px);
+  font-weight: 600;
+}
+.tiles[data-variant="card"] .value {
+  font-size: clamp(18px, 1.4vw, 25px);
+}
+.tiles[data-variant="card"] :is(.detail, .estimated, .warn) {
+  font-size: clamp(15px, 1.05vw, 19px);
+}
+
 /* Short tiles: icon at the left, the switch at the right. */
 @container (height < 175px) {
   .inner {

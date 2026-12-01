@@ -160,7 +160,7 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [forward, back, home, navigate]);
 
-  const start = useRef<{ x: number; y: number; t: number; upOnly?: boolean } | null>(null);
+  const start = useRef<{ x: number; y: number; t: number; upOnly?: boolean; dashUp?: boolean } | null>(null);
   // A drag that navigated must not also "click" whatever was under the finger (e.g. a dashboard card).
   const swipedAt = useRef(0);
   const onClickCapture = (e: React.MouseEvent) => {
@@ -172,8 +172,13 @@ export function Shell() {
   const onDown = (e: React.PointerEvent) => {
     // Controls opt out of swipes, except from the bottom edge (the launcher gesture starts there).
     const edge = e.clientY > innerHeight * 0.82;
-    const onControl = !!(e.target as HTMLElement).closest("input,select,textarea,[data-noswipe]");
-    start.current = onControl && !edge ? null : { x: e.clientX, y: e.clientY, t: performance.now(), upOnly: onControl };
+    const target = e.target as HTMLElement;
+    const onControl = !!target.closest("input,select,textarea,[data-noswipe]");
+    // On a dashboard that fits the screen (nothing to scroll) a swipe up anywhere opens the launcher, also over tiles
+    // and cards; not from sliders or inputs, and not while a popup (thermostat, player…) is open.
+    const frame = viewRef.current === "dashboard" ? document.querySelector<HTMLElement>("[data-dashboard-frame]") : null;
+    const dashUp = !!frame && frame.scrollHeight <= frame.clientHeight + 1 && !target.closest("input,select,textarea") && !document.querySelector('[role="dialog"]');
+    start.current = onControl && !edge && !dashUp ? null : { x: e.clientX, y: e.clientY, t: performance.now(), upOnly: onControl, dashUp };
   };
   const onUp = useCallback(
     (e: React.PointerEvent) => {
@@ -187,10 +192,10 @@ export function Shell() {
       const dt = Math.max(1, performance.now() - s.t);
       const v = viewRef.current;
 
-      // Swipe up from the bottom edge opens the launcher from any full-screen view (anywhere on the clock). The edge
-      // start keeps scrolling lists and the dashboard's own vertical scroll working.
+      // Swipe up from the bottom edge opens the launcher from any full-screen view (anywhere on the clock and on a
+      // dashboard that does not scroll). The edge start keeps scrolling lists working.
       const fromBottom = s.y > innerHeight * 0.82;
-      if (dy < 0 && v !== "launcher" && ady > adx * 1.4 && (ady >= innerHeight * 0.1 || (ady >= innerHeight * 0.04 && ady / dt >= 0.5)) && (fromBottom || v === "clock")) {
+      if (dy < 0 && v !== "launcher" && ady > adx * 1.4 && (ady >= innerHeight * 0.1 || (ady >= innerHeight * 0.04 && ady / dt >= 0.5)) && (fromBottom || v === "clock" || s.dashUp)) {
         swipedAt.current = performance.now();
         navigate("launcher", "y", 1);
         return;

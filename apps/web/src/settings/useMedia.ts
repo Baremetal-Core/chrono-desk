@@ -47,11 +47,15 @@ export function useMediaCommand() {
 }
 
 /** Accent colours from the artwork (average of vivid pixels, plus a darker shade), for subtle tinting. */
+const accentCache = new Map<string, [string, string] | null>();
+
 export function useArtAccent(url: string | null): [string, string] | null {
-  const [accent, setAccent] = useState<[string, string] | null>(null);
+  // Cached per artwork and kept while the next one is measured, so the card never blinks back to the default
+  // colours when the player re-renders or the art URL changes.
+  const [accent, setAccent] = useState<[string, string] | null>(() => (url ? (accentCache.get(url) ?? null) : null));
   useEffect(() => {
-    setAccent(null);
-    if (!url) return;
+    if (!url) return setAccent(null);
+    if (accentCache.has(url)) return setAccent(accentCache.get(url)!);
     let stop = false;
     const img = new Image();
     img.onload = () => {
@@ -69,9 +73,12 @@ export function useArtAccent(url: string | null): [string, string] | null {
           if (max < 40 || max - min < 30) continue; // skip dark and grey pixels
           r += R; gg += G; b += B; n++;
         }
-        if (!n) return;
+        if (!n) return void (accentCache.set(url, null), setAccent(null));
         const [R, G, B] = [r / n, gg / n, b / n].map(Math.round) as [number, number, number];
-        setAccent([`rgb(${R} ${G} ${B})`, `rgb(${Math.round(R * 0.45)} ${Math.round(G * 0.45)} ${Math.round(B * 0.45)})`]);
+        const v: [string, string] = [`rgb(${R} ${G} ${B})`, `rgb(${Math.round(R * 0.45)} ${Math.round(G * 0.45)} ${Math.round(B * 0.45)})`];
+        if (accentCache.size > 50) accentCache.clear();
+        accentCache.set(url, v);
+        setAccent(v);
       } catch {
         /* image not readable: keep the default colours */
       }

@@ -77,6 +77,7 @@ below is `http://127.0.0.1:8080`.
 | GET | `/api/health` | Liveness | `{ok:true, version, time}` |
 | GET | `/api/config` | Shared config | `SharedConfig` |
 | PUT | `/api/config` | Replace shared config (validated, persisted; **admin**) | `SharedConfig`; 400 if invalid |
+| GET | `/api/quote` | English quote of the day from ZenQuotes (fetched by the server once a day, cached in `quote-cache.json`; the display alternates it with a built-in Vietnamese proverb) | `{en: {text, author, today} \| null, credit}` |
 | GET | `/api/weather[?lat=&lon=&name=]` | Cached Open-Meteo payload. With `lat`/`lon` it serves that place (per-device override; small in-memory cache, up to 8 places) without changing the shared location | `WeatherPayload`; 503 if no cache and no network |
 | GET | `/api/geocode?q=&country=` | City search (≤ 5 results); `country` = ISO-3166 alpha-2 | `GeocodeResult[]`; 502 on upstream failure |
 | GET | `/api/ha` | Typed status of configured entities (`mode`: `live` via WebSocket, `polling` via REST) | `HaStatus` (never 5xx for HA failures: see `error`) |

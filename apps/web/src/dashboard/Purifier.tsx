@@ -37,13 +37,21 @@ export function PurifierTile({ p, live, onOpen, onToggle, tileClass, variant }: 
     <div className={`${tileClass.tile} ${s.tile}`} data-kind="air" data-active={!!p.power} data-switch="true" data-usable={usable} data-unavailable={!p.available} data-noswipe={usable || undefined} style={{ "--band": band?.color ?? "var(--md-text-2)" } as React.CSSProperties}>
       {usable && <button className={tileClass.hit} onClick={(e) => stop(e, onOpen)} aria-label={`${p.name}: PM2.5 ${p.pm25 ?? "—"}`} />}
       <div className={tileClass.inner}>
-        <span className={tileClass.top}>
-          <b>{p.power ? t("on") : t("off")}</b>
-          {usable ? <button className={tileClass.switch} data-on={!!p.power} onClick={(e) => stop(e, onToggle)} tabIndex={-1} aria-hidden /> : <i className={tileClass.switch} data-on={!!p.power} />}
-        </span>
-        <span className={tileClass.icon}>
-          <Wind size={variant === "app" ? 34 : 26} strokeWidth={1.8} />
-        </span>
+        {variant === "app" && (
+          <span className={tileClass.top}>
+            <b>{p.power ? t("on") : t("off")}</b>
+            {usable ? <button className={tileClass.switch} data-on={!!p.power} onClick={(e) => stop(e, onToggle)} tabIndex={-1} aria-hidden /> : <i className={tileClass.switch} data-on={!!p.power} />}
+          </span>
+        )}
+        {usable ? (
+          <button className={tileClass.icon} onClick={(e) => stop(e, onToggle)} aria-label={`${p.power ? t("turnOff") : t("turnOn")} ${t("purifier")}`}>
+            <Wind size={variant === "app" ? 34 : 30} strokeWidth={1.8} />
+          </button>
+        ) : (
+          <span className={tileClass.icon}>
+            <Wind size={variant === "app" ? 34 : 30} strokeWidth={1.8} />
+          </span>
+        )}
         <span className={tileClass.name}>{t("purifier")}</span>
         <span className={tileClass.line}>
           <b className={s.pm}>{p.pm25 ?? "—"}</b>

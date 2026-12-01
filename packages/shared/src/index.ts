@@ -474,3 +474,9 @@ export interface Health {
   version: string;
   time: number;
 }
+
+/** GET /api/quote — English quote of the day (null until one could be fetched). `today` false = an older cached one. */
+export interface QuotePayload {
+  en: { text: string; author: string; today: boolean } | null;
+  credit: { name: string; url: string };
+}

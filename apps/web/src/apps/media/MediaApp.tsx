@@ -49,7 +49,7 @@ export default function MediaApp() {
   if (!m) return <div className={styles.msg}>{media.sources.length ? t("mediaIdle") : t("dashboardNoMedia")}</div>;
   const c = m.capabilities;
   const control = can("control");
-  const cmd = (action: "previous" | "toggle" | "next") => void send({ sourceId: m.id, action });
+  const cmd = (action: "previous" | "toggle" | "next") => !busy && void send({ sourceId: m.id, action });
 
   return (
     <div className={styles.app} style={{ "--a": accent[0], "--b": accent[1] } as React.CSSProperties}>
@@ -83,13 +83,13 @@ export default function MediaApp() {
         <Seek m={m} onSeek={control && c.seek ? (sec) => void send({ sourceId: m.id, action: "seek", value: sec }) : null} />
         {control ? (
           <div className={styles.controls}>
-            <button disabled={!c.previous || busy} onClick={() => cmd("previous")} aria-label={t("mediaPrev")}>
+            <button disabled={!c.previous} onClick={() => cmd("previous")} aria-label={t("mediaPrev")}>
               <SkipBack size={40} fill="currentColor" />
             </button>
-            <button className={styles.play} disabled={busy || !(m.status === "playing" ? c.pause : c.play)} onClick={() => cmd("toggle")} aria-label={t("mediaPlayPause")}>
+            <button className={styles.play} disabled={!(m.status === "playing" ? c.pause : c.play)} onClick={() => cmd("toggle")} aria-label={t("mediaPlayPause")}>
               {m.status === "playing" ? <Pause size={56} fill="currentColor" /> : <Play size={56} fill="currentColor" />}
             </button>
-            <button disabled={!c.next || busy} onClick={() => cmd("next")} aria-label={t("mediaNext")}>
+            <button disabled={!c.next} onClick={() => cmd("next")} aria-label={t("mediaNext")}>
               <SkipForward size={40} fill="currentColor" />
             </button>
             {c.volume && m.volume != null && (

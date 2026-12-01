@@ -12,6 +12,7 @@ external services.
 | Rendering | TFT_eSPI sprites, per-pixel tinting | DOM + CSS transforms (GPU), Canvas only for weather particles | 1080p, real 3D perspective, no RAM limits |
 | Time source | DS3231 (UTC) + NTP correction | Device clock (`Date.now()`), one self-correcting 1 Hz ticker | The browser/OS already keeps NTP time; the ticker re-aligns to the real second each tick and on tab resume |
 | Time zone | POSIX TZ string in NVS | IANA zone via `Intl` (server default, per-device override) | Native DST/zone data |
+| Quote of the day | — | Server fetches zenquotes.io once a day (20 s timeout, 30 min retry), caches to disk; proverbs are built in | Displays never call the API; offline shows the proverb only |
 | Weather | Device fetches Open-Meteo | Server fetches + caches (15 min, backoff) and persists to disk; browser keeps last copy | Many displays share one request; works through outages |
 | Home Assistant | Token in device NVS | Token only on the server (`secrets.json` 0600 or env); server proxies REST | Never exposed to frontend bundles |
 | Config | NVS + web page | Device prefs in localStorage; shared config JSON on the server | Multiple display clients |

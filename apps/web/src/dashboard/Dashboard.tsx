@@ -14,6 +14,8 @@ import { mockScenario, placeEnergy, resolveLayout, rowSpecs, withEnergy, type Mo
 import { WIDGETS, type WidgetDef } from "./widgets";
 import { OverlayContext } from "./HomeControls";
 import { FullscreenButton } from "../shell/FullscreenButton";
+import { QuoteBar } from "./QuoteBar";
+import { gradientOf, gradientVars } from "../core/gradients";
 import styles from "./Dashboard.module.css";
 
 // The other apps open from their cards or the launcher.
@@ -51,12 +53,14 @@ function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; wi
       open();
     }
   };
-  const style = { "--span": widget.width, "--min-h": `${def.minHeight}px`, "--label": def.accent } as CSSProperties;
+  const gradient = gradientOf(widget);
+  const style = { "--span": widget.width, "--min-h": `${def.minHeight}px`, "--label": def.accent, ...gradientVars(gradient) } as CSSProperties;
   return (
     <section
       className={styles.card}
       style={style}
       data-widget={def.type}
+      data-gradient={gradient ?? undefined}
       data-state={state.status}
       role={open ? "button" : undefined}
       tabIndex={open ? 0 : undefined}
@@ -145,7 +149,7 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
   return (
     <main className={styles.dashboard} data-theme={theme}>
       <OverlayContext.Provider value={overlay}>
-        <div className={styles.frame} style={{ transform: `translate(${shift.x}px, ${shift.y}px)` }}>
+        <div className={styles.frame} data-dashboard-frame style={{ transform: `translate(${shift.x}px, ${shift.y}px)` }}>
           <header className={styles.header}>
             <div className={styles.brand}>
               <Command size={30} strokeWidth={1.8} className={styles.mark} />
@@ -153,7 +157,8 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
                 chronodesk<i>.</i>
               </span>
             </div>
-            <div className={styles.status}>
+            {dev.showQuote && <QuoteBar />}
+            <div className={styles.status} data-compact={dev.showQuote || undefined}>
               {mock && <span className={styles.mock}>{t("dashboardMock")} · {mock}</span>}
               <span className={styles.net} data-ok={connected}>
                 {connected ? <Wifi size={22} /> : <WifiOff size={22} />}

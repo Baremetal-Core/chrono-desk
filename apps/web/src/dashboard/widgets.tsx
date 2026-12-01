@@ -1,7 +1,9 @@
-import { useMemo, useState, type ComponentType, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
 import type { EnergyPayload, HaPurifier, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
+  ArrowDown,
+  ArrowUp,
   CalendarClock,
   Clock3,
   Cloud,
@@ -25,6 +27,7 @@ import {
   SkipBack,
   SkipForward,
   Sun,
+  Thermometer,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -48,7 +51,7 @@ import { useWeather } from "../settings/useWeather";
 import { useCalendarEvents } from "../settings/useCalendar";
 import { useEnergy } from "../settings/useEnergy";
 import { useArtAccent, useMediaCommand, usePosition } from "../settings/useMedia";
-import { kwhText, moneyText, wattText } from "../core/units";
+import { durationText, kwhText, moneyText, rateText, wattText } from "../core/units";
 import { mockEvents, mockHome, mockMedia, mockPurifier, mockServers, mockWeather, type MediaInfo } from "./mock";
 import { haTiles, minutesSince, type DeviceStatus, type HomeTile, type InfraDevice, type MockScenario, type WidgetState } from "./model";
 import { useTileLabels } from "./labels";
@@ -106,9 +109,24 @@ const defineWidget = <T,>(d: WidgetDef<T>) => d as unknown as WidgetDef<unknown>
 /* ---------- Clock & calendar ---------- */
 
 /** "MONDAY, NOVEMBER 30" in the display language and time zone. */
+/** The date as a small calendar page (month strip and day number) beside the weekday and month. */
 function ClockTitle() {
   const c = useClockMinute();
-  return <>{new Intl.DateTimeFormat(localeOf(c.lang), { weekday: "long", month: "long", day: "numeric", timeZone: c.tz }).format(c.ms)}</>;
+  const loc = localeOf(c.lang);
+  const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(loc, { ...o, timeZone: c.tz }).format(c.ms);
+  const weekday = f({ weekday: "long" });
+  return (
+    <span className={s.date}>
+      <span className={s.datePage} aria-hidden>
+        <i>{c.lang === "vi" ? `TH${f({ month: "numeric" })}` : f({ month: "short" })}</i>
+        <b>{f({ day: "numeric" })}</b>
+      </span>
+      <span className={s.dateText}>
+        <b>{weekday.charAt(0).toLocaleUpperCase(loc) + weekday.slice(1)}</b>
+        <span>{f({ month: "long", year: "numeric" })}</span>
+      </span>
+    </span>
+  );
 }
 
 /** The next calendar event, or else the next holiday: something useful even without Home Assistant. */
@@ -116,7 +134,11 @@ function NextUp({ mock }: WidgetViewProps<null>) {
   const c = useClockMinute();
   const eff = useEffective();
   const t = useT();
-  const date: YMD = { year: c.parts.year, month: c.parts.month, day: c.parts.day };
+  const date: YMD = {
+    year: c.parts.year,
+    month: c.parts.month,
+    day: c.parts.day,
+  };
   const key = ymdKey(date);
   const range = useMemo(() => ({ from: date, to: addDays(date, 7) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const { payload } = useCalendarEvents(range.from, range.to, "upcoming", !mock);
@@ -142,10 +164,20 @@ function NextUp({ mock }: WidgetViewProps<null>) {
   );
 }
 
-const ClockOptions = z.object({ face: z.enum(["flip", "digital", "analog", "nixie", "mix"]).default("flip"), seconds: z.boolean().default(false) });
+const ClockOptions = z.object({
+  face: z.enum(["flip", "digital", "analog", "nixie", "mix"]).default("flip"),
+  seconds: z.boolean().default(false),
+});
 type CompactFace = "flip" | "digital" | "analog" | "nixie";
 /** Clock-screen faces mapped to the dashboard's compact faces (for "mix"). */
-const COMPACT_OF: Partial<Record<FaceId, CompactFace>> = { flip: "flip", digital: "digital", sevenSeg: "digital", weatherBackdrop: "digital", analog: "analog", nixie: "nixie" };
+const COMPACT_OF: Partial<Record<FaceId, CompactFace>> = {
+  flip: "flip",
+  digital: "digital",
+  sevenSeg: "digital",
+  weatherBackdrop: "digital",
+  analog: "analog",
+  nixie: "nixie",
+};
 /** "mix" takes turns through the clock screen's mix faces, at its rotation period. */
 export function compactMix(mixFaces: readonly FaceId[], mixMinutes: number, epochMinute: number): CompactFace {
   const list = [...new Set(mixFaces.map((f) => COMPACT_OF[f]).filter((f): f is CompactFace => !!f))];
@@ -202,7 +234,11 @@ const DAY_ICON: Record<IconKind, LucideIcon> = {
   snow: CloudSnow,
   thunder: CloudLightning,
 };
-const NIGHT_ICON: Partial<Record<IconKind, LucideIcon>> = { clear: Moon, partly: CloudMoon, showers: CloudMoonRain };
+const NIGHT_ICON: Partial<Record<IconKind, LucideIcon>> = {
+  clear: Moon,
+  partly: CloudMoon,
+  showers: CloudMoonRain,
+};
 
 /** Thin outline weather icon, as in the dashboard design. */
 export function WeatherIcon({ code, day, size, className }: { code: number; day: boolean; size: number; className?: string }) {
@@ -221,7 +257,12 @@ function useWeatherData(mock: MockScenario | null): WidgetState<WeatherPayload> 
     return { status: "ready", data: w, stale: w.stale, updatedAt: w.fetchedAt };
   }
   if (!weather) return offline ? { status: "error", message: `${t("offline")} · ${t("noWeather")}` } : { status: "loading" };
-  return { status: "ready", data: weather, stale: stale || offline, updatedAt: weather.fetchedAt };
+  return {
+    status: "ready",
+    data: weather,
+    stale: stale || offline,
+    updatedAt: weather.fetchedAt,
+  };
 }
 
 /** Card colour family for the current sky. */
@@ -255,7 +296,14 @@ function WeatherView({ data }: WidgetViewProps<WeatherPayload>) {
           <WeatherIcon code={cur.code} day={cur.isDay} size={72} className={s.nowIcon} />
         </div>
         <div className={s.cond}>{describeWeather(cur.code, c.lang)}</div>
-        {today && <div className={s.hiLo}>{t("highLow", { h: Math.round(today.max), l: Math.round(today.min) })}</div>}
+        {today && (
+          <div className={s.hiLo}>
+            {t("highLow", {
+              h: Math.round(today.max),
+              l: Math.round(today.min),
+            })}
+          </div>
+        )}
         <div className={s.facts}>
           <span>
             {t("feelsLike")} {Math.round(cur.apparent)}°
@@ -301,7 +349,12 @@ function useMediaData(mock: MockScenario | null): WidgetState<MediaData> {
   if (mock === "offline") return { status: "error", message: t("mediaProviderDown") };
   if (mock) return { status: "ready", data: { kind: "mock", info: mockMedia(mock) } };
   if (!media) return { status: "loading" };
-  if (!media.sources.length && !media.active) return { status: "empty", message: t("dashboardNoMedia"), action: { label: "appSettings", app: "settings" } };
+  if (!media.sources.length && !media.active)
+    return {
+      status: "empty",
+      message: t("dashboardNoMedia"),
+      action: { label: "appSettings", app: "settings" },
+    };
   return { status: "ready", data: { kind: "live", active: media.active } };
 }
 
@@ -339,33 +392,84 @@ export interface Track {
   onVolume: (v: number) => void;
 }
 
+/** The artwork URL to show: the previous one stays until the next has loaded (no blank frame in between). */
+function useLoadedSrc(url: string | null): string | null {
+  const [shown, setShown] = useState(url);
+  useEffect(() => {
+    if (!url) return setShown(null);
+    let stop = false;
+    const img = new Image();
+    img.onload = img.onerror = () => !stop && setShown(url);
+    img.src = url;
+    return () => {
+      stop = true;
+    };
+  }, [url]);
+  return shown;
+}
+
+/** Play/pause shows the new state at once; the player's own state takes over when it confirms (or after 5 s). */
+function useOptimisticPlaying(actual: boolean, trackKey: string) {
+  const [want, setWant] = useState<{
+    v: boolean;
+    at: number;
+    key: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!want) return;
+    if (want.v === actual || want.key !== trackKey) return setWant(null);
+    const t = setTimeout(() => setWant(null), Math.max(0, 5000 - (Date.now() - want.at)));
+    return () => clearTimeout(t);
+  }, [want, actual, trackKey]);
+  return [want ? want.v : actual, (v: boolean) => setWant({ v, at: Date.now(), key: trackKey })] as const;
+}
+
 function LiveTrack({ m, children }: { m: MediaState; children: (t: Track) => ReactNode }) {
   const { can } = useAuth();
   const { send, busy } = useMediaCommand();
   const accent = useArtAccent(m.artUrl) ?? (["#b4a0ff", "#5b4bc4"] as const);
+  const art = useLoadedSrc(m.artUrl);
   const pos = usePosition(m);
   const c = m.capabilities;
-  const playing = m.status === "playing";
+  const [playing, setPlaying] = useOptimisticPlaying(m.status === "playing", `${m.id}:${m.title}`);
+  // Taps while a command is on its way are ignored rather than greying out the buttons (that dimming read as the
+  // whole card flashing).
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+  const cmd = (body: Parameters<typeof send>[0]) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    void send(body);
+  };
   const tr: TrackView = {
     title: m.title ?? "—",
     subtitle: [m.artist, m.album].filter(Boolean).join(" · "),
     source: m.source,
-    art: m.artUrl,
+    art,
     accent,
     pos: m.durationSec != null ? pos : null,
     dur: m.durationSec,
     playing,
     volume: m.volume ?? null,
-    can: { previous: c.previous, next: c.next, toggle: playing ? c.pause : c.play, seek: c.seek, volume: c.volume },
+    can: {
+      previous: c.previous,
+      next: c.next,
+      toggle: playing ? c.pause : c.play,
+      seek: c.seek,
+      volume: c.volume,
+    },
   };
   return (
     <>
       {children({
         tr,
         control: can("control"),
-        busy,
-        onCmd: (action) => void send({ sourceId: m.id, action }),
-        onSeek: (value) => void send({ sourceId: m.id, action: "seek", value }),
+        busy: false,
+        onCmd: (action) => {
+          if (action === "toggle" && !busyRef.current) setPlaying(!playing);
+          cmd({ sourceId: m.id, action });
+        },
+        onSeek: (value) => cmd({ sourceId: m.id, action: "seek", value }),
         onVolume: (value) => void send({ sourceId: m.id, action: "volume", value }),
       })}
     </>
@@ -386,15 +490,45 @@ function MockTrack({ info, children }: { info: MediaInfo; children: (t: Track) =
     dur: info.durationSec,
     playing,
     volume,
-    can: { previous: info.canSkip, next: info.canSkip, toggle: true, seek: true, volume: true },
+    can: {
+      previous: info.canSkip,
+      next: info.canSkip,
+      toggle: true,
+      seek: true,
+      volume: true,
+    },
   };
-  return <>{children({ tr, control: true, busy: false, onCmd: (a) => a === "toggle" && setPlaying((p) => !p), onSeek: setPos, onVolume: setVolume })}</>;
+  return (
+    <>
+      {children({
+        tr,
+        control: true,
+        busy: false,
+        onCmd: (a) => a === "toggle" && setPlaying((p) => !p),
+        onSeek: setPos,
+        onVolume: setVolume,
+      })}
+    </>
+  );
 }
 
 /** Calls `children` with the current track (live or sample), or shows the idle state. */
 export function WithTrack({ data, children }: { data: MediaData; children: (t: Track) => ReactNode }) {
-  if (data.kind === "live") return data.active ? <LiveTrack m={data.active}>{children}</LiveTrack> : <MediaIdle />;
+  const active = useHeld(data.kind === "live" ? data.active : null, 4000);
+  if (data.kind === "live") return active ? <LiveTrack m={active}>{children}</LiveTrack> : <MediaIdle />;
   return data.info ? <MockTrack info={data.info}>{children}</MockTrack> : <MediaIdle />;
+}
+
+/** Keeps the last value for `ms` after it turns null: a player that drops out for a moment while it switches
+ * tracks or pauses does not blink the card to "nothing playing". */
+function useHeld<T>(value: T | null, ms: number): T | null {
+  const [held, setHeld] = useState(value);
+  useEffect(() => {
+    if (value) return setHeld(value);
+    const t = setTimeout(() => setHeld(null), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return value ?? held;
 }
 
 type MediaAction = "previous" | "toggle" | "next";
@@ -474,7 +608,12 @@ function useInfraData(mock: MockScenario | null): WidgetState<InfraDevice[]> {
   if (mock === "offline") return { status: "error", message: t("integrationsDown") };
   if (mock) return { status: "ready", data: mockServers(now, mock) };
   if (!infra) return { status: "loading" };
-  if (!infra.devices.length) return { status: "empty", message: t("dashboardNoServers"), action: { label: "appSettings", app: "settings" } };
+  if (!infra.devices.length)
+    return {
+      status: "empty",
+      message: t("dashboardNoServers"),
+      action: { label: "appSettings", app: "settings" },
+    };
   return { status: "ready", data: infra.devices };
 }
 
@@ -500,44 +639,153 @@ function Metric({ label, value, className = "" }: { label: string; value: number
   );
 }
 
-function InfraView({ data }: WidgetViewProps<InfraDevice[]>) {
+const heatOf = (c: number | null) => (c == null ? undefined : c >= 70 ? "hot" : c >= 58 ? "warm" : "ok");
+
+/** One or two machines: one tile each with every reading (CPU, RAM, disk, temperature, network, uptime, load). */
+function InfraTiles({ data }: { data: InfraDevice[] }) {
   const t = useT();
   const now = useClockMinute().ms;
   return (
-    <div className={s.rows}>
+    <div className={s.infraTiles} data-n={data.length}>
       {data.map((d) => {
         const live = isLive(d);
-        // Reachability-only devices (no metrics provider) just report their status.
+        const metrics = live && (d.cpu != null || d.mem != null || d.disk != null || d.tempC != null);
+        const mins = minutesSince(d.lastSeen, now);
+        const seen = mins == null ? t("noDataYet") : mins === 0 ? t("updatedNow") : t("updatedAgo", { n: mins });
+        return (
+          <div key={d.id} className={s.infraTile} data-status={d.status} title={t(STATUS_KEY[d.status])}>
+            <div className={s.itInner}>
+              <div className={s.itHead}>
+                <i className={s.itDot} />
+                <div className={s.itName}>
+                  <b>{d.name}</b>
+                  <span>{d.note ?? seen}</span>
+                </div>
+              </div>
+              {metrics && d.tempC != null && (
+                <span className={s.itTemp} data-heat={heatOf(d.tempC)}>
+                  <Thermometer size={18} strokeWidth={2} />
+                  {Math.round(d.tempC)}°
+                </span>
+              )}
+              {metrics ? (
+                <>
+                  <div className={s.itBars}>
+                    {(
+                      [
+                        [t("cpuShort"), d.cpu],
+                        [t("ramShort"), d.mem],
+                        [t("diskShort"), d.disk],
+                      ] as const
+                    ).map(([label, v]) => (
+                      <div key={label} className={s.itBar}>
+                        <span>{label}</span>
+                        <div className={s.mini}>
+                          {v != null && (
+                            <i
+                              className={v >= 90 ? s.hot : v >= 75 ? s.warm : ""}
+                              style={{
+                                width: `${Math.max(2, Math.min(100, v))}%`,
+                              }}
+                            />
+                          )}
+                        </div>
+                        <b>{v == null ? "—" : `${Math.round(v)}%`}</b>
+                      </div>
+                    ))}
+                  </div>
+                  <div className={s.itFoot}>
+                    <span>
+                      <ArrowDown size={16} strokeWidth={2.2} />
+                      {rateText(d.netRxBps)}
+                    </span>
+                    <span>
+                      <ArrowUp size={16} strokeWidth={2.2} />
+                      {rateText(d.netTxBps)}
+                    </span>
+                    {d.uptimeSec != null && <span>{t("uptimeShort", { v: durationText(d.uptimeSec) })}</span>}
+                    {d.load != null && (
+                      <span>
+                        {t("load")} {d.load.toFixed(2)}
+                      </span>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className={s.itStatus}>{d.wakingUntil && d.wakingUntil > now ? t("infraWaking") : t(STATUS_KEY[d.status])}</div>
+              )}
+              {d.status === "degraded" && d.reason && <div className={s.itWarn}>{d.reason}</div>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Three or more machines: one full-width row each, every reading in its own column. */
+function InfraTable({ data }: { data: InfraDevice[] }) {
+  const t = useT();
+  const now = useClockMinute().ms;
+  return (
+    <div className={s.itTable}>
+      {data.map((d) => {
+        const live = isLive(d);
         const metrics = live && (d.cpu != null || d.mem != null || d.disk != null || d.tempC != null);
         const mins = minutesSince(d.lastSeen, now);
         const sub = d.note ?? (mins == null ? t("noDataYet") : mins === 0 ? t("updatedNow") : t("updatedAgo", { n: mins }));
         return (
-          <div key={d.id} className={s.row} data-status={d.status} title={t(STATUS_KEY[d.status])}>
-            <span className={s.rowIcon}>
-              <Server size={24} strokeWidth={1.7} />
-            </span>
-            <div className={s.rowName}>
-              <b>{d.name}</b>
-              <span>{sub}</span>
+          <div key={d.id} className={`${s.infraTile} ${s.itRow}`} data-status={d.status} title={t(STATUS_KEY[d.status])}>
+            <div className={s.itHead}>
+              <i className={s.itDot} />
+              <div className={s.itName}>
+                <b>{d.name}</b>
+                <span>{sub}</span>
+              </div>
             </div>
             {metrics ? (
               <>
-                {d.status === "degraded" && <span className={s.rowWarn}>{t("statusDegraded")}</span>}
-                <Metric label={t("cpuShort")} value={d.cpu} />
-                <Metric label={t("ramShort")} value={d.mem} className={s.wide} />
-                <Metric label={t("diskShort")} value={d.disk} className={s.wider} />
-                <span className={s.rowTemp} data-heat={d.tempC == null ? undefined : d.tempC >= 70 ? "hot" : d.tempC >= 58 ? "warm" : "ok"}>
-                  {d.tempC != null ? `${Math.round(d.tempC)}°C` : "—"}
+                {(
+                  [
+                    [t("cpuShort"), d.cpu],
+                    [t("ramShort"), d.mem],
+                    [t("diskShort"), d.disk],
+                  ] as const
+                ).map(([label, v]) => (
+                  <div key={label} className={`${s.itBar} ${s.itCell}`}>
+                    <span>{label}</span>
+                    <b>{v == null ? "—" : `${Math.round(v)}%`}</b>
+                    <div className={s.mini}>{v != null && <i className={v >= 90 ? s.hot : v >= 75 ? s.warm : ""} style={{ width: `${Math.max(2, Math.min(100, v))}%` }} />}</div>
+                  </div>
+                ))}
+                <span className={s.itTemp} data-heat={heatOf(d.tempC)}>
+                  <Thermometer size={16} strokeWidth={2} />
+                  {d.tempC != null ? `${Math.round(d.tempC)}°` : "—"}
                 </span>
+                <span className={s.itNet}>
+                  <span>
+                    <ArrowDown size={14} strokeWidth={2.2} />
+                    {rateText(d.netRxBps)}
+                  </span>
+                  <span>
+                    <ArrowUp size={14} strokeWidth={2.2} />
+                    {rateText(d.netTxBps)}
+                  </span>
+                </span>
+                <span className={s.itUp}>{d.uptimeSec != null ? durationText(d.uptimeSec) : ""}</span>
               </>
             ) : (
-              <span className={s.rowStatus}>{d.wakingUntil && d.wakingUntil > now ? t("infraWaking") : t(STATUS_KEY[d.status])}</span>
+              <span className={s.itRowStatus}>{d.wakingUntil && d.wakingUntil > now ? t("infraWaking") : t(STATUS_KEY[d.status])}</span>
             )}
           </div>
         );
       })}
     </div>
   );
+}
+
+function InfraView({ data }: WidgetViewProps<InfraDevice[]>) {
+  return data.length <= 2 ? <InfraTiles data={data} /> : <InfraTable data={data} />;
 }
 
 /* ---------- Home Assistant · smart home · energy ---------- */
@@ -555,13 +803,33 @@ function useHomeData(mock: MockScenario | null): WidgetState<HomeData> {
   const labels = useTileLabels();
   const { ha } = useHaCommands(); // includes pending wishes, so tiles switch instantly
   if (mock === "offline") return { status: "error", message: t("integrationsDown") };
-  if (mock) return { status: "ready", data: { tiles: mockHome(mock, c.lang).filter(isHomeTile), live: false, purifier: mockPurifier(mock) } };
+  if (mock)
+    return {
+      status: "ready",
+      data: {
+        tiles: mockHome(mock, c.lang).filter(isHomeTile),
+        live: false,
+        purifier: mockPurifier(mock),
+      },
+    };
   if (!ha) return { status: "loading" };
-  if (!ha.configured) return { status: "empty", message: t("dashboardNoHome"), action: { label: "appSettings", app: "settings" } };
-  if (ha.error) return { status: "error", message: ha.error.startsWith("Home Assistant") ? ha.error : t("haUnreachable", { e: ha.error }) };
+  if (!ha.configured)
+    return {
+      status: "empty",
+      message: t("dashboardNoHome"),
+      action: { label: "appSettings", app: "settings" },
+    };
+  if (ha.error)
+    return {
+      status: "error",
+      message: ha.error.startsWith("Home Assistant") ? ha.error : t("haUnreachable", { e: ha.error }),
+    };
   const tiles = haTiles(ha.entities, labels).filter(isHomeTile);
   if (!tiles.length && !ha.purifier) return { status: "empty", message: t("haNoDevices") };
-  return { status: "ready", data: { tiles, live: true, purifier: ha.purifier } };
+  return {
+    status: "ready",
+    data: { tiles, live: true, purifier: ha.purifier },
+  };
 }
 
 function HomeBadge({ data }: WidgetViewProps<HomeData>) {
@@ -633,7 +901,9 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     rowMin: 230,
     minHeight: 300,
     app: "media",
-    options: z.object({ source: z.enum(["auto", "android-companion", "home-assistant", "browser", "mock"]).default("auto") }),
+    options: z.object({
+      source: z.enum(["auto", "android-companion", "home-assistant", "browser", "mock"]).default("auto"),
+    }),
     useData: useMediaData,
     View: MediaView,
     Badge: MediaBadge,

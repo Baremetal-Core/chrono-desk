@@ -1,3 +1,4 @@
+import { QuoteService } from "./quote.js";
 import { agentRunCommand, caddyRootCaB64, lanIp } from "./agentCommand.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -32,6 +33,8 @@ export interface AppOptions {
   haRetryMs?: number;
   /** Poll monitored machines every 30 s (off in tests, which call refresh). */
   infraPolling?: boolean;
+  /** fetch used for the quote of the day (tests stub it). */
+  quoteFetch?: typeof fetch;
 }
 
 declare module "fastify" {
@@ -194,6 +197,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
   });
   const weather = new WeatherService(opts.dataDir, () => config.get().weather, app.log);
+  const quotes = new QuoteService(opts.dataDir, opts.quoteFetch);
   await weather.loadCache();
 
   if (opts.startWeather) {
@@ -238,6 +242,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
 
   // Optional ?lat&lon&name serve a per-device location without changing the shared one.
+  app.get("/api/quote", async () => quotes.get(config.get().timezone));
+  // Fetch today's quote at startup, so displays get it from the cache instead of waiting on a slow API.
+  if (opts.startWeather) void quotes.get(config.get().timezone);
   app.get("/api/weather", async (req, reply) => {
     const q = z
       .object({

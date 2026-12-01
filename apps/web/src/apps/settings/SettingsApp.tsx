@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_DASHBOARD_WIDGETS, WIDGET_TYPES, type DashboardWidget, HA_ICONS, HA_MAX_ENTITIES, type EnergyConfig, type InfraDeviceConfig, type CalendarInfo, type GeocodeResult, type HaEntity, type HaIcon, type HaStatus, type PairedDevice, type PurifierCandidate, type PurifierMap, type PairingCode, type Role, type SharedConfig } from "@chrono-desk/shared";
 import { api } from "../../settings/api";
 import { placeEnergy, resolveLayout } from "../../dashboard/model";
 import { WIDGETS } from "../../dashboard/widgets";
+import { clearGradients, GRADIENT_IDS, gradientOf, mixGradients, swatch } from "../../core/gradients";
 import { useAuth } from "../../settings/auth";
 
 type HaCustom = SharedConfig["ha"]["custom"][string];
@@ -214,6 +215,9 @@ function Power() {
           <input className={styles.time} type="time" value={d.nightEnd} onChange={(e) => setDevice({ nightEnd: e.target.value || DEVICE_DEFAULTS.nightEnd })} />
         </Row>
       )}
+      <Row label={t("showQuote")} hint={t("showQuoteHint")} scope="device">
+        <Toggle value={d.showQuote} onChange={(showQuote) => setDevice({ showQuote })} />
+      </Row>
       <Row label={t("pixelShift")} scope="device">
         <Toggle value={d.pixelShift} onChange={(pixelShift) => setDevice({ pixelShift })} />
       </Row>
@@ -648,6 +652,7 @@ function LayoutSettings() {
   const { config, save } = useShared();
   const act = useAction();
   const perDevice = d.dashboardLayout !== null;
+  const mixRound = useRef(Math.floor(Math.random() * 8));
   const layout = resolveLayout({ widgets: eff.layout }, WIDGETS);
   const commit = (widgets: DashboardWidget[]) => (perDevice ? setDevice({ dashboardLayout: widgets }) : void act.run(() => save({ dashboard: { ...config.dashboard, widgets } })));
   const move = (i: number, dir: -1 | 1) => {
@@ -670,10 +675,36 @@ function LayoutSettings() {
         />
         <Button onClick={() => (perDevice ? setDevice({ dashboardLayout: DEFAULT_DASHBOARD_WIDGETS }) : commit(DEFAULT_DASHBOARD_WIDGETS))}>{t("layoutReset")}</Button>
       </Row>
+      <Row label={t("cardColours")} hint={t("cardColoursHint")} scope={perDevice ? "device" : "shared"}>
+        <Button onClick={() => commit(clearGradients(layout))}>{t("gradientDefault")}</Button>
+        <Button
+          primary
+          onClick={() => {
+            mixRound.current += 1;
+            commit(mixGradients(layout, mixRound.current));
+          }}
+        >
+          {t("gradientMix")}
+        </Button>
+      </Row>
       {layout.map((w, i) => {
         const def = WIDGETS[w.type];
         return (
           <Row key={w.id} label={t(def.nameKey)} hint={t("layoutWidth", { n: w.width })}>
+            <span className={styles.swatch} style={{ background: gradientOf(w) ? swatch(gradientOf(w)!) : undefined }} aria-hidden />
+            <select
+              className={styles.select}
+              value={gradientOf(w) ?? ""}
+              aria-label={t("cardColours")}
+              onChange={(e) => commit(layout.map((x) => (x.id === w.id ? (e.target.value ? { ...x, options: { ...x.options, gradient: e.target.value } } : clearGradients([x])[0]!) : x)))}
+            >
+              <option value="">{t("gradientDefault")}</option>
+              {GRADIENT_IDS.map((g) => (
+                <option key={g} value={g}>
+                  {t(`gradient_${g}` as Key)}
+                </option>
+              ))}
+            </select>
             <Segmented<string> value={String(w.width)} onChange={(v) => commit(layout.map((x) => (x.id === w.id ? { ...x, width: Number(v) } : x)))} options={def.sizes.map((n) => ({ value: String(n), label: String(n) }))} />
             <Button onClick={() => move(i, -1)} disabled={i === 0}>
               {t("moveUp")}

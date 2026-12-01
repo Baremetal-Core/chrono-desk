@@ -104,6 +104,11 @@
 }
 .status {
   flex: 1;
+}
+.status[data-compact] {
+  flex: none;
+}
+.status {
   display: flex;
   justify-content: flex-end;
   align-items: center;
@@ -277,6 +282,16 @@
 }
 .card[data-widget="weather"]:has([data-sky="snow"]) {
   --card-bg: linear-gradient(155deg, color-mix(in srgb, var(--md-card) 50%, #9fc3ec), color-mix(in srgb, var(--md-card) 76%, #5878a3));
+}
+/* A gradient chosen in the layout editor replaces the widget's own colours (also the weather sky). */
+.card[data-widget][data-gradient][data-gradient] {
+  --card-bg: radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--md-card) 52%, var(--g1)), transparent 62%),
+    radial-gradient(100% 100% at 100% 100%, color-mix(in srgb, var(--md-card) 60%, var(--g2)), transparent 60%),
+    color-mix(in srgb, var(--md-card) 78%, var(--g3));
+}
+.dashboard[data-theme="light"] .card[data-widget][data-gradient][data-gradient] {
+  --card-bg: radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--md-card) 70%, var(--g1)), transparent 62%),
+    radial-gradient(100% 100% at 100% 100%, color-mix(in srgb, var(--md-card) 76%, var(--g2)), transparent 60%), var(--md-card);
 }
 .stale {
   padding: 3px 9px;

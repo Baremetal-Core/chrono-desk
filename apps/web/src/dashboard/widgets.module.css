@@ -673,3 +673,368 @@
     height: 64px;
   }
 }
+
+/* ---------- Clock card date ---------- */
+.date {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.datePage {
+  flex: none;
+  width: 54px;
+  border-radius: 12px;
+  overflow: hidden;
+  text-align: center;
+  background: color-mix(in srgb, var(--md-text) 92%, transparent);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+.datePage i {
+  display: block;
+  padding: 3px 0 2px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  background: linear-gradient(135deg, #ff6b6b, #e8505b);
+}
+.datePage b {
+  display: block;
+  padding: 1px 0 4px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--md-canvas);
+}
+.dateText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+.dateText b {
+  font-size: clamp(18px, 1.35vw, 24px);
+  font-weight: 600;
+  color: var(--md-text);
+}
+.dateText span {
+  font-size: clamp(14px, 1vw, 17px);
+  color: var(--md-text-2);
+}
+[data-night="true"] .datePage {
+  background: var(--md-elevated);
+  box-shadow: none;
+}
+[data-night="true"] .datePage i {
+  background: color-mix(in srgb, var(--md-text-3) 40%, transparent);
+}
+[data-night="true"] .datePage b {
+  color: var(--md-text);
+}
+
+/* ---------- Infrastructure tiles (up to four machines) ---------- */
+.infraTiles {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: clamp(10px, 1.6cqw, 18px);
+}
+.infraTiles[data-n="1"] {
+  --cols: 1;
+}
+.infraTile {
+  --status: var(--md-healthy);
+  min-width: 0;
+  min-height: 0;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--md-text) 5%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--md-text) 7%, transparent);
+  container-type: size;
+  overflow: hidden;
+}
+.itInner {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "head temp" "bars bars" "foot foot";
+  align-items: center;
+  gap: clamp(8px, 7cqh, 16px);
+  padding: clamp(10px, 8cqh, 20px) clamp(14px, 4cqw, 22px);
+}
+.infraTile[data-status="degraded"] {
+  --status: var(--md-warning);
+}
+.infraTile:is([data-status="unreachable"], [data-status="offline"]) {
+  --status: var(--md-critical);
+}
+.infraTile:is([data-status="sleeping"], [data-status="unknown"]) {
+  --status: var(--md-text-3);
+}
+.itHead {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.itDot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--status);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--status) 70%, transparent);
+}
+.itName {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.itName b {
+  font-size: clamp(19px, 1.45vw, 26px);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.itName span {
+  font-size: clamp(13px, 0.95vw, 16px);
+  color: var(--md-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.itTemp {
+  grid-area: temp;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: clamp(16px, 1.15vw, 20px);
+  font-weight: 600;
+  color: var(--md-text);
+  background: color-mix(in srgb, var(--md-text) 8%, transparent);
+}
+.itTemp[data-heat="warm"] {
+  color: var(--md-warning);
+}
+.itTemp[data-heat="hot"] {
+  color: var(--md-critical);
+}
+.itBars {
+  grid-area: bars;
+  align-self: stretch;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 6px;
+}
+.itBar {
+  white-space: nowrap;
+  display: grid;
+  grid-template-columns: 3.4em minmax(0, 1fr) 3em;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(14px, 1vw, 17px);
+  color: var(--md-text-2);
+}
+.itBar .mini {
+  height: 7px;
+  border-radius: 4px;
+}
+.itBar b {
+  text-align: right;
+  font-weight: 600;
+  color: var(--md-text);
+}
+.itFoot {
+  grid-area: foot;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: clamp(13px, 0.95vw, 16px);
+  color: var(--md-text-2);
+}
+.itFoot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.itFoot svg {
+  color: var(--md-text-3);
+}
+.itStatus {
+  grid-area: bars;
+  display: grid;
+  place-items: center;
+  font-size: clamp(16px, 1.15vw, 20px);
+  color: var(--md-text-2);
+}
+.itWarn {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  color: var(--md-warning);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Short tiles (three or four machines in a small card): bars only. */
+@container (height < 190px) {
+  .itFoot {
+    display: none;
+  }
+}
+@container (height < 150px) {
+  .itBars {
+    flex-direction: row;
+    gap: 14px;
+  }
+  /* Label and value on one line, the bar under them. */
+  .itBar {
+    flex: 1;
+    min-width: 0;
+    grid-template-columns: auto auto;
+    grid-template-areas: "label value" "bar bar";
+    justify-content: space-between;
+    row-gap: 6px;
+  }
+  .itBar span {
+    grid-area: label;
+  }
+  .itBar b {
+    grid-area: value;
+  }
+  .itBar .mini {
+    grid-area: bar;
+  }
+}
+/* Three or more machines: rows with columns (the last ones drop out on a narrow card). */
+.itTable {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.4cqh, 12px);
+  overflow: hidden;
+  container-type: size;
+}
+.itRow {
+  flex: 1 1 0;
+  min-height: 44px;
+  max-height: 96px;
+  display: grid;
+  grid-template-columns: minmax(130px, 1.4fr) repeat(3, minmax(70px, 1fr)) 70px minmax(110px, 0.9fr) minmax(70px, 0.6fr);
+  align-items: center;
+  column-gap: clamp(12px, 2cqw, 24px);
+  padding: 0 clamp(12px, 2cqw, 20px);
+  container-type: normal;
+}
+.itRow > * {
+  grid-area: auto;
+}
+.itCell {
+  grid-template-columns: auto auto;
+  grid-template-areas: "label value" "bar bar";
+  justify-content: space-between;
+  row-gap: 5px;
+}
+.itCell span {
+  grid-area: label;
+}
+.itCell b {
+  grid-area: value;
+}
+.itCell .mini {
+  grid-area: bar;
+}
+.itRow .itTemp {
+  justify-self: center;
+  padding: 3px 9px;
+  font-size: clamp(15px, 1.05vw, 18px);
+}
+.itNet {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: clamp(13px, 0.9vw, 15px);
+  color: var(--md-text-2);
+  white-space: nowrap;
+}
+.itNet span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.itNet svg {
+  color: var(--md-text-3);
+}
+.itUp {
+  text-align: right;
+  font-size: clamp(13px, 0.9vw, 15px);
+  color: var(--md-text-2);
+  white-space: nowrap;
+}
+.itRowStatus {
+  grid-column: 2 / -1;
+  justify-self: end;
+  font-size: clamp(15px, 1.05vw, 18px);
+  color: var(--md-text-2);
+}
+@container (width < 900px) {
+  .itRow {
+    grid-template-columns: minmax(120px, 1.3fr) repeat(3, minmax(64px, 1fr)) 64px minmax(100px, 0.9fr);
+  }
+  .itUp {
+    display: none;
+  }
+}
+@container (width < 700px) {
+  .itRow {
+    grid-template-columns: minmax(110px, 1.2fr) repeat(3, minmax(60px, 1fr)) 60px;
+  }
+  .itNet {
+    display: none;
+  }
+}
+/* Short card (four machines on a 1080 px screen): one line per machine. */
+@container (height < 250px) {
+  .itTable {
+    gap: 5px;
+  }
+  .itRow {
+    min-height: 0;
+    grid-template-columns: minmax(120px, 1.3fr) repeat(3, minmax(64px, 1fr)) 64px 190px;
+  }
+  .itUp {
+    display: none;
+  }
+  .itName span {
+    display: none;
+  }
+  .itName b {
+    font-size: clamp(16px, 1.15vw, 20px);
+  }
+  .itCell {
+    row-gap: 3px;
+    font-size: 14px;
+  }
+  .itRow .itTemp {
+    padding: 1px 8px;
+    font-size: 15px;
+  }
+  .itNet {
+    flex-direction: row;
+    gap: 10px;
+  }
+}
