@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { DEFAULT_DASHBOARD_WIDGETS, WIDGET_TYPES, type DashboardWidget, HA_ICONS, HA_MAX_ENTITIES, type EnergyConfig, type InfraDeviceConfig, type CalendarInfo, type GeocodeResult, type HaEntity, type HaIcon, type HaStatus, type PairedDevice, type PairingCode, type Role, type SharedConfig } from "@chrono-desk/shared";
 import { api } from "../../settings/api";
-import { resolveLayout } from "../../dashboard/model";
+import { resolveLayout, withEnergy } from "../../dashboard/model";
 import { WIDGETS } from "../../dashboard/widgets";
 import { useAuth } from "../../settings/auth";
 
@@ -627,7 +627,13 @@ function LayoutSettings() {
       {hidden.length > 0 && (
         <Row label={t("layoutHidden")}>
           {hidden.map((type) => (
-            <Button key={type} onClick={() => commit([...layout, { id: `${type}-${Date.now().toString(36)}`, type, width: WIDGETS[type].sizes.at(-1)!, options: {} }])}>
+            <Button
+              key={type}
+              onClick={() =>
+                // Energy gets the same spot as when it is shown automatically (beside Now playing); others go last.
+                commit(type === "energy" ? withEnergy(layout, true).map((x) => (x.id === "energy-auto" ? { ...x, id: `energy-${Date.now().toString(36)}` } : x)) : [...layout, { id: `${type}-${Date.now().toString(36)}`, type, width: WIDGETS[type].sizes.at(-1)!, options: {} }])
+              }
+            >
               {t("layoutAdd")}: {t(WIDGETS[type].nameKey)}
             </Button>
           ))}
