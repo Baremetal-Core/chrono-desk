@@ -176,6 +176,7 @@ describe("energy history from Home Assistant statistics", () => {
     const svc = new EnergyService(config as never, { statesFor: async () => states } as never, live as never, () => now);
     const out = await svc.get();
     expect(out.todayKwh).toBe(2.7);
+    expect(out.monthly?.at(-1)).toEqual({ key: "2026-12", totalKwh: 2.7, acKwh: null }); // month sensor wins
     expect(out.history).toEqual([
       { day: "2026-11-29", totalKwh: 6, acKwh: null },
       { day: "2026-11-30", totalKwh: 7.5, acKwh: 3 },

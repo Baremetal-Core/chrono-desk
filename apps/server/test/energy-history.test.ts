@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { EnergyHistory, deriveDaily, type DayRecord } from "../src/energyHistory.js";
+import { EnergyHistory, deriveDaily, deriveHourly, monthlyFromDaily, type DayRecord } from "../src/energyHistory.js";
 
 const rec = (day: string, r: Partial<DayRecord>): DayRecord => ({ day, at: 0, today: null, month: null, acToday: null, acMonth: null, ...r });
 
@@ -28,6 +28,28 @@ describe("locally sampled energy history", () => {
       [null, null],
       [null, null], // 28th missing: no reliable subtraction
       [5, 2],
+    ]);
+  });
+
+  it("derives hourly figures from consecutive hours, restarting at midnight and on the 1st", () => {
+    const out = deriveHourly([
+      { hour: "2026-11-30T22", month: 170, acToday: 3 },
+      { hour: "2026-11-30T23", month: 170.4, acToday: 3.3 },
+      { hour: "2026-12-01T00", month: 0.2, acToday: 0.1 },
+      { hour: "2026-12-01T02", month: 0.9, acToday: 0.4 }, // 01 missing: no reliable figure
+    ]);
+    expect(out.map((h) => [h.key, h.totalKwh, h.acKwh])).toEqual([
+      ["2026-11-30T22", null, null],
+      ["2026-11-30T23", 0.4, 0.3],
+      ["2026-12-01T00", 0.2, 0.1],
+      ["2026-12-01T02", null, null],
+    ]);
+  });
+
+  it("sums days into months", () => {
+    expect(monthlyFromDaily([{ day: "2026-11-29", totalKwh: 2, acKwh: 1 }, { day: "2026-11-30", totalKwh: 3, acKwh: null }, { day: "2026-12-01", totalKwh: null, acKwh: 0.5 }])).toEqual([
+      { key: "2026-11", totalKwh: 5, acKwh: 1 },
+      { key: "2026-12", totalKwh: null, acKwh: 0.5 },
     ]);
   });
 

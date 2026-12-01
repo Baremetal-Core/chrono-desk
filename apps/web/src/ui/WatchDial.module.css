@@ -1,0 +1,73 @@
+.watch {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.55));
+}
+.rays line {
+  stroke: rgba(255, 255, 255, 0.035);
+  stroke-width: 2;
+}
+.tick {
+  stroke: rgba(230, 234, 242, 0.55);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.index {
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.55));
+}
+.lume {
+  opacity: 0.85;
+  filter: drop-shadow(0 0 6px currentColor);
+}
+.date {
+  font-size: 48px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  fill: #10131a;
+}
+.brand {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  fill: rgba(236, 239, 245, 0.85);
+}
+.sub {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.4em;
+  fill: rgba(236, 239, 245, 0.45);
+}
+/* Hands turn continuously; the delay (negative) puts each at the current time. */
+/* With transform-box: view-box the origin is measured from user coordinate 0,0, the dial's centre here
+   (the view box is centred on it); "50% 50%" would put the pivot in the corner. */
+.hand {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation-name: turn;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.hourHand,
+.minuteHand {
+  filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.55));
+}
+.secondHand {
+  filter: drop-shadow(0 10px 6px rgba(0, 0, 0, 0.45));
+}
+@keyframes turn {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Night: a dimmer, warmer dial. */
+:global([data-night="true"]) .watch {
+  filter: brightness(0.6) saturate(0.7);
+}
+@media (prefers-reduced-motion: reduce) {
+  .secondHand {
+    display: none;
+  }
+}

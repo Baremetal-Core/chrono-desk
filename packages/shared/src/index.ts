@@ -422,6 +422,9 @@ export interface EnergyPayload {
   acMonthKwh?: number | null;
   /** Daily house and AC consumption sampled by the server from the sensors above (oldest first). */
   history?: { day: string; totalKwh: number | null; acKwh: number | null }[];
+  /** The same split per hour (last 48, key "YYYY-MM-DDTHH") and per month (last 12, key "YYYY-MM"). */
+  hourly?: { key: string; totalKwh: number | null; acKwh: number | null }[];
+  monthly?: { key: string; totalKwh: number | null; acKwh: number | null }[];
   fetchedAt: number;
 }
 

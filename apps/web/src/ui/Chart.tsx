@@ -68,21 +68,34 @@ export interface StackItem {
   b: number | null;
 }
 
-/** Daily bars split in two parts (bottom `a`, top `b`); days without data keep their slot empty. */
-export function StackedBars({ items, colors, height = 260, labels = true }: { items: StackItem[]; colors: [string, string]; height?: number | string; labels?: boolean }) {
+const kwhShort = (v: number) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? v.toFixed(1) : v.toFixed(2));
+
+/**
+ * Bars split in two parts (bottom `a`, top `b`); slots without data stay empty. With `values`, each bar carries its
+ * total above it (`valueClass` lets a card hide them when the bars get too thin).
+ */
+export function StackedBars({ items, colors, height = 260, labels = true, values = false, valueClass, fontSize = 14 }: { items: StackItem[]; colors: [string, string]; height?: number | string; labels?: boolean; values?: boolean; valueClass?: string; fontSize?: number }) {
   const max = Math.max(...items.map((i) => (i.a ?? 0) + (i.b ?? 0)), 0) || 1;
   return (
     <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height }}>
       {items.map((it, i) => {
         const a = it.a ?? 0;
         const b = it.b ?? 0;
+        const total = it.a == null && it.b == null ? null : a + b;
         return (
-          <div key={i} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }} title={`${it.label}: ${(a + b).toFixed(1)} kWh`}>
-            <div style={{ width: "100%", height: `${((a + b) / max) * 100}%`, minHeight: a + b > 0 ? 3 : 0, display: "flex", flexDirection: "column", borderRadius: 5, overflow: "hidden" }}>
-              <div style={{ flex: b, background: colors[1] }} />
-              <div style={{ flex: a, background: colors[0] }} />
+          <div key={i} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }} title={`${it.label}: ${(a + b).toFixed(2)} kWh`}>
+            {values && total != null && (
+              <span className={valueClass} style={{ fontSize, fontWeight: 600, lineHeight: 1, whiteSpace: "nowrap", color: "var(--md-text-2)", fontVariantNumeric: "tabular-nums" }}>
+                {kwhShort(total)}
+              </span>
+            )}
+            {/* Leave room above the tallest bar for its value. */}
+            <div style={{ width: "100%", height: `${((a + b) / max) * (values ? 82 : 100)}%`, minHeight: a + b > 0 ? 3 : 0, display: "flex", flexDirection: "column", borderRadius: 5, overflow: "hidden" }}>
+              {/* Percentages, not flex-grow: grow factors summing below 1 (e.g. 0.35 kWh) would leave the bar part-empty. */}
+              <div style={{ height: `${a + b > 0 ? (b / (a + b)) * 100 : 0}%`, background: colors[1] }} />
+              <div style={{ height: `${a + b > 0 ? (a / (a + b)) * 100 : 0}%`, background: colors[0] }} />
             </div>
-            {labels && <span style={{ fontSize: 14, color: "var(--md-text-3)", whiteSpace: "nowrap" }}>{it.label}</span>}
+            {labels && <span style={{ fontSize, color: "var(--md-text-3)", whiteSpace: "nowrap" }}>{it.label}</span>}
           </div>
         );
       })}

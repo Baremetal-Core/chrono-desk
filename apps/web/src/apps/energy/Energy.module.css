@@ -99,3 +99,39 @@
   height: 16px;
   border-radius: 4px;
 }
+
+.chartHead {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 18px;
+}
+.chartHead h3 {
+  flex: 1;
+  margin: 0;
+}
+.chartHead h3 em {
+  margin-left: 18px;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--md-text-2);
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.tabs button {
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: 14px;
+  font-size: 22px;
+  color: var(--md-text-2);
+}
+.tabs button[data-on="true"] {
+  color: #0f131a;
+  font-weight: 600;
+  background: #b9a4f0;
+}

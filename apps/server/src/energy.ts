@@ -41,6 +41,31 @@ function dayKey(ms: number, tz: string): string {
   return f.format(ms); // YYYY-MM-DD
 }
 
+const hourFmt = new Map<string, Intl.DateTimeFormat>();
+/** Local hour "YYYY-MM-DDTHH" of `ms` in `tz`. */
+export function hourKey(ms: number, tz: string): string {
+  let f = hourFmt.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+    hourFmt.set(tz, f);
+  }
+  const p = Object.fromEntries(f.formatToParts(ms).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}`;
+}
+
+/** Sum statistics rows into buckets (hour or month keys); `change` in kWh, negative changes ignored. */
+export function bucketStatistics(rows: unknown, key: (ms: number) => string): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!Array.isArray(rows)) return out;
+  for (const r of rows as { start?: number | string; change?: number | null }[]) {
+    const start = typeof r.start === "number" ? r.start : typeof r.start === "string" ? Date.parse(r.start) : NaN;
+    if (!Number.isFinite(start) || typeof r.change !== "number" || !Number.isFinite(r.change)) continue;
+    const k = key(start);
+    out.set(k, (out.get(k) ?? 0) + Math.max(0, r.change));
+  }
+  return out;
+}
+
 /** Instant of local midnight of the day containing `ms` in `tz`. */
 export function localMidnight(ms: number, tz: string): number {
   const [y, mo, d] = dayKey(ms, tz).split("-").map(Number);
@@ -100,6 +125,27 @@ export class EnergyService {
 
   invalidate(): void {
     this.stats.clear();
+    this.periodCache.clear();
+  }
+
+  private periodCache = new Map<string, { at: number; v: Map<string, number> }>();
+
+  /** Hourly (last 48 h) or monthly (last 12 months) change of a sensor from Home Assistant statistics. */
+  private async period(entity: string, tz: string, period: "hour" | "month"): Promise<Map<string, number>> {
+    const ck = `${entity}|${tz}|${period}`;
+    const c = this.periodCache.get(ck);
+    if (c && this.now() - c.at < STATS_TTL_MS) return c.v;
+    const t = this.now();
+    let start: number;
+    if (period === "hour") start = t - 48 * 3_600_000;
+    else {
+      const [y, m] = dayKey(t, tz).split("-").map(Number);
+      start = localMidnight(Date.UTC(y!, m! - 12, 1, 12), tz); // first day of the month 11 months ago
+    }
+    const rows = await this.live.call<Record<string, unknown[]>>({ type: "recorder/statistics_during_period", statistic_ids: [entity], types: ["change"], units: { energy: "kWh" }, start_time: new Date(start).toISOString(), period });
+    const v = bucketStatistics(rows?.[entity], period === "hour" ? (ms) => hourKey(ms, tz) : (ms) => dayKey(ms, tz).slice(0, 7));
+    this.periodCache.set(ck, { at: t, v });
+    return v;
   }
 
   private async statistics(entity: string, tz: string) {
@@ -200,7 +246,7 @@ export class EnergyService {
       if (this.history && t - this.lastRecord >= 60_000 && (out.todayKwh != null || out.monthKwh != null || out.acTodayKwh != null || out.acMonthKwh != null)) {
         this.lastRecord = t;
         await this.history
-          .record(dayKey(t, tz), t, { today: cfg.todayEntity ? out.todayKwh : null, month: cfg.monthEntity ? out.monthKwh : null, acToday: out.acTodayKwh ?? null, acMonth: out.acMonthKwh ?? null })
+          .record(dayKey(t, tz), t, { today: cfg.todayEntity ? out.todayKwh : null, month: cfg.monthEntity ? out.monthKwh : null, acToday: out.acTodayKwh ?? null, acMonth: out.acMonthKwh ?? null }, hourKey(t, tz))
           .catch(() => undefined);
       }
       out.monthCost = out.monthKwh != null ? energyCost(out.monthKwh, cfg) : null;
@@ -224,6 +270,31 @@ export class EnergyService {
         .sort()
         .slice(-31)
         .map((day) => ({ day, totalKwh: local.get(day)?.totalKwh ?? r2(houseBy.get(day)), acKwh: local.get(day)?.acKwh ?? r2(acBy.get(day)) }));
+      // Hourly and monthly views: Home Assistant statistics, overridden by local samples where they exist.
+      const merge = (stats: [Map<string, number> | null, Map<string, number> | null], local: { key: string; totalKwh: number | null; acKwh: number | null }[], n: number) => {
+        const lm = new Map(local.map((x) => [x.key, x]));
+        const keys = new Set([...(stats[0]?.keys() ?? []), ...(stats[1]?.keys() ?? []), ...lm.keys()]);
+        return [...keys]
+          .sort()
+          .slice(-n)
+          .map((key) => ({ key, totalKwh: lm.get(key)?.totalKwh ?? r2(stats[0]?.get(key)), acKwh: lm.get(key)?.acKwh ?? r2(stats[1]?.get(key)) }));
+      };
+      const per = async (id: string, p: "hour" | "month") => (id ? await this.period(id, tz, p).catch(() => null) : null);
+      const acId = cfg.acTodayEntity || cfg.acMonthEntity;
+      const [hH, hA, mH, mA] = await Promise.all([per(cfg.monthEntity, "hour"), per(acId, "hour"), per(cfg.monthEntity, "month"), per(acId, "month")]);
+      out.hourly = merge([hH, hA], this.history ? await this.history.hourly().catch(() => []) : [], 48);
+      out.monthly = merge([mH, mA], this.history ? await this.history.monthly().catch(() => []) : [], 12);
+      // The month sensors are authoritative for this month and the last one.
+      const thisMonth = dayKey(t, tz).slice(0, 7);
+      const [y, m] = thisMonth.split("-").map(Number);
+      const lastMonth = new Date(Date.UTC(y!, m! - 2, 1)).toISOString().slice(0, 7);
+      for (const [key, kwh] of [[lastMonth, out.lastMonthKwh], [thisMonth, out.monthKwh]] as const) {
+        if (kwh == null) continue;
+        const row = out.monthly.find((r) => r.key === key);
+        if (row) row.totalKwh = r2(kwh);
+        else out.monthly.push({ key, totalKwh: r2(kwh), acKwh: null });
+      }
+      out.monthly.sort((a, b) => a.key.localeCompare(b.key));
       const todayKey = dayKey(t, tz);
       const today = out.history.find((d) => d.day === todayKey);
       if (out.todayKwh == null && today?.totalKwh != null) {

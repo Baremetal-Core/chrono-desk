@@ -160,7 +160,7 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [forward, back, home, navigate]);
 
-  const start = useRef<{ x: number; y: number; t: number } | null>(null);
+  const start = useRef<{ x: number; y: number; t: number; upOnly?: boolean } | null>(null);
   // A drag that navigated must not also "click" whatever was under the finger (e.g. a dashboard card).
   const swipedAt = useRef(0);
   const onClickCapture = (e: React.MouseEvent) => {
@@ -170,7 +170,10 @@ export function Shell() {
     }
   };
   const onDown = (e: React.PointerEvent) => {
-    start.current = (e.target as HTMLElement).closest("input,select,textarea,[data-noswipe]") ? null : { x: e.clientX, y: e.clientY, t: performance.now() };
+    // Controls opt out of swipes, except from the bottom edge (the launcher gesture starts there).
+    const edge = e.clientY > innerHeight * 0.82;
+    const onControl = !!(e.target as HTMLElement).closest("input,select,textarea,[data-noswipe]");
+    start.current = onControl && !edge ? null : { x: e.clientX, y: e.clientY, t: performance.now(), upOnly: onControl };
   };
   const onUp = useCallback(
     (e: React.PointerEvent) => {
@@ -184,6 +187,15 @@ export function Shell() {
       const dt = Math.max(1, performance.now() - s.t);
       const v = viewRef.current;
 
+      // Swipe up from the bottom edge opens the launcher from any full-screen view (anywhere on the clock). The edge
+      // start keeps scrolling lists and the dashboard's own vertical scroll working.
+      const fromBottom = s.y > innerHeight * 0.82;
+      if (dy < 0 && v !== "launcher" && ady > adx * 1.4 && (ady >= innerHeight * 0.1 || (ady >= innerHeight * 0.04 && ady / dt >= 0.5)) && (fromBottom || v === "clock")) {
+        swipedAt.current = performance.now();
+        navigate("launcher", "y", 1);
+        return;
+      }
+      if (s.upOnly) return; // started on a control: only the launcher gesture applies
       // Sideways: a long drag, or a short quick flick (so fast successive swipes register).
       const longX = adx >= innerWidth * 0.09;
       const flickX = adx >= innerWidth * 0.035 && adx / dt >= 0.5;

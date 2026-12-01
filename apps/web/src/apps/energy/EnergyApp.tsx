@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useT } from "../../i18n";
 import { kwhText, moneyText, wattText } from "../../core/units";
 import { useClockMinute } from "../../faces/useClock";
@@ -12,6 +13,7 @@ import styles from "./Energy.module.css";
  */
 export default function EnergyApp() {
   const t = useT();
+  const [view, setView] = useState<"hour" | "day" | "month">("day");
   const c = useClockMinute();
   const { config } = useShared();
   const { energy, offline } = useEnergy();
@@ -20,7 +22,14 @@ export default function EnergyApp() {
   const cur = energy.currency;
   const days = energy.daily.slice(-30).map((d) => ({ label: d.day.slice(8), value: d.kwh }));
   // Prefer the server's own sampled history (house + AC); fall back to Home Assistant statistics.
-  const sampled = (energy.history ?? []).filter((d) => d.totalKwh != null || d.acKwh != null).slice(-30);
+  const has = (d: { totalKwh: number | null; acKwh: number | null }) => d.totalKwh != null || d.acKwh != null;
+  const series = {
+    hour: (energy.hourly ?? []).filter(has).slice(-24).map((d) => ({ label: `${d.key.slice(11)}h`, ...splitDay(d.totalKwh, d.acKwh), total: d.totalKwh })),
+    day: (energy.history ?? []).filter((d) => has({ totalKwh: d.totalKwh, acKwh: d.acKwh })).slice(-30).map((d) => ({ label: d.day.slice(8), ...splitDay(d.totalKwh, d.acKwh), total: d.totalKwh })),
+    month: (energy.monthly ?? []).filter(has).map((d) => ({ label: `${d.key.slice(5)}/${d.key.slice(2, 4)}`, ...splitDay(d.totalKwh, d.acKwh), total: d.totalKwh })),
+  };
+  const sampled = series[view];
+  const sum = sampled.reduce((a, d) => a + (d.total ?? 0), 0);
   const tariff = config.energy;
   const money = (v: number | null | undefined) => (v != null ? moneyText(v, cur, c.lang) : null);
   const Card = ({ label, value, cost }: { label: React.ReactNode; value: string; cost?: string | null }) => (
@@ -47,10 +56,22 @@ export default function EnergyApp() {
         {energy.acMonthKwh !== undefined && <Card label={t("acMonth")} value={kwhText(energy.acMonthKwh)} />}
       </div>
       <section className={styles.chart}>
-        <h3>{t("energyDaily")} · kWh</h3>
+        <div className={styles.chartHead}>
+          <h3>
+            {t(view === "hour" ? "energyHourly" : view === "day" ? "energyDaily" : "energyMonthly")} · kWh
+            {sampled.length > 0 && <em>{t("periodTotal", { v: sum >= 100 ? Math.round(sum) : sum.toFixed(1) })}</em>}
+          </h3>
+          <div className={styles.tabs} role="tablist">
+            {(["hour", "day", "month"] as const).map((v) => (
+              <button key={v} role="tab" aria-selected={view === v} data-on={view === v} onClick={() => setView(v)}>
+                {t(v === "hour" ? "byHour" : v === "day" ? "byDay" : "byMonth")}
+              </button>
+            ))}
+          </div>
+        </div>
         {sampled.length ? (
           <>
-            <StackedBars items={sampled.map((d) => ({ label: d.day.slice(8), ...splitDay(d.totalKwh, d.acKwh) }))} colors={["#5aa8f2", "#b9a4f0"]} height={300} />
+            <StackedBars items={sampled} colors={["#5aa8f2", "#b9a4f0"]} height={300} values fontSize={view === "hour" ? 13 : 15} />
             <div className={styles.legend}>
               <span>
                 <i style={{ background: "#5aa8f2" }} />

@@ -82,3 +82,10 @@
     display: none;
   }
 }
+
+/* Bar values and day numbers only when each bar is wide enough to read them. */
+@container (width < 420px) {
+  .val {
+    display: none;
+  }
+}

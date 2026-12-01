@@ -103,7 +103,7 @@ export function EnergyView({ data }: WidgetViewProps<EnergyPayload>) {
       </div>
       {days.length > 0 && (
         <div className={s.chart} aria-hidden>
-          <StackedBars items={days.map((d) => ({ label: d.day.slice(8), ...splitDay(d.totalKwh, d.acKwh) }))} colors={["#5aa8f2", "#b9a4f0"]} height="100%" labels={false} />
+          <StackedBars items={days.map((d) => ({ label: d.day.slice(8), ...splitDay(d.totalKwh, d.acKwh) }))} colors={["#5aa8f2", "#b9a4f0"]} height="100%" labels values valueClass={s.val} fontSize={11} />
         </div>
       )}
     </div>

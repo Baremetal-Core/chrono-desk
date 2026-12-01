@@ -3,6 +3,8 @@ import { useAnimation } from "../animation/profiles";
 import { pad2 } from "../core/format";
 import { useSecond } from "../core/ticker";
 import type { Palette } from "../core/palette";
+import { WatchDial } from "../ui/WatchDial";
+import { useClockMinute } from "../faces/useClock";
 import s from "./compactFaces.module.css";
 
 interface P {
@@ -75,23 +77,10 @@ export const CompactDigital = memo(function CompactDigital({ hour, minute, forma
   );
 });
 
-/** Small dial; the second hand is a CSS rotation aligned to the real second (no per-frame JS). */
+/** The watch dial, sized to the card; hands glide continuously. */
 export function CompactAnalog({ hour, minute, palette }: P) {
-  const sec = useSecond() % 60;
-  const h = ((hour % 12) + minute / 60) * 30;
-  const m = (minute + sec / 60) * 6;
-  return (
-    <svg className={s.analog} viewBox="-50 -50 100 100" role="img" aria-label={`${pad2(hour)}:${pad2(minute)}`}>
-      <circle r="47" className={s.dial} stroke={palette.top} />
-      {Array.from({ length: 12 }, (_, i) => (
-        <line key={i} y1={-41} y2={i % 3 ? -38 : -35} transform={`rotate(${i * 30})`} className={i % 3 ? s.tick : s.tickMajor} />
-      ))}
-      <line y2={-22} transform={`rotate(${h})`} className={s.hour} />
-      <line y2={-33} transform={`rotate(${m})`} className={s.minute} />
-      <line y1={6} y2={-38} transform={`rotate(${sec * 6})`} className={s.second} stroke={palette.bottom} />
-      <circle r="2.4" fill={palette.bottom} />
-    </svg>
-  );
+  const c = useClockMinute();
+  return <WatchDial className={s.analog} hour={hour} minute={minute} ms={c.ms} palette={palette} day={c.parts.day} />;
 }
 
 /** Glowing tube digits: the lit numeral in front, the other cathodes faintly stacked behind. */

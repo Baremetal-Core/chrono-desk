@@ -260,6 +260,14 @@ Air purifier (Xiaomi Smart Air Purifier 4 Compact via Xiaomi Home):
   band, power, Auto/Sleep/Manual, fan speed (switches to Manual), filter life with two-tap reset, child lock, beeper,
   screen Off/Dim/On). Commands are optimistic and pushed back live; `/api/ha/purifier/action` (control role).
 
+Eighth feedback round:
+- **Swipe up from the bottom edge** opens the launcher from any full-screen view (anywhere on the clock screen).
+- **Watch dial** for both analog faces: sunburst dial, steel bezel, faceted luminous indices, date window, and hands
+  that glide continuously (hour, minute and seconds each one CSS animation; no per-frame work).
+- **Energy views by hour / day / month** with kWh above each bar and a period total. Local samples (now also hourly,
+  72 h kept; days kept ~13 months) are merged with Home Assistant's own hourly / monthly statistics of the month and
+  AC sensors; the month sensors are authoritative for this and last month. Fixed bars under 1 kWh rendering part-empty.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes
