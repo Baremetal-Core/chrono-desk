@@ -189,11 +189,8 @@
 .card[role="button"] {
   cursor: pointer;
 }
-/* Pressing a control inside a card must not look like pressing the card. */
-.card[role="button"]:active:not(:has(button:active, [role="slider"]:active, [data-usable="true"]:active)) {
-  transform: scale(0.992);
-  filter: brightness(1.08);
-}
+/* No press effect on cards: on touch screens it also fired when pressing a control inside the card; opening the
+   app is the feedback. */
 .card:focus-visible {
   box-shadow: 0 0 0 2px var(--md-primary);
 }
@@ -236,6 +233,11 @@
 }
 
 /* Tinted cards, as in the design: weather leans blue, media leans plum. */
+/* The clock gives its height to the digits: a tighter header. */
+.card[data-widget="clock"] .cardHead {
+  margin-bottom: clamp(4px, 0.5vw, 10px);
+}
+
 /* ---------- Card colour ---------- */
 .card[data-widget="clock"] {
   --card-bg: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--md-card) 84%, #6b5cff), transparent 60%),

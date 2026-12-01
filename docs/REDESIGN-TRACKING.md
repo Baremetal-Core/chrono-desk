@@ -232,6 +232,16 @@ Fifth feedback round (Android companion confirmed working on the phone):
 - **Dashboard clock seconds** for flip, digital and Nixie (analog has its second hand), and a "Mix" face that follows
   the clock screen's mix faces and period.
 
+Sixth feedback round:
+- **Energy card only when in the layout** (and Show energy is on); switching energy on adds it to the shared layout
+  once, beside Now playing; the layout editor's Add places it there too.
+- **Now playing:** no press flash on cards; draggable seek bar (when the source supports seeking) and a volume popup
+  with a vertical slider, without opening the Media app.
+- **Digital clock face** digits roll up when they change (off when animations are off / reduced motion).
+- **AC panel** closes when tapping empty space (not after a dial drag; the mode menu closes first).
+- **Media app:** long titles shrink and wrap to up to four lines instead of ending in "…"; artist on two lines.
+- **Bigger dashboard clock:** taller clock row, tighter header, wider flip cards (~25 % larger at 1080p).
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

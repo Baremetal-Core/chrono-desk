@@ -10,7 +10,7 @@ import { useShared } from "../settings/shared";
 import { useEffective } from "../settings/effective";
 import { useLive } from "../settings/live";
 import { usePixelShift } from "../shell/Stage";
-import { mockScenario, resolveLayout, rowSpecs, withEnergy, type MockScenario } from "./model";
+import { mockScenario, placeEnergy, resolveLayout, rowSpecs, withEnergy, type MockScenario } from "./model";
 import { WIDGETS, type WidgetDef } from "./widgets";
 import { OverlayContext } from "./HomeControls";
 import { FullscreenButton } from "../shell/FullscreenButton";
@@ -127,8 +127,11 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
   const { night } = useClockMinute();
   const theme = dev.theme === "auto" ? (night ? "midnight" : "light") : dev.theme;
   const mock = useMemo(() => mockScenario(location.search), []);
-  // Demo data (?mock=…) always shows the energy card; otherwise it follows Settings › Energy.
-  const widgets = useMemo(() => withEnergy(resolveLayout({ widgets: eff.layout }, WIDGETS), eff.energyEnabled || !!mock), [eff.layout, eff.energyEnabled, mock]);
+  // Demo data (?mock=…) adds the energy card; otherwise it is shown when in the layout and switched on.
+  const widgets = useMemo(() => {
+    const layout = resolveLayout({ widgets: eff.layout }, WIDGETS);
+    return mock ? placeEnergy(layout, "energy-mock") : withEnergy(layout, eff.energyEnabled);
+  }, [eff.layout, eff.energyEnabled, mock]);
   const rows = rowSpecs(widgets.map((w) => ({ width: w.width, weight: WIDGETS[w.type].rowWeight, min: WIDGETS[w.type].rowMin })));
   // The live event stream is the honest signal: it drops within seconds when the server goes away (the shared
   // config is only re-read every few minutes). Without EventSource support, fall back to the config status.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { haTiles, mockScenario, resolveLayout, rowWeights, rowSpecs, withEnergy } from "./model";
+import { haTiles, mockScenario, resolveLayout, rowWeights, rowSpecs, withEnergy, placeEnergy } from "./model";
 import { dialFraction } from "./HomeControls";
 import { compactMix } from "./widgets";
 
@@ -105,16 +105,15 @@ describe("energy widget placement", () => {
     { id: "i", type: "infrastructure" as const, width: 7, options: {} },
     { id: "h", type: "home-assistant" as const, width: 12, options: {} },
   ];
-  it("goes between Now playing and the next card, which gives up the columns", () => {
-    expect(withEnergy(base, true).map((w) => `${w.type}:${w.width}`)).toEqual(["now-playing:5", "energy:3", "infrastructure:4", "home-assistant:12"]);
+  it("is added between Now playing and the next card, which gives up the columns", () => {
+    expect(placeEnergy(base, "e").map((w) => `${w.type}:${w.width}`)).toEqual(["now-playing:5", "energy:3", "infrastructure:4", "home-assistant:12"]);
+    expect(placeEnergy([base[2]!], "e").map((w) => `${w.type}:${w.width}`)).toEqual(["home-assistant:12", "energy:12"]);
   });
-  it("disappears when disabled and keeps a placement the user chose", () => {
+  it("is shown only when in the layout and enabled", () => {
     const own = [...base, { id: "e", type: "energy" as const, width: 6, options: {} }];
+    expect(withEnergy(base, true)).toBe(base); // never added behind the user's back
     expect(withEnergy(own, false).map((w) => w.type)).toEqual(["now-playing", "infrastructure", "home-assistant"]);
-    expect(withEnergy(own, true)).toBe(own);
-  });
-  it("gets its own row when there is no room next to Now playing", () => {
-    expect(withEnergy([base[2]!], true).map((w) => `${w.type}:${w.width}`)).toEqual(["home-assistant:12", "energy:12"]);
+    expect(placeEnergy(own)).toBe(own);
   });
 });
 

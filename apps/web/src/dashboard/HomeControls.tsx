@@ -90,7 +90,7 @@ export function dialFraction(px: number, py: number): number {
 }
 
 /** Full-screen panel over the dashboard or app (Apple Home style): blurred backdrop, close button top-right. */
-function FullPanel({ title, onClose, tone, children }: { title: string; onClose: () => void; tone: string; children: ReactNode }) {
+function FullPanel({ title, onClose, onBackdrop, tone, children }: { title: string; onClose: () => void; onBackdrop: () => void; tone: string; children: ReactNode }) {
   const host = useContext(OverlayContext);
   const t = useT();
   useEffect(() => {
@@ -101,7 +101,19 @@ function FullPanel({ title, onClose, tone, children }: { title: string; onClose:
   if (!host) return null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return createPortal(
-    <div className={s.full} data-noswipe role="dialog" aria-modal="true" aria-label={title} style={{ "--mode": tone } as React.CSSProperties} onClick={stop} onPointerDown={stop} onPointerUp={stop}>
+    <div
+      className={s.full}
+      data-noswipe
+      data-dismiss
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      style={{ "--mode": tone } as React.CSSProperties}
+      // A tap on empty space (elements marked data-dismiss) closes the panel, like tapping outside a popup.
+      onClick={(e) => (stop(e), (e.target as HTMLElement).hasAttribute("data-dismiss") && onBackdrop())}
+      onPointerDown={stop}
+      onPointerUp={stop}
+    >
       <button className={s.fullClose} onClick={onClose} aria-label={t("close")}>
         <X size={30} />
       </button>
@@ -131,6 +143,9 @@ export function ThermostatSheet({ entity, cmd, run, onClose }: { entity: HaEntit
   const dragging = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [menu, setMenu] = useState(false);
+  const dragEnd = useRef(0);
+  // Outside tap: close the mode menu first; ignore the click that ends a dial drag outside the ring.
+  const backdrop = () => (menu ? setMenu(false) : performance.now() - dragEnd.current > 350 && onClose());
 
   const send = (v: number, delay: number) => {
     clearTimeout(timer.current);
@@ -154,6 +169,7 @@ export function ThermostatSheet({ entity, cmd, run, onClose }: { entity: HaEntit
   const onUp = (e: RPointerEvent) => {
     if (!dragging.current) return;
     dragging.current = false;
+    dragEnd.current = performance.now();
     const v = fromPointer(e);
     setDraft(v);
     send(v, 0);
@@ -175,12 +191,12 @@ export function ThermostatSheet({ entity, cmd, run, onClose }: { entity: HaEntit
   const ModeIcon = MODE_ICON[entity.state] ?? Thermometer;
 
   return (
-    <FullPanel title={entity.name} onClose={onClose} tone={color}>
-      <header className={s.fullHead}>
+    <FullPanel title={entity.name} onClose={onClose} onBackdrop={backdrop} tone={color}>
+      <header className={s.fullHead} data-dismiss>
         <h2>{entity.name}</h2>
         <span data-kind={cmd.kind}>{status}</span>
       </header>
-      <div className={s.ringStage}>
+      <div className={s.ringStage} data-dismiss>
         <div
           ref={box}
           className={s.ring}

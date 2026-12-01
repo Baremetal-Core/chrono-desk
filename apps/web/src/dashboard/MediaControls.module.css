@@ -1,0 +1,103 @@
+.seekBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.seek {
+  position: relative;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--md-text) 16%, transparent);
+  touch-action: none;
+}
+/* A finger-sized hit area around the thin bar. */
+.seek[data-seekable="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -16px 0;
+}
+.seek[data-seekable="true"] {
+  cursor: pointer;
+}
+.seek i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #6f9bff, #a78bfa);
+}
+.seek b {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.times {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--md-text-2);
+}
+
+.volBtn {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--md-text);
+}
+.volBtn[data-open="true"] {
+  background: color-mix(in srgb, var(--md-text) 12%, transparent);
+}
+.scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+.pop {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 12px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--md-card) 85%, #000);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(20px);
+}
+.pop span {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--md-text-2);
+}
+.track {
+  position: relative;
+  width: 64px;
+  height: 220px;
+  border-radius: 22px;
+  overflow: hidden;
+  touch-action: none;
+  cursor: ns-resize;
+  background: color-mix(in srgb, var(--md-text) 12%, transparent);
+}
+.track i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(0deg, #6f9bff, #a78bfa);
+}
+@container (height < 230px) {
+  .times {
+    display: none;
+  }
+}

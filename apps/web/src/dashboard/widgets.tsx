@@ -57,6 +57,7 @@ import { useAuth } from "../settings/auth";
 import { useLive } from "../settings/live";
 import { useHaCommands } from "../settings/useHaCommands";
 import { HomeTiles, isHomeTile } from "./HomeTiles";
+import { SeekBar, VolumeButton } from "./MediaControls";
 import { EnergyBadge, EnergyView, useEnergyData } from "./EnergyWidget";
 import s from "./widgets.module.css";
 
@@ -289,7 +290,6 @@ function WeatherView({ data }: WidgetViewProps<WeatherPayload>) {
 
 /* ---------- Now playing ---------- */
 
-const mmss = (sec: number) => `${Math.floor(sec / 60)}:${pad2(Math.floor(sec % 60))}`;
 
 type MediaData = { kind: "mock"; info: MediaInfo | null } | { kind: "live"; active: MediaState | null };
 
@@ -338,14 +338,14 @@ interface TrackView {
   pos: number | null;
   dur: number | null;
   playing: boolean;
-  can: Record<MediaAction, boolean>;
+  volume: number | null;
+  can: Record<MediaAction | "seek" | "volume", boolean>;
 }
 
 /** Shared presentation for live and sample media: artwork, track, progress and centred transport controls. */
-function MediaPanel({ tr, control, busy, onCmd }: { tr: TrackView; control: boolean; busy?: boolean; onCmd: (a: MediaAction) => void }) {
+function MediaPanel({ tr, control, busy, onCmd, onSeek, onVolume }: { tr: TrackView; control: boolean; busy?: boolean; onCmd: (a: MediaAction) => void; onSeek: (sec: number) => void; onVolume: (v: number) => void }) {
   const t = useT();
   const stop = (e: SyntheticEvent) => e.stopPropagation();
-  const pct = tr.pos != null && tr.dur ? Math.min(100, (tr.pos / tr.dur) * 100) : null;
   return (
     <div className={s.media} style={{ "--art-a": tr.accent[0], "--art-b": tr.accent[1] } as CSSProperties}>
       <div className={s.mediaTop}>
@@ -356,17 +356,7 @@ function MediaPanel({ tr, control, busy, onCmd }: { tr: TrackView; control: bool
           <div className={s.source}>{tr.source}</div>
         </div>
       </div>
-      {pct != null && (
-        <div className={s.progressBlock}>
-          <div className={s.progress}>
-            <i style={{ width: `${pct}%` }} />
-          </div>
-          <div className={s.times}>
-            <span>{mmss(tr.pos!)}</span>
-            <span>{mmss(tr.dur!)}</span>
-          </div>
-        </div>
-      )}
+      {tr.pos != null && tr.dur ? <SeekBar pos={tr.pos} dur={tr.dur} onSeek={control && tr.can.seek ? onSeek : null} /> : null}
       {control && (
         // Only the buttons themselves keep taps from opening the Media app; the rest of the row opens it.
         <div className={s.controls}>
@@ -379,6 +369,7 @@ function MediaPanel({ tr, control, busy, onCmd }: { tr: TrackView; control: bool
           <button disabled={!tr.can.next || busy} onClick={(e) => (stop(e), onCmd("next"))} onPointerDown={stop} aria-label={t("mediaNext")}>
             <SkipForward size={26} strokeWidth={1.8} />
           </button>
+          {tr.can.volume && tr.volume != null && <VolumeButton volume={tr.volume} onVolume={onVolume} />}
         </div>
       )}
     </div>
@@ -401,13 +392,25 @@ function LiveMedia({ m }: { m: MediaState }) {
     pos: m.durationSec != null ? pos : null,
     dur: m.durationSec,
     playing,
-    can: { previous: c.previous, next: c.next, toggle: playing ? c.pause : c.play },
+    volume: m.volume ?? null,
+    can: { previous: c.previous, next: c.next, toggle: playing ? c.pause : c.play, seek: c.seek, volume: c.volume },
   };
-  return <MediaPanel tr={tr} control={can("control")} busy={busy} onCmd={(action) => void send({ sourceId: m.id, action })} />;
+  return (
+    <MediaPanel
+      tr={tr}
+      control={can("control")}
+      busy={busy}
+      onCmd={(action) => void send({ sourceId: m.id, action })}
+      onSeek={(value) => void send({ sourceId: m.id, action: "seek", value })}
+      onVolume={(value) => void send({ sourceId: m.id, action: "volume", value })}
+    />
+  );
 }
 
 function MockMedia({ data }: { data: MediaInfo | null }) {
   const [playing, setPlaying] = useState(data?.playing ?? false);
+  const [pos, setPos] = useState(data?.positionSec ?? 0);
+  const [volume, setVolume] = useState(0.4);
   if (!data) return <MediaIdle />;
   const tr: TrackView = {
     title: data.title,
@@ -415,12 +418,13 @@ function MockMedia({ data }: { data: MediaInfo | null }) {
     source: data.source,
     art: null,
     accent: data.accent,
-    pos: data.positionSec ?? 0,
+    pos,
     dur: data.durationSec,
     playing,
-    can: { previous: data.canSkip, next: data.canSkip, toggle: true },
+    volume,
+    can: { previous: data.canSkip, next: data.canSkip, toggle: true, seek: true, volume: true },
   };
-  return <MediaPanel tr={tr} control onCmd={(a) => a === "toggle" && setPlaying((p) => !p)} />;
+  return <MediaPanel tr={tr} control onCmd={(a) => a === "toggle" && setPlaying((p) => !p)} onSeek={setPos} onVolume={setVolume} />;
 }
 
 function MediaView({ data }: WidgetViewProps<MediaData>) {
@@ -570,7 +574,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     Icon: Clock3,
     accent: "var(--md-warm)",
     sizes: [5, 6, 7, 8, 12],
-    rowWeight: 1.45,
+    rowWeight: 1.6,
     rowMin: 220,
     minHeight: 300,
     app: "clock",

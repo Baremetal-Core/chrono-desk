@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { DEFAULT_DASHBOARD_WIDGETS, WIDGET_TYPES, type DashboardWidget, HA_ICONS, HA_MAX_ENTITIES, type EnergyConfig, type InfraDeviceConfig, type CalendarInfo, type GeocodeResult, type HaEntity, type HaIcon, type HaStatus, type PairedDevice, type PairingCode, type Role, type SharedConfig } from "@chrono-desk/shared";
 import { api } from "../../settings/api";
-import { resolveLayout, withEnergy } from "../../dashboard/model";
+import { placeEnergy, resolveLayout } from "../../dashboard/model";
 import { WIDGETS } from "../../dashboard/widgets";
 import { useAuth } from "../../settings/auth";
 
@@ -631,7 +631,7 @@ function LayoutSettings() {
               key={type}
               onClick={() =>
                 // Energy gets the same spot as when it is shown automatically (beside Now playing); others go last.
-                commit(type === "energy" ? withEnergy(layout, true).map((x) => (x.id === "energy-auto" ? { ...x, id: `energy-${Date.now().toString(36)}` } : x)) : [...layout, { id: `${type}-${Date.now().toString(36)}`, type, width: WIDGETS[type].sizes.at(-1)!, options: {} }])
+                commit(type === "energy" ? placeEnergy(layout) : [...layout, { id: `${type}-${Date.now().toString(36)}`, type, width: WIDGETS[type].sizes.at(-1)!, options: {} }])
               }
             >
               {t("layoutAdd")}: {t(WIDGETS[type].nameKey)}
@@ -774,7 +774,15 @@ function EnergySettings() {
         </>
       )}
       <Row label="">
-        <Button primary onClick={() => void act.run(() => save({ energy: e }))}>
+        <Button
+          primary
+          onClick={() =>
+            void act.run(() =>
+              // Switching energy on adds its card to the shared dashboard once (beside Now playing).
+              save(e.enabled && !config.energy.enabled ? { energy: e, dashboard: { ...config.dashboard, widgets: placeEnergy(config.dashboard.widgets) } } : { energy: e }),
+            )
+          }
+        >
           {t("save")}
         </Button>
       </Row>

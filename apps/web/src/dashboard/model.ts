@@ -165,15 +165,18 @@ export function rowSpecs(widgets: { width: number; weight: number; min: number }
 /** Whole minutes since `at`, or null when there was never a successful update. */
 export const minutesSince = (at: number | null, now: number) => (at ? Math.max(0, Math.floor((now - at) / 60_000)) : null);
 
-/**
- * The energy widget follows Settings › Energy › Show energy: dropped when it is off. When it is on and the layout
- * has none, it goes between Now playing and the next card of that row (which gives up 3 columns; Now playing keeps
- * its width), or else on its own row at the end.
- */
+/** The energy card is shown only when Settings › Energy › Show energy is on (and it is in the layout). */
 export function withEnergy(layout: DashboardWidget[], enabled: boolean): DashboardWidget[] {
-  if (!enabled) return layout.filter((w) => w.type !== "energy");
+  return enabled ? layout : layout.filter((w) => w.type !== "energy");
+}
+
+/**
+ * Add the energy card where it fits best: between Now playing and the next card of that row (which gives up 3
+ * columns; Now playing keeps its width), or else on its own row at the end. No-op when the layout has one.
+ */
+export function placeEnergy(layout: DashboardWidget[], id = `energy-${Date.now().toString(36)}`): DashboardWidget[] {
   if (layout.some((w) => w.type === "energy")) return layout;
-  const energy: DashboardWidget = { id: "energy-auto", type: "energy", width: 3, options: {} };
+  const energy: DashboardWidget = { id, type: "energy", width: 3, options: {} };
   const i = layout.findIndex((w) => w.type === "now-playing");
   const next = layout[i + 1];
   if (i >= 0 && next && layout[i]!.width + next.width === 12 && next.width - 3 >= 4) {

@@ -6,7 +6,7 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: clamp(8px, 3cqh, 20px);
+  gap: clamp(6px, 1.5cqh, 14px);
 }
 .clockStage {
   flex: 1;
@@ -20,9 +20,9 @@
 }
 
 .pairFlip {
-  /* Width budget: n cards × 1.16h + colons/gaps; keep a few % spare for the hinge pins. */
-  --h: min(100cqh, 38cqw);
-  --w: calc(var(--h) * 1.16);
+  /* Width budget: n cards × 1.3h + colons/gaps; keep a few % spare for the hinge pins. */
+  --h: min(100cqh, 35.5cqw);
+  --w: calc(var(--h) * 1.3);
   --fs: calc(var(--h) * 0.74);
   --fw: 800;
   --r: calc(var(--h) * 0.06);
@@ -43,7 +43,7 @@
 }
 /* Three cards (HH : MM : SS) share the width. */
 .pairFlip[data-seconds="true"] {
-  --h: min(100cqh, 24.5cqw);
+  --h: min(100cqh, 23cqw);
 }
 .pairColon {
   display: flex;
@@ -632,10 +632,10 @@
     padding: 8px 0;
   }
   .pairFlip {
-    --h: 36cqw;
+    --h: 34cqw;
   }
   .pairFlip[data-seconds="true"] {
-    --h: 23.5cqw;
+    --h: 22cqw;
   }
   .clockFoot {
     font-size: 13px;

@@ -4,10 +4,54 @@
   line-height: 1;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
+  background-image: var(--grad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   white-space: nowrap;
+}
+/* Rolling digit: a one-glyph window; old glyph slides up and out, new one rises from below. */
+.roll {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  line-height: 1.08;
+}
+.roll > span {
+  display: block;
+  background-image: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.rollOut {
+  position: absolute;
+  inset: 0;
+  animation: rollOut var(--roll) cubic-bezier(0.5, 0, 0.75, 0) forwards;
+}
+.rollIn {
+  animation: rollIn var(--roll) cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes rollOut {
+  to {
+    transform: translateY(-105%);
+    opacity: 0.2;
+  }
+}
+@keyframes rollIn {
+  from {
+    transform: translateY(105%);
+    opacity: 0.2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rollOut {
+    display: none;
+  }
+  .rollIn {
+    animation: none;
+  }
 }
 /* Stays inline so the parent's clipped gradient paints it too. */
 .colon {

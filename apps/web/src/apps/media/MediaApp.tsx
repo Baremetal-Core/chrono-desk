@@ -7,6 +7,9 @@ import { useLive } from "../../settings/live";
 import { useArtAccent, useMediaCommand, usePosition } from "../../settings/useMedia";
 import styles from "./Media.module.css";
 
+/** Long titles get a smaller size so they are read whole (up to three lines) instead of ending in "…". */
+const titleSize = (t: string) => (t.length > 60 ? "xl" : t.length > 36 ? "l" : t.length > 20 ? "m" : "s");
+
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 
 function Seek({ m, onSeek }: { m: MediaState; onSeek: ((sec: number) => void) | null }) {
@@ -59,7 +62,9 @@ export default function MediaApp() {
             {m.status === "playing" && <i />}
             {m.source}
           </span>
-          <h2 className={styles.title}>{m.title ?? "—"}</h2>
+          <h2 className={styles.title} data-len={titleSize(m.title ?? "")} title={m.title ?? undefined}>
+            {m.title ?? "—"}
+          </h2>
           <div className={styles.artist}>{[m.artist, m.album].filter(Boolean).join(" · ")}</div>
         </div>
       </div>
