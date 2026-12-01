@@ -435,6 +435,24 @@
     display: none;
   }
 }
+@container (height < 140px) {
+  .artist {
+    display: none;
+  }
+  .mediaMain {
+    gap: 6px;
+  }
+}
+@container (height < 115px) {
+  .controls button {
+    width: 40px;
+    height: 40px;
+  }
+  .controls .play {
+    width: 46px;
+    height: 46px;
+  }
+}
 @container (height < 230px) {
   .times {
     display: none;
