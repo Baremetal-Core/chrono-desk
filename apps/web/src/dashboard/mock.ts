@@ -1,4 +1,4 @@
-import type { CalendarEvent, WeatherPayload } from "@chrono-desk/shared";
+import type { CalendarEvent, HaPurifier, WeatherPayload } from "@chrono-desk/shared";
 import type { Lang } from "../i18n";
 import type { HomeTile, InfraDevice, MockScenario } from "./model";
 
@@ -95,4 +95,28 @@ export function mockEvents(now: number, scenario: MockScenario, lang: Lang): Cal
     { ...base, id: "m1", title: vi ? "Họp nhóm (mẫu)" : "Team sync (sample)", allDay: false, start: at(2), end: at(3) },
     { ...base, id: "m2", title: vi ? "Sinh nhật mẹ (mẫu)" : "Mom's birthday (sample)", allDay: true, start: day(2), end: day(3) },
   ];
+}
+
+/** A sample air purifier (like a Xiaomi Smart Air Purifier 4 Compact); a polluted reading in "degraded". */
+export function mockPurifier(scenario: MockScenario): HaPurifier | null {
+  if (scenario === "offline") return null;
+  return {
+    name: "Xiaomi Smart Air Purifier 4 Compact",
+    available: true,
+    power: true,
+    mode: "Auto",
+    modes: ["Auto", "Sleep", "Manual"],
+    level: 9,
+    levelMin: 0,
+    levelMax: 14,
+    pm25: scenario === "degraded" ? 48 : 8,
+    filterLife: 96,
+    filterDays: 280,
+    brightness: "Dim",
+    brightnessOptions: ["Off", "Dim", "On"],
+    childLock: false,
+    buzzer: true,
+    fault: "No Faults",
+    canResetFilter: true,
+  };
 }

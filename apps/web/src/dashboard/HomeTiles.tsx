@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import type { HaEntity } from "@chrono-desk/shared";
+import type { HaEntity, HaPurifier } from "@chrono-desk/shared";
+import { PurifierPanel, PurifierTile } from "./Purifier";
 import { useT } from "../i18n";
 import { useAuth } from "../settings/auth";
 import { useHaCommands } from "../settings/useHaCommands";
@@ -13,7 +14,7 @@ const SWITCH_KINDS = new Set<HomeTile["kind"]>(["light", "switch", "fan"]);
 /** Power and energy readings belong to the Energy card, not to the smart home. */
 export const isHomeTile = (t: HomeTile) => t.kind !== "power" && t.kind !== "energy";
 
-type SheetState = { kind: "pair" } | { kind: "climate" | "light"; id: string } | null;
+type SheetState = { kind: "pair" } | { kind: "purifier" } | { kind: "climate" | "light"; id: string } | null;
 
 /** Whether a tile has a control panel beyond on/off (opened by tapping the tile body, as in Apple Home). */
 export const hasPanel = (e: HaEntity | undefined) => !!e && (e.domain === "climate" || (e.domain === "light" && !!e.dimmable));
@@ -23,19 +24,29 @@ export const hasPanel = (e: HaEntity | undefined) => !!e && (e.domain === "clima
  * Like Apple Home on macOS: the icon (and the switch) toggles instantly; the rest of the tile opens the device's
  * panel when it has one (AC thermostat, dimmable light), and otherwise toggles too. Unpaired displays explain pairing.
  */
-export function HomeTiles({ tiles, live, variant, onSettings }: { tiles: HomeTile[]; live: boolean; variant: "card" | "app"; onSettings?: () => void }) {
+export function HomeTiles({ tiles, live, variant, onSettings, purifier }: { tiles: HomeTile[]; live: boolean; variant: "card" | "app"; onSettings?: () => void; purifier?: HaPurifier | null }) {
   const t = useT();
   const { can } = useAuth();
-  const { ha, run, stateOf } = useHaCommands();
+  const { ha, run, stateOf, runPurifier } = useHaCommands();
   const control = live && can("control");
   const [sheet, setSheet] = useState<SheetState>(null);
   const close = useCallback(() => setSheet(null), []);
   const byId = new Map((ha?.entities ?? []).map((e) => [e.id, e]));
-  const sheetEntity = sheet && sheet.kind !== "pair" ? byId.get(sheet.id) : undefined;
+  const sheetEntity = sheet && (sheet.kind === "climate" || sheet.kind === "light") ? byId.get(sheet.id) : undefined;
 
   return (
     <>
       <div className={s.tiles} data-variant={variant}>
+        {purifier && (
+          <PurifierTile
+            p={purifier}
+            live={live}
+            variant={variant}
+            tileClass={s}
+            onOpen={() => setSheet(control ? { kind: "purifier" } : { kind: "pair" })}
+            onToggle={() => (control ? runPurifier({ action: "power", value: !purifier.power }) : setSheet({ kind: "pair" }))}
+          />
+        )}
         {tiles.filter(isHomeTile).map((tile) => {
           const Icon = tileIcon(tile.kind, tile.icon);
           const cmd = stateOf(tile.id);
@@ -103,6 +114,7 @@ export function HomeTiles({ tiles, live, variant, onSettings }: { tiles: HomeTil
           );
         })}
       </div>
+      {sheet?.kind === "purifier" && <PurifierPanel onClose={close} />}
       {sheet?.kind === "pair" && <PairSheet onClose={close} onSettings={onSettings && (() => (close(), onSettings()))} />}
       {sheet?.kind === "climate" && sheetEntity && <ThermostatSheet entity={sheetEntity} cmd={stateOf(sheetEntity.id)} run={(a) => void run(sheetEntity, a)} onClose={close} />}
       {sheet?.kind === "light" && sheetEntity && <LightSheet entity={sheetEntity} cmd={stateOf(sheetEntity.id)} run={(a) => void run(sheetEntity, a)} onClose={close} />}

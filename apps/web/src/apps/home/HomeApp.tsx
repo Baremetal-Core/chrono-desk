@@ -37,7 +37,7 @@ export default function HomeApp() {
       </div>
       {ha.error && <div className={styles.error}>{ha.error}</div>}
       <div className={styles.grid}>
-        <HomeTiles tiles={tiles} live variant="app" />
+        <HomeTiles tiles={tiles} live purifier={ha.purifier} variant="app" />
       </div>
       <div ref={setOverlay} className={styles.overlay} />
     </div>

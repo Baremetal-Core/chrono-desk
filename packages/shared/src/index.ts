@@ -4,6 +4,58 @@ export const HA_MAX_ENTITIES = 12;
 /** Icons a Home Assistant tile can use (names of Lucide icons the web app maps). */
 export const HA_ICONS = ["auto", "lightbulb", "lamp", "fan", "air-vent", "snowflake", "tv", "speaker", "plug", "power", "sparkles", "thermometer", "droplets", "wind", "zap", "gauge", "user", "door", "shield"] as const;
 export type HaIcon = (typeof HA_ICONS)[number];
+const ent = z.string().max(120).default("");
+/** Entities of one air purifier device, mapped by role (e.g. Xiaomi Home exposes each as its own entity). */
+export const PurifierMapSchema = z.object({
+  name: z.string().trim().max(60).default("Air purifier"),
+  power: ent,
+  mode: ent,
+  level: ent,
+  pm25: ent,
+  filterLife: ent,
+  filterDays: ent,
+  brightness: ent,
+  childLock: ent,
+  buzzer: ent,
+  fault: ent,
+  resetFilter: ent,
+});
+export type PurifierMap = z.infer<typeof PurifierMapSchema>;
+export const PURIFIER_ROLES = ["power", "mode", "level", "pm25", "filterLife", "filterDays", "brightness", "childLock", "buzzer", "fault", "resetFilter"] as const;
+export type PurifierRole = (typeof PURIFIER_ROLES)[number];
+
+/** Live purifier state (null = not reported / no such entity). */
+export interface HaPurifier {
+  name: string;
+  available: boolean;
+  power: boolean | null;
+  mode: string | null;
+  modes: string[];
+  level: number | null;
+  levelMin: number;
+  levelMax: number;
+  pm25: number | null;
+  filterLife: number | null;
+  filterDays: number | null;
+  brightness: string | null;
+  brightnessOptions: string[];
+  childLock: boolean | null;
+  buzzer: boolean | null;
+  fault: string | null;
+  canResetFilter: boolean;
+}
+/** A device that looks like an air purifier, with its entities mapped (GET /api/ha/purifiers). */
+export interface PurifierCandidate {
+  map: PurifierMap;
+  pm25: number | null;
+}
+/** POST /api/ha/purifier/action */
+export type PurifierAction =
+  | { action: "power" | "childLock" | "buzzer"; value: boolean }
+  | { action: "mode" | "brightness"; value: string }
+  | { action: "level"; value: number }
+  | { action: "resetFilter" };
+
 export const HaCustomSchema = z.object({
   name: z.string().trim().max(40).optional(),
   icon: z.enum(HA_ICONS).optional(),
@@ -104,6 +156,8 @@ export const SharedConfigSchema = z.object({
       entities: z.array(z.string()).max(HA_MAX_ENTITIES).default([]),
       /** Per-entity display overrides chosen in Chrono Desk (Home Assistant itself is not changed). */
       custom: z.record(HaCustomSchema).default({}),
+      /** Air purifier assembled from one Home Assistant device's entities (does not count against `entities`). */
+      purifier: PurifierMapSchema.nullable().default(null),
     })
     .default({}),
   // Apps added in later versions are appended to orders saved by older ones.
@@ -232,6 +286,7 @@ export interface HaStatus {
   /** "live" while the WebSocket subscription is up; "polling" when falling back to REST. */
   mode?: "live" | "polling";
   entities: HaEntity[];
+  purifier?: HaPurifier | null;
 }
 /** PUT /api/ha/config — omit token to keep the existing one */
 export interface HaConfigBody {

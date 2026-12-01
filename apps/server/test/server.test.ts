@@ -64,7 +64,7 @@ describe("config compatibility", () => {
     H = await pairAs(app);
     const c = (await app.inject({ url: "/api/config", headers: H })).json();
     expect(c.language).toBe("en");
-    expect(c.ha).toEqual({ url: "http://ha:8123", entities: ["light.a"], custom: {} });
+    expect(c.ha).toEqual({ url: "http://ha:8123", entities: ["light.a"], custom: {}, purifier: null });
     expect(c.appOrder).toEqual(["settings", "clock", "weather", "calendar", "home", "system", "media", "infra", "energy"]);
     expect(c.dashboard.widgets.map((w: { type: string }) => w.type)).toEqual(["clock", "weather", "now-playing", "infrastructure", "home-assistant"]);
     expect(c.infra).toEqual({ showHost: true, devices: [] });
@@ -267,7 +267,7 @@ describe("PUT /api/config", () => {
     await app.inject({ headers: H, method: "PUT", url: "/api/ha/config", payload: { url: "http://ha:8123", token: "t", entities: ["light.a"] } });
     const stale = (await app.inject("/api/config")).json();
     const res = await app.inject({ headers: H, method: "PUT", url: "/api/config", payload: { ...stale, ha: { url: "", entities: [] }, showLunar: false } });
-    expect(res.json().ha).toEqual({ url: "http://ha:8123", entities: ["light.a"], custom: {} });
+    expect(res.json().ha).toEqual({ url: "http://ha:8123", entities: ["light.a"], custom: {}, purifier: null });
     expect(res.json().showLunar).toBe(false);
   });
 });

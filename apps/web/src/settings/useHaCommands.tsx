@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { HaAction, HaEntity, HaStatus } from "@chrono-desk/shared";
+import type { HaAction, HaEntity, HaPurifier, HaStatus, PurifierAction } from "@chrono-desk/shared";
 import { CONFIRM_TIMEOUT_MS, NOTICE_MS, commandState, entitySignature, type CommandState, type PendingCommand } from "../core/haCommand";
 import { actionFor, applyIntents, confirmed, intentFor, keyOf, mergeIntent, needsSend, type Intent } from "../core/haOptimistic";
 import { api } from "./api";
@@ -19,7 +19,15 @@ interface HaCommands {
   ha: HaStatus | null;
   run: (e: HaEntity, a: HaAction) => Promise<void>;
   stateOf: (id: string) => CommandState;
+  /** Air purifier with pending wishes applied; `purifierBusy` while a command is unconfirmed. */
+  runPurifier: (a: PurifierAction) => void;
+  purifierBusy: boolean;
+  purifierError: string | null;
 }
+
+type PurifierWish = Partial<Pick<HaPurifier, "power" | "mode" | "level" | "brightness" | "childLock" | "buzzer">>;
+const wishOf = (a: PurifierAction): PurifierWish | null => (a.action === "resetFilter" ? null : ({ [a.action]: a.value } as PurifierWish));
+const wishMet = (p: HaPurifier, w: PurifierWish) => Object.entries(w).every(([k, v]) => p[k as keyof PurifierWish] === v);
 
 const Ctx = createContext<HaCommands | null>(null);
 
@@ -111,11 +119,43 @@ export function HaCommandsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
+  // Purifier: one wish per control, shown at once, dropped once reported (or after the confirmation timeout).
+  const [pWish, setPWish] = useState<{ wish: PurifierWish; at: number } | null>(null);
+  const [purifierError, setPurifierError] = useState<string | null>(null);
+  useEffect(() => {
+    if (pWish && ha?.purifier && wishMet(ha.purifier, pWish.wish)) setPWish(null);
+  }, [ha, pWish]);
+  useEffect(() => {
+    if (!pWish) return;
+    const id = setTimeout(() => setPWish(null), CONFIRM_TIMEOUT_MS);
+    return () => clearTimeout(id);
+  }, [pWish]);
+  useEffect(() => {
+    if (!purifierError) return;
+    const id = setTimeout(() => setPurifierError(null), NOTICE_MS);
+    return () => clearTimeout(id);
+  }, [purifierError]);
+  const runPurifier = useCallback(
+    (a: PurifierAction) => {
+      const w = wishOf(a);
+      if (w) setPWish((p) => ({ wish: { ...(p?.wish ?? {}), ...w }, at: Date.now() }));
+      setPurifierError(null);
+      api("/api/ha/purifier/action", { method: "POST", body: a })
+        .then(() => !streamingRef.current && [300, 1200].forEach((ms) => setTimeout(refreshHa, ms)))
+        .catch((err) => {
+          setPWish(null);
+          setPurifierError(err instanceof Error ? err.message : String(err));
+        });
+    },
+    [refreshHa],
+  );
+
   const shown = useMemo<HaStatus | null>(() => {
     if (!ha) return ha;
     const list = Object.values(intents).sort((a, b) => a.changedAt - b.changedAt);
-    return list.length ? { ...ha, entities: ha.entities.map((e) => applyIntents(e, list)) } : ha;
-  }, [ha, intents]);
+    const purifier = ha.purifier && pWish ? { ...ha.purifier, ...pWish.wish } : ha.purifier;
+    return list.length || purifier !== ha.purifier ? { ...ha, purifier, entities: list.length ? ha.entities.map((e) => applyIntents(e, list)) : ha.entities } : ha;
+  }, [ha, intents, pWish]);
   const shownRef = useRef(shown);
   shownRef.current = shown;
 
@@ -159,7 +199,7 @@ export function HaCommandsProvider({ children }: { children: ReactNode }) {
     [intents, notices, pending, ha, now],
   );
 
-  const value = useMemo(() => ({ ha: shown, run, stateOf }), [shown, run, stateOf]);
+  const value = useMemo(() => ({ ha: shown, run, stateOf, runPurifier, purifierBusy: !!pWish, purifierError }), [shown, run, stateOf, runPurifier, pWish, purifierError]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

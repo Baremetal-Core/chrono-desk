@@ -1,6 +1,7 @@
-import type { CalendarEvent, CalendarInfo, CalendarPayload, HaAction, HaEntity, HaIcon, HaStatus } from "@chrono-desk/shared";
+import type { CalendarEvent, CalendarInfo, CalendarPayload, HaAction, HaEntity, HaIcon, HaStatus, PurifierAction, PurifierCandidate } from "@chrono-desk/shared";
 import type { ConfigStore, SecretStore } from "./config.js";
 import type { HaLive, HaState } from "./ha-live.js";
+import { PurifierError, mapPurifier, purifierIds, purifierService, purifierState } from "./purifier.js";
 
 export const SWITCHABLE_DOMAINS = [
   "switch",
@@ -195,7 +196,8 @@ export class HaService {
         const s = byId.get(id);
         return s ? toEntity(s, ha.custom[id]) : missing(id);
       });
-      return { configured, tokenSet, error: null, mode, entities };
+      const purifier = ha.purifier ? purifierState(ha.purifier, byId) : null;
+      return { configured, tokenSet, error: null, mode, entities, purifier };
     } catch (err) {
       return { configured, tokenSet, error: err instanceof Error ? err.message : "unknown error", mode, entities: ha.entities.map(missing) };
     }
@@ -210,6 +212,42 @@ export class HaService {
 
   async listEntities(): Promise<HaEntity[]> {
     return filterSelectable(await this.states());
+  }
+
+  /** Devices that look like air purifiers (via Home Assistant's device registry, which needs the WebSocket). */
+  async discoverPurifiers(): Promise<PurifierCandidate[]> {
+    if (!this.live?.isConnected) throw new HaError("Home Assistant is not connected live yet; try again in a moment", 503);
+    const [entities, devices] = await Promise.all([
+      this.live.call<{ entity_id: string; device_id: string | null }[]>({ type: "config/entity_registry/list" }),
+      this.live.call<{ id: string; name: string | null; name_by_user: string | null }[]>({ type: "config/device_registry/list" }),
+    ]);
+    const states = new Map((await this.states()).map((st) => [st.entity_id, st]));
+    const byDevice = new Map<string, HaState[]>();
+    for (const e of entities ?? []) {
+      const st = states.get(e.entity_id);
+      if (!e.device_id || !st) continue;
+      byDevice.set(e.device_id, [...(byDevice.get(e.device_id) ?? []), st]);
+    }
+    const out: PurifierCandidate[] = [];
+    for (const d of devices ?? []) {
+      const ents = byDevice.get(d.id);
+      const map = ents && mapPurifier(ents, (d.name_by_user || d.name || "Air purifier").slice(0, 60));
+      if (map) out.push({ map, pm25: purifierState(map, states).pm25 });
+    }
+    return out;
+  }
+
+  async purifierAction(a: PurifierAction): Promise<void> {
+    const m = this.config.get().ha.purifier;
+    if (!m) throw new HaError("no air purifier is set up", 400);
+    const cur = purifierState(m, await this.statesFor(purifierIds(m)));
+    try {
+      const { domain, service, data } = purifierService(m, a, cur);
+      await this.call(domain, service, data);
+    } catch (e) {
+      if (e instanceof PurifierError) throw new HaError(e.message, 400);
+      throw e;
+    }
   }
 
   async listCalendars(): Promise<CalendarInfo[]> {

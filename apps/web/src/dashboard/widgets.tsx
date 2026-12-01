@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
-import type { EnergyPayload, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
+import type { EnergyPayload, HaPurifier, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
   CalendarClock,
@@ -49,7 +49,7 @@ import { useCalendarEvents } from "../settings/useCalendar";
 import { useEnergy } from "../settings/useEnergy";
 import { useArtAccent, useMediaCommand, usePosition } from "../settings/useMedia";
 import { kwhText, moneyText, wattText } from "../core/units";
-import { mockEvents, mockHome, mockMedia, mockServers, mockWeather, type MediaInfo } from "./mock";
+import { mockEvents, mockHome, mockMedia, mockPurifier, mockServers, mockWeather, type MediaInfo } from "./mock";
 import { haTiles, minutesSince, type DeviceStatus, type HomeTile, type InfraDevice, type MockScenario, type WidgetState } from "./model";
 import { useTileLabels } from "./labels";
 import { tileIcon } from "../ui/haIcons";
@@ -544,6 +544,7 @@ function InfraView({ data }: WidgetViewProps<InfraDevice[]>) {
 
 interface HomeData {
   tiles: HomeTile[];
+  purifier?: HaPurifier | null;
   /** Real entities (absent for mock data, which is not interactive). */
   live: boolean;
 }
@@ -554,13 +555,13 @@ function useHomeData(mock: MockScenario | null): WidgetState<HomeData> {
   const labels = useTileLabels();
   const { ha } = useHaCommands(); // includes pending wishes, so tiles switch instantly
   if (mock === "offline") return { status: "error", message: t("integrationsDown") };
-  if (mock) return { status: "ready", data: { tiles: mockHome(mock, c.lang).filter(isHomeTile), live: false } };
+  if (mock) return { status: "ready", data: { tiles: mockHome(mock, c.lang).filter(isHomeTile), live: false, purifier: mockPurifier(mock) } };
   if (!ha) return { status: "loading" };
   if (!ha.configured) return { status: "empty", message: t("dashboardNoHome"), action: { label: "appSettings", app: "settings" } };
   if (ha.error) return { status: "error", message: ha.error.startsWith("Home Assistant") ? ha.error : t("haUnreachable", { e: ha.error }) };
   const tiles = haTiles(ha.entities, labels).filter(isHomeTile);
-  if (!tiles.length) return { status: "empty", message: t("haNoDevices") };
-  return { status: "ready", data: { tiles, live: true } };
+  if (!tiles.length && !ha.purifier) return { status: "empty", message: t("haNoDevices") };
+  return { status: "ready", data: { tiles, live: true, purifier: ha.purifier } };
 }
 
 function HomeBadge({ data }: WidgetViewProps<HomeData>) {
@@ -583,7 +584,7 @@ function HomeBadge({ data }: WidgetViewProps<HomeData>) {
 }
 
 function HomeView({ data, onOpen }: WidgetViewProps<HomeData>) {
-  return <HomeTiles tiles={data.tiles} live={data.live} variant="card" onSettings={onOpen && (() => onOpen("settings"))} />;
+  return <HomeTiles tiles={data.tiles} live={data.live} purifier={data.purifier} variant="card" onSettings={onOpen && (() => onOpen("settings"))} />;
 }
 
 /* ---------- Registry ---------- */

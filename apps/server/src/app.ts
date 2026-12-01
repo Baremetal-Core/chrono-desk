@@ -4,11 +4,12 @@ import Fastify, { type FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyRequest, preHandlerHookHandler } from "fastify";
 import { z, ZodError } from "zod";
-import { HA_MAX_ENTITIES, HaCustomSchema, InfraConfigSchema, type GeocodeResult, type Health, type PairedDevice, type Role } from "@chrono-desk/shared";
+import { HA_MAX_ENTITIES, HaCustomSchema, InfraConfigSchema, PurifierMapSchema, type GeocodeResult, type Health, type PairedDevice, type Role } from "@chrono-desk/shared";
 import { AuthStore, PairingError, roleAllows } from "./auth.js";
 import { ConfigStore, SecretStore } from "./config.js";
 import { HaError, HaService } from "./ha.js";
 import { HaLive } from "./ha-live.js";
+import { purifierIds } from "./purifier.js";
 import { Hub } from "./stream.js";
 import { InfraError, InfraService } from "./infra.js";
 import { EnergyService } from "./energy.js";
@@ -70,6 +71,13 @@ const ActionSchema = z.union([
   z.object({ entityId: z.string(), action: z.literal("hvac_mode"), value: z.string().max(40) }),
 ]);
 
+const PurifierActionSchema = z.union([
+  z.object({ action: z.enum(["power", "childLock", "buzzer"]), value: z.boolean() }),
+  z.object({ action: z.enum(["mode", "brightness"]), value: z.string().max(40) }),
+  z.object({ action: z.literal("level"), value: z.number() }),
+  z.object({ action: z.literal("resetFilter") }),
+]);
+
 const HaConfigSchema = z.object({
   url: z
     .string()
@@ -112,7 +120,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const live = new HaLive(
     () => ha.conn(),
     (changed) => {
-      if (changed === "all" || config.get().ha.entities.some((id) => changed.has(id))) pushHa();
+      const p = config.get().ha.purifier;
+      if (changed === "all" || config.get().ha.entities.some((id) => changed.has(id)) || (p && purifierIds(p).some((id) => changed.has(id)))) pushHa();
       if (changed === "all" || config.get().media.haEntities.some((id) => changed.has(id))) pushMedia();
     },
     app.log,
@@ -278,7 +287,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const before = ha.conn();
     if (body.token !== undefined) await secrets.setHaToken(body.token);
     const prev = config.get().ha;
-    await config.set({ ...config.get(), ha: { url: body.url, entities: body.entities, custom: body.custom ?? prev.custom } });
+    await config.set({ ...config.get(), ha: { ...prev, url: body.url, entities: body.entities, custom: body.custom ?? prev.custom } });
     ha.invalidate();
     const after = ha.conn();
     if (before?.url !== after?.url || before?.token !== after?.token) live.restart();
@@ -287,6 +296,21 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     return ha.status();
   });
   app.get("/api/ha/entities", { preHandler: need("admin") }, async () => ha.listEntities());
+  app.get("/api/ha/purifiers", { preHandler: need("admin") }, async () => ha.discoverPurifiers());
+  app.put("/api/ha/purifier", { preHandler: need("admin") }, async (req) => {
+    const body = z.object({ purifier: PurifierMapSchema.nullable() }).parse(req.body);
+    await config.set({ ...config.get(), ha: { ...config.get().ha, purifier: body.purifier } });
+    ha.invalidate();
+    hub.send("config", publicConfig());
+    pushHa(0);
+    return ha.status();
+  });
+  app.post("/api/ha/purifier/action", { preHandler: need("control") }, async (req) => {
+    const a = PurifierActionSchema.parse(req.body);
+    await ha.purifierAction(a);
+    pushHa(300);
+    return { ok: true };
+  });
   app.post("/api/ha/toggle", { preHandler: need("control") }, async (req) => {
     const { entityId } = z.object({ entityId: z.string() }).parse(req.body);
     await ha.toggle(entityId);

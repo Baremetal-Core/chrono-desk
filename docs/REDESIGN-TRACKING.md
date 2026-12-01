@@ -252,6 +252,14 @@ Seventh feedback round:
   today sensor; the history chart is backfilled from those statistics; the card shows Today, This month, Last month
   and AC today plus a small house/AC chart with a legend.
 
+Air purifier (Xiaomi Smart Air Purifier 4 Compact via Xiaomi Home):
+- Settings › Home Assistant › Find purifier: the server groups entities through Home Assistant's device registry and
+  maps the roles (power switch, mode select, favourite-level number, PM2.5, filter life/days, screen brightness,
+  child lock, beeper, fault, reset-filter button); the mapping is saved and does not count against the 12 entities.
+- Smart home tile: PM2.5 coloured by US EPA band, mode, power switch; tap opens a full-screen panel (PM2.5 gauge and
+  band, power, Auto/Sleep/Manual, fan speed (switches to Manual), filter life with two-tap reset, child lock, beeper,
+  screen Off/Dim/On). Commands are optimistic and pushed back live; `/api/ha/purifier/action` (control role).
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

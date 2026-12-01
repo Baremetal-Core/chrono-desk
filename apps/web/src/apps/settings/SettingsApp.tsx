@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { DEFAULT_DASHBOARD_WIDGETS, WIDGET_TYPES, type DashboardWidget, HA_ICONS, HA_MAX_ENTITIES, type EnergyConfig, type InfraDeviceConfig, type CalendarInfo, type GeocodeResult, type HaEntity, type HaIcon, type HaStatus, type PairedDevice, type PairingCode, type Role, type SharedConfig } from "@chrono-desk/shared";
+import { DEFAULT_DASHBOARD_WIDGETS, WIDGET_TYPES, type DashboardWidget, HA_ICONS, HA_MAX_ENTITIES, type EnergyConfig, type InfraDeviceConfig, type CalendarInfo, type GeocodeResult, type HaEntity, type HaIcon, type HaStatus, type PairedDevice, type PurifierCandidate, type PurifierMap, type PairingCode, type Role, type SharedConfig } from "@chrono-desk/shared";
 import { api } from "../../settings/api";
 import { placeEnergy, resolveLayout } from "../../dashboard/model";
 import { WIDGETS } from "../../dashboard/widgets";
@@ -399,6 +399,42 @@ function HomeSettings() {
           </div>
         </>
       )}
+      <PurifierSettings />
+    </>
+  );
+}
+
+/** Air purifier: one Home Assistant device whose entities are combined into a single control. */
+function PurifierSettings() {
+  const t = useT();
+  const { config } = useShared();
+  const [found, setFound] = useState<PurifierCandidate[] | null>(null);
+  const [current, setCurrent] = useState<PurifierMap | null>(config.ha.purifier);
+  const act = useAction();
+  const find = () => void act.run(async () => setFound(await api<PurifierCandidate[]>("/api/ha/purifiers")));
+  const choose = (purifier: PurifierMap | null) =>
+    void act.run(async () => {
+      await api("/api/ha/purifier", { method: "PUT", body: { purifier } });
+      setCurrent(purifier);
+      setFound(null);
+    });
+  return (
+    <>
+      <Row label={t("purifierSetup")} hint={current ? current.name : t("purifierSetupHint")} scope="shared">
+        <Button onClick={find}>{t("purifierFind")}</Button>
+        {current && <Button onClick={() => choose(null)}>{t("purifierRemove")}</Button>}
+      </Row>
+      {found && (
+        <div className={styles.entities}>
+          {found.length === 0 && <span className={styles.note}>{t("purifierNone")}</span>}
+          {found.map((c) => (
+            <button key={c.map.power} className={current?.power === c.map.power ? styles.chipOn : ""} onClick={() => choose(c.map)}>
+              {c.map.name} <small>PM2.5 {c.pm25 ?? "—"}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {act.msg && <div className={styles.toast}>{act.msg}</div>}
     </>
   );
 }
