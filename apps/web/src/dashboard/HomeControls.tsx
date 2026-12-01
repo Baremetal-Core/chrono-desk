@@ -90,7 +90,7 @@ export function dialFraction(px: number, py: number): number {
 }
 
 /** Full-screen panel over the dashboard or app (Apple Home style): blurred backdrop, close button top-right. */
-function FullPanel({ title, onClose, onBackdrop, tone, children }: { title: string; onClose: () => void; onBackdrop: () => void; tone: string; children: ReactNode }) {
+export function FullPanel({ title, onClose, onBackdrop, tone, children }: { title: string; onClose: () => void; onBackdrop: () => void; tone: string; children: ReactNode }) {
   const host = useContext(OverlayContext);
   const t = useT();
   useEffect(() => {

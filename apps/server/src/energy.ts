@@ -81,7 +81,7 @@ export function kwhOf(s: { state: string; attributes?: Record<string, unknown> }
 }
 
 export class EnergyService {
-  private stats: { at: number; key: string; daily: { day: string; kwh: number }[]; today: number | null } | null = null;
+  private stats = new Map<string, { at: number; daily: { day: string; kwh: number }[]; today: number | null }>();
 
   constructor(
     private readonly config: ConfigStore,
@@ -99,12 +99,13 @@ export class EnergyService {
   }
 
   invalidate(): void {
-    this.stats = null;
+    this.stats.clear();
   }
 
   private async statistics(entity: string, tz: string) {
     const key = `${entity}|${tz}`;
-    if (this.stats && this.stats.key === key && this.now() - this.stats.at < STATS_TTL_MS) return this.stats;
+    const cached = this.stats.get(key);
+    if (cached && this.now() - cached.at < STATS_TTL_MS) return cached;
     const t = this.now();
     const today0 = localMidnight(t, tz);
     const start = localMidnight(today0 - 30 * 86_400_000, tz);
@@ -120,8 +121,9 @@ export class EnergyService {
     const hasStats = (days?.[entity]?.length ?? 0) > 0 || (hours?.[entity]?.length ?? 0) > 0;
     const today = hourly ? hourly.kwh : hasStats ? 0 : null;
     if (today != null) daily.push({ day: todayKey, kwh: today });
-    this.stats = { at: t, key, daily, today };
-    return this.stats;
+    const v = { at: t, daily, today };
+    this.stats.set(key, v);
+    return v;
   }
 
   async get(): Promise<EnergyPayload> {
@@ -208,6 +210,30 @@ export class EnergyService {
       } else if (out.todayKwh != null) out.todayCost = energyCost(out.todayKwh, cfg);
     }
     if (this.history) out.history = await this.history.daily().catch(() => []);
+    // Home Assistant's own statistics of the month / AC sensors (when it keeps them) fill the days before local
+    // sampling started, and give today's house total when there is no "today" sensor. Local samples win.
+    if (direct.length && !cfg.energyEntity) {
+      const stat = async (id: string) => (id ? await this.statistics(id, tz).catch(() => null) : null);
+      const [house, ac] = await Promise.all([stat(cfg.monthEntity), stat(cfg.acTodayEntity || cfg.acMonthEntity)]);
+      const local = new Map((out.history ?? []).map((d) => [d.day, d]));
+      const days = new Set([...(house?.daily ?? []).map((d) => d.day), ...(ac?.daily ?? []).map((d) => d.day), ...local.keys()]);
+      const houseBy = new Map((house?.daily ?? []).map((d) => [d.day, d.kwh]));
+      const acBy = new Map((ac?.daily ?? []).map((d) => [d.day, d.kwh]));
+      const r2 = (v: number | null | undefined) => (v == null ? null : Math.round(v * 100) / 100);
+      out.history = [...days]
+        .sort()
+        .slice(-31)
+        .map((day) => ({ day, totalKwh: local.get(day)?.totalKwh ?? r2(houseBy.get(day)), acKwh: local.get(day)?.acKwh ?? r2(acBy.get(day)) }));
+      const todayKey = dayKey(t, tz);
+      const today = out.history.find((d) => d.day === todayKey);
+      if (out.todayKwh == null && today?.totalKwh != null) {
+        out.todayKwh = today.totalKwh;
+        if (out.monthKwh != null) {
+          const before = energyCost(Math.max(0, out.monthKwh - out.todayKwh), cfg);
+          out.todayCost = out.monthCost != null && before != null ? out.monthCost - before : null;
+        }
+      }
+    }
     out.error = errors.length ? errors.join("; ") : null;
     return out;
   }

@@ -42,7 +42,9 @@ function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; wi
   const clock = useClockMinute();
   const state = def.useData(mock);
   const app = def.app;
-  const open = app ? () => onOpen(app) : undefined;
+  const [popup, setPopup] = useState(false);
+  // A widget with a popup (Now playing) opens it in place; the popup itself can open the full app.
+  const open = def.Popup && state.status === "ready" ? () => setPopup(true) : app ? () => onOpen(app) : undefined;
   const onKey = (e: KeyboardEvent) => {
     if (open && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
@@ -112,6 +114,7 @@ function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; wi
           </div>
         )}
       </div>
+      {popup && def.Popup && state.status === "ready" && <def.Popup data={state.data} mock={mock} options={widget.options} onOpen={onOpen} onClose={() => setPopup(false)} />}
     </section>
   );
 }

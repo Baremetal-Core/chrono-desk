@@ -1,5 +1,16 @@
-.badge {
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
   color: var(--md-text-2);
+}
+.legend i {
+  width: 10px;
+  height: 10px;
+  margin-left: 6px;
+  border-radius: 3px;
 }
 .energy {
   height: 100%;
@@ -58,16 +69,16 @@
 }
 .chart {
   flex: 1;
-  min-height: 0;
+  min-height: 44px;
 }
-/* Short card: figures only. */
-@container (height < 200px) {
-  .chart {
+/* Short card: costs go first, then the chart. */
+@container (height < 230px) {
+  .sub {
     display: none;
   }
 }
 @container (height < 150px) {
-  .sub {
+  .chart {
     display: none;
   }
 }

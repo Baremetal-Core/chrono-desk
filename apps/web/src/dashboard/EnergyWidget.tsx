@@ -44,13 +44,16 @@ export function useEnergyData(mock: MockScenario | null): WidgetState<EnergyPayl
   return { status: "ready", data: energy, stale: !!energy.error, updatedAt: energy.fetchedAt };
 }
 
-/** Header badge: today's total. */
+/** Header badge: what the bars show. */
 export function EnergyBadge({ data }: WidgetViewProps<EnergyPayload>) {
   const t = useT();
-  if (data.todayKwh == null) return null;
+  if (!data.history?.some((d) => d.acKwh != null)) return null;
   return (
-    <span className={s.badge}>
-      {t("today")} {kwhText(data.todayKwh)}
+    <span className={s.legend}>
+      <i style={{ background: "#5aa8f2" }} />
+      {t("acLabel")}
+      <i style={{ background: "#b9a4f0" }} />
+      {t("restOfHouse")}
     </span>
   );
 }
@@ -80,6 +83,7 @@ export function EnergyView({ data }: WidgetViewProps<EnergyPayload>) {
   return (
     <div className={s.energy}>
       <div className={s.grid}>
+        <Stat big label={t("today")} kwh={data.todayKwh} cost={money(data.todayCost)} tone="#e8c27a" />
         <Stat
           big
           label={t("energyMonth")}
@@ -97,7 +101,7 @@ export function EnergyView({ data }: WidgetViewProps<EnergyPayload>) {
         <Stat label={t("energyLastMonth")} kwh={data.lastMonthKwh} cost={money(data.lastMonthCost)} tone="var(--md-text-2)" />
         {data.acTodayKwh !== undefined && <Stat label={t("acToday")} kwh={data.acTodayKwh} tone="#5aa8f2" />}
       </div>
-      {days.length > 1 && (
+      {days.length > 0 && (
         <div className={s.chart} aria-hidden>
           <StackedBars items={days.map((d) => ({ label: d.day.slice(8), ...splitDay(d.totalKwh, d.acKwh) }))} colors={["#5aa8f2", "#b9a4f0"]} height="100%" labels={false} />
         </div>

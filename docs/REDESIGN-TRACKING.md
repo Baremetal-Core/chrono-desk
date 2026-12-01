@@ -242,6 +242,16 @@ Sixth feedback round:
 - **Media app:** long titles shrink and wrap to up to four lines instead of ending in "…"; artist on two lines.
 - **Bigger dashboard clock:** taller clock row, tighter header, wider flip cards (~25 % larger at 1080p).
 
+Seventh feedback round:
+- **Rolling digits fixed:** the old digit was painted over the new one (the parent's `background-clip: text` painted
+  glyphs outside the roll window); every glyph now carries its own gradient and both glyphs move as one strip.
+- **Compact clock faces fill their box** (digital ~1.6× larger in a 5-column card; Nixie and analog larger too).
+- **Now playing:** artwork as tall as the card; tapping the card opens a large popup player over the dashboard (blurred
+  artwork, seek, big controls, volume, "open the full player"); tapping outside closes it.
+- **Energy:** today's total from Home Assistant statistics of the month sensor (or local samples) when there is no
+  today sensor; the history chart is backfilled from those statistics; the card shows Today, This month, Last month
+  and AC today plus a small house/AC chart with a legend.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

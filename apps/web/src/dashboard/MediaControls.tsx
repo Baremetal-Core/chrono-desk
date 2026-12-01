@@ -1,9 +1,9 @@
-import { useContext, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { createPortal } from "react-dom";
-import { Volume1, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { Music2, Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useT } from "../i18n";
 import { pad2 } from "../core/format";
-import { OverlayContext } from "./HomeControls";
+import { FullPanel } from "./HomeControls";
+import type { Track } from "./widgets";
 import s from "./MediaControls.module.css";
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${pad2(Math.floor(sec % 60))}`;
@@ -59,40 +59,19 @@ export function SeekBar({ pos, dur, onSeek }: { pos: number; dur: number; onSeek
   );
 }
 
-/** Volume button with a vertical slider popup (over the dashboard, so the card's clipping does not cut it). */
-export function VolumeButton({ volume, onVolume }: { volume: number; onVolume: (v: number) => void }) {
+/** Horizontal volume slider; sends while dragging (throttled) and on release. */
+function VolumeSlider({ volume, onVolume }: { volume: number; onVolume: (v: number) => void }) {
   const t = useT();
-  const host = useContext(OverlayContext);
-  const btn = useRef<HTMLButtonElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState<{ left: number; top: number } | null>(null);
   const [draft, setDraft] = useState<number | null>(null);
   const lastSent = useRef(0);
-  const level = draft ?? volume;
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
   useEffect(() => {
     if (draft != null && Math.abs(draft - volume) < 0.02) setDraft(null);
   }, [volume, draft]);
-
-  const toggle = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (open || !host || !btn.current) return setOpen(null);
-    // Position in the overlay's own coordinates (the whole app may be scaled by the display correction).
-    const h = host.getBoundingClientRect();
-    const b = btn.current.getBoundingClientRect();
-    const sx = h.width / host.offsetWidth || 1;
-    const sy = h.height / host.offsetHeight || 1;
-    setOpen({ left: (b.left + b.width / 2 - h.left) / sx, top: (b.top - h.top) / sy });
-  };
+  const level = draft ?? volume;
   const fromPointer = (e: RPointerEvent) => {
     const r = track.current!.getBoundingClientRect();
-    return Math.round(clamp01(1 - (e.clientY - r.top) / r.height) * 100) / 100;
+    return Math.round(clamp01((e.clientX - r.left) / r.width) * 100) / 100;
   };
   const set = (v: number, final: boolean) => {
     setDraft(v);
@@ -103,39 +82,82 @@ export function VolumeButton({ volume, onVolume }: { volume: number; onVolume: (
     }
   };
   const Icon = level === 0 ? VolumeX : level < 0.5 ? Volume1 : Volume2;
-
   return (
-    <>
-      <button ref={btn} className={s.volBtn} data-open={!!open} onClick={toggle} onPointerDown={stop} aria-label={t("volume")} aria-expanded={!!open}>
-        <Icon size={24} strokeWidth={1.8} />
-      </button>
-      {open &&
-        host &&
-        createPortal(
-          <div className={s.scrim} data-noswipe onClick={(e) => (stop(e), setOpen(null))} onPointerDown={stop} onPointerUp={stop}>
-            <div className={s.pop} style={{ left: open.left, top: open.top }} onClick={stop}>
-              <div
-                ref={track}
-                className={s.track}
-                role="slider"
-                aria-label={t("volume")}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(level * 100)}
-                onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  set(fromPointer(e), false);
-                }}
-                onPointerMove={(e) => e.buttons && set(fromPointer(e), false)}
-                onPointerUp={(e) => set(fromPointer(e), true)}
-              >
-                <i style={{ height: `${level * 100}%` }} />
-              </div>
-              <span>{Math.round(level * 100)}</span>
-            </div>
-          </div>,
-          host,
+    <div className={s.volume}>
+      <Icon size={30} />
+      <div
+        ref={track}
+        className={s.volTrack}
+        role="slider"
+        aria-label={t("volume")}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(level * 100)}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          set(fromPointer(e), false);
+        }}
+        onPointerMove={(e) => e.buttons && set(fromPointer(e), false)}
+        onPointerUp={(e) => set(fromPointer(e), true)}
+      >
+        <i style={{ width: `${level * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** Large player over the dashboard (opened from the Now playing card). */
+export function MediaPlayerSheet({ tr, control, busy, onCmd, onSeek, onVolume, onClose, onOpenApp }: Track & { onClose: () => void; onOpenApp?: () => void }) {
+  const t = useT();
+  const len = tr.title.length > 60 ? "xl" : tr.title.length > 36 ? "l" : tr.title.length > 20 ? "m" : "s";
+  return (
+    <FullPanel title={tr.title} onClose={onClose} onBackdrop={onClose} tone={tr.accent[0]}>
+      {tr.art && <img className={s.backdrop} src={tr.art} alt="" />}
+      <div className={s.player} data-dismiss>
+        <div className={s.playerTop} data-dismiss>
+          <div className={s.bigArt} style={{ "--art-a": tr.accent[0], "--art-b": tr.accent[1] } as React.CSSProperties}>
+            {tr.art ? <img src={tr.art} alt="" /> : <Music2 size={120} strokeWidth={1.2} />}
+          </div>
+          <div className={s.playerInfo} data-dismiss>
+            <span className={s.sourceChip}>
+              {tr.playing && <i />}
+              {tr.source}
+            </span>
+            <h2 className={s.playerTitle} data-len={len}>
+              {tr.title}
+            </h2>
+            {tr.subtitle && <div className={s.playerArtist}>{tr.subtitle}</div>}
+          </div>
+        </div>
+        {tr.pos != null && tr.dur ? (
+          <div className={s.playerSeek}>
+            <SeekBar pos={tr.pos} dur={tr.dur} onSeek={control && tr.can.seek ? onSeek : null} />
+          </div>
+        ) : null}
+        <div className={s.playerControls} data-dismiss>
+          {control ? (
+            <>
+              <button className={s.round} disabled={!tr.can.previous || busy} onClick={() => onCmd("previous")} aria-label={t("mediaPrev")}>
+                <SkipBack size={38} fill="currentColor" />
+              </button>
+              <button className={`${s.round} ${s.bigPlay}`} disabled={!tr.can.toggle || busy} onClick={() => onCmd("toggle")} aria-label={t("mediaPlayPause")}>
+                {tr.playing ? <Pause size={52} fill="currentColor" /> : <Play size={52} fill="currentColor" />}
+              </button>
+              <button className={s.round} disabled={!tr.can.next || busy} onClick={() => onCmd("next")} aria-label={t("mediaNext")}>
+                <SkipForward size={38} fill="currentColor" />
+              </button>
+              {tr.can.volume && tr.volume != null && <VolumeSlider volume={tr.volume} onVolume={onVolume} />}
+            </>
+          ) : (
+            <span className={s.readOnly}>{t("readOnlyHint")}</span>
+          )}
+        </div>
+        {onOpenApp && (
+          <button className={s.openApp} onClick={onOpenApp}>
+            {t("openPlayer")}
+          </button>
         )}
-    </>
+      </div>
+    </FullPanel>
   );
 }

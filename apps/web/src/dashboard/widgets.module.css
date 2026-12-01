@@ -313,26 +313,23 @@
     height: 70%;
   }
 }
+/* Artwork as tall as the card on the left; details, progress and controls on the right. */
 .media {
   height: 100%;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: clamp(10px, 4cqh, 24px);
-}
-.mediaTop {
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  gap: clamp(14px, 2.4cqw, 24px);
+  align-items: stretch;
+  gap: clamp(14px, 2.4cqw, 26px);
 }
 .art {
   flex: none;
-  width: clamp(64px, min(36cqh, 30cqw), 160px);
+  height: 100%;
+  max-width: 42%;
+  max-height: 240px;
   aspect-ratio: 1;
+  align-self: center;
   display: grid;
   place-items: center;
-  border-radius: 18px;
+  border-radius: 20px;
   overflow: hidden;
   color: rgba(255, 255, 255, 0.85);
   background:
@@ -347,64 +344,49 @@
   height: 100%;
   object-fit: cover;
 }
+.mediaMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
 .mediaInfo {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .track {
-  font-size: clamp(20px, min(8cqh, 6.5cqw), 32px);
+  font-size: clamp(18px, min(8cqh, 4.2cqw), 28px);
   font-weight: 500;
   line-height: 1.15;
   overflow: hidden;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   color: var(--md-text);
 }
 .artist {
-  font-size: clamp(15px, 1.2vw, 21px);
+  font-size: clamp(14px, 1.1vw, 19px);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--md-text-2);
 }
 .source {
-  font-size: 15px;
+  font-size: 14px;
   letter-spacing: 0.02em;
   color: var(--md-text-2);
   opacity: 0.85;
-}
-.progressBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.progress {
-  height: 5px;
-  border-radius: 3px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--md-text) 16%, transparent);
-}
-.progress i {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: linear-gradient(90deg, #6f9bff, #a78bfa);
-  box-shadow: 0 0 12px color-mix(in srgb, #8b9cff 50%, transparent);
-}
-.times {
-  display: flex;
-  justify-content: space-between;
-  font-size: 14px;
-  color: var(--md-text-2);
 }
 .controls {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(20px, 6cqw, 44px);
+  gap: clamp(12px, 4cqw, 36px);
 }
 .controls button {
   width: 56px;
@@ -658,7 +640,8 @@
     padding-top: 16px;
   }
   .art {
-    width: min(30cqw, 128px);
+    height: auto;
+    width: min(32cqw, 140px);
   }
   .track {
     font-size: 22px;

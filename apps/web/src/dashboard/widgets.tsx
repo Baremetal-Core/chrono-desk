@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentType, type CSSProperties, type SyntheticEvent } from "react";
+import { useMemo, useState, type ComponentType, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
 import type { EnergyPayload, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
@@ -57,7 +57,7 @@ import { useAuth } from "../settings/auth";
 import { useLive } from "../settings/live";
 import { useHaCommands } from "../settings/useHaCommands";
 import { HomeTiles, isHomeTile } from "./HomeTiles";
-import { SeekBar, VolumeButton } from "./MediaControls";
+import { MediaPlayerSheet, SeekBar } from "./MediaControls";
 import { EnergyBadge, EnergyView, useEnergyData } from "./EnergyWidget";
 import s from "./widgets.module.css";
 
@@ -97,6 +97,8 @@ export interface WidgetDef<T> {
   Title?: ComponentType<WidgetViewProps<T>>;
   /** Compact status shown at the right of the card header once data is ready. */
   Badge?: ComponentType<WidgetViewProps<T>>;
+  /** Popup opened by tapping the card (instead of opening the app); it can still open the app itself. */
+  Popup?: ComponentType<WidgetViewProps<T> & { onClose: () => void }>;
 }
 
 const defineWidget = <T,>(d: WidgetDef<T>) => d as unknown as WidgetDef<unknown>;
@@ -327,56 +329,17 @@ function MediaIdle() {
   );
 }
 
-type MediaAction = "previous" | "toggle" | "next";
-
-interface TrackView {
-  title: string;
-  subtitle: string;
-  source: string;
-  art: string | null;
-  accent: readonly [string, string];
-  pos: number | null;
-  dur: number | null;
-  playing: boolean;
-  volume: number | null;
-  can: Record<MediaAction | "seek" | "volume", boolean>;
+/** A playing source and its commands, the same for the card and the popup player. */
+export interface Track {
+  tr: TrackView;
+  control: boolean;
+  busy: boolean;
+  onCmd: (a: MediaAction) => void;
+  onSeek: (sec: number) => void;
+  onVolume: (v: number) => void;
 }
 
-/** Shared presentation for live and sample media: artwork, track, progress and centred transport controls. */
-function MediaPanel({ tr, control, busy, onCmd, onSeek, onVolume }: { tr: TrackView; control: boolean; busy?: boolean; onCmd: (a: MediaAction) => void; onSeek: (sec: number) => void; onVolume: (v: number) => void }) {
-  const t = useT();
-  const stop = (e: SyntheticEvent) => e.stopPropagation();
-  return (
-    <div className={s.media} style={{ "--art-a": tr.accent[0], "--art-b": tr.accent[1] } as CSSProperties}>
-      <div className={s.mediaTop}>
-        <div className={s.art}>{tr.art ? <img src={tr.art} alt="" /> : <Music2 size={40} />}</div>
-        <div className={s.mediaInfo}>
-          <div className={s.track}>{tr.title}</div>
-          {tr.subtitle && <div className={s.artist}>{tr.subtitle}</div>}
-          <div className={s.source}>{tr.source}</div>
-        </div>
-      </div>
-      {tr.pos != null && tr.dur ? <SeekBar pos={tr.pos} dur={tr.dur} onSeek={control && tr.can.seek ? onSeek : null} /> : null}
-      {control && (
-        // Only the buttons themselves keep taps from opening the Media app; the rest of the row opens it.
-        <div className={s.controls}>
-          <button disabled={!tr.can.previous || busy} onClick={(e) => (stop(e), onCmd("previous"))} onPointerDown={stop} aria-label={t("mediaPrev")}>
-            <SkipBack size={26} strokeWidth={1.8} />
-          </button>
-          <button className={s.play} disabled={!tr.can.toggle || busy} onClick={(e) => (stop(e), onCmd("toggle"))} onPointerDown={stop} aria-label={t("mediaPlayPause")}>
-            {tr.playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
-          </button>
-          <button disabled={!tr.can.next || busy} onClick={(e) => (stop(e), onCmd("next"))} onPointerDown={stop} aria-label={t("mediaNext")}>
-            <SkipForward size={26} strokeWidth={1.8} />
-          </button>
-          {tr.can.volume && tr.volume != null && <VolumeButton volume={tr.volume} onVolume={onVolume} />}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function LiveMedia({ m }: { m: MediaState }) {
+function LiveTrack({ m, children }: { m: MediaState; children: (t: Track) => ReactNode }) {
   const { can } = useAuth();
   const { send, busy } = useMediaCommand();
   const accent = useArtAccent(m.artUrl) ?? (["#b4a0ff", "#5b4bc4"] as const);
@@ -396,40 +359,100 @@ function LiveMedia({ m }: { m: MediaState }) {
     can: { previous: c.previous, next: c.next, toggle: playing ? c.pause : c.play, seek: c.seek, volume: c.volume },
   };
   return (
-    <MediaPanel
-      tr={tr}
-      control={can("control")}
-      busy={busy}
-      onCmd={(action) => void send({ sourceId: m.id, action })}
-      onSeek={(value) => void send({ sourceId: m.id, action: "seek", value })}
-      onVolume={(value) => void send({ sourceId: m.id, action: "volume", value })}
-    />
+    <>
+      {children({
+        tr,
+        control: can("control"),
+        busy,
+        onCmd: (action) => void send({ sourceId: m.id, action }),
+        onSeek: (value) => void send({ sourceId: m.id, action: "seek", value }),
+        onVolume: (value) => void send({ sourceId: m.id, action: "volume", value }),
+      })}
+    </>
   );
 }
 
-function MockMedia({ data }: { data: MediaInfo | null }) {
-  const [playing, setPlaying] = useState(data?.playing ?? false);
-  const [pos, setPos] = useState(data?.positionSec ?? 0);
+function MockTrack({ info, children }: { info: MediaInfo; children: (t: Track) => ReactNode }) {
+  const [playing, setPlaying] = useState(info.playing);
+  const [pos, setPos] = useState(info.positionSec ?? 0);
   const [volume, setVolume] = useState(0.4);
-  if (!data) return <MediaIdle />;
   const tr: TrackView = {
-    title: data.title,
-    subtitle: [data.artist, data.album].filter(Boolean).join(" · "),
-    source: data.source,
+    title: info.title,
+    subtitle: [info.artist, info.album].filter(Boolean).join(" · "),
+    source: info.source,
     art: null,
-    accent: data.accent,
+    accent: info.accent,
     pos,
-    dur: data.durationSec,
+    dur: info.durationSec,
     playing,
     volume,
-    can: { previous: data.canSkip, next: data.canSkip, toggle: true, seek: true, volume: true },
+    can: { previous: info.canSkip, next: info.canSkip, toggle: true, seek: true, volume: true },
   };
-  return <MediaPanel tr={tr} control onCmd={(a) => a === "toggle" && setPlaying((p) => !p)} onSeek={setPos} onVolume={setVolume} />;
+  return <>{children({ tr, control: true, busy: false, onCmd: (a) => a === "toggle" && setPlaying((p) => !p), onSeek: setPos, onVolume: setVolume })}</>;
+}
+
+/** Calls `children` with the current track (live or sample), or shows the idle state. */
+export function WithTrack({ data, children }: { data: MediaData; children: (t: Track) => ReactNode }) {
+  if (data.kind === "live") return data.active ? <LiveTrack m={data.active}>{children}</LiveTrack> : <MediaIdle />;
+  return data.info ? <MockTrack info={data.info}>{children}</MockTrack> : <MediaIdle />;
+}
+
+type MediaAction = "previous" | "toggle" | "next";
+
+export interface TrackView {
+  title: string;
+  subtitle: string;
+  source: string;
+  art: string | null;
+  accent: readonly [string, string];
+  pos: number | null;
+  dur: number | null;
+  playing: boolean;
+  volume: number | null;
+  can: Record<MediaAction | "seek" | "volume", boolean>;
+}
+
+/** The card: artwork as tall as the card, track details, progress and transport controls. */
+function MediaCard({ tr, control, busy, onCmd, onSeek }: Track) {
+  const t = useT();
+  const stop = (e: SyntheticEvent) => e.stopPropagation();
+  return (
+    <div className={s.media} style={{ "--art-a": tr.accent[0], "--art-b": tr.accent[1] } as CSSProperties}>
+      <div className={s.art}>{tr.art ? <img src={tr.art} alt="" /> : <Music2 size={40} />}</div>
+      <div className={s.mediaMain}>
+        <div className={s.mediaInfo}>
+          <div className={s.track} title={tr.title}>
+            {tr.title}
+          </div>
+          {tr.subtitle && <div className={s.artist}>{tr.subtitle}</div>}
+          <div className={s.source}>{tr.source}</div>
+        </div>
+        {tr.pos != null && tr.dur ? <SeekBar pos={tr.pos} dur={tr.dur} onSeek={control && tr.can.seek ? onSeek : null} /> : null}
+        {control && (
+          // Only the buttons themselves keep taps from opening the player; the rest of the card opens it.
+          <div className={s.controls}>
+            <button disabled={!tr.can.previous || busy} onClick={(e) => (stop(e), onCmd("previous"))} onPointerDown={stop} aria-label={t("mediaPrev")}>
+              <SkipBack size={26} strokeWidth={1.8} />
+            </button>
+            <button className={s.play} disabled={!tr.can.toggle || busy} onClick={(e) => (stop(e), onCmd("toggle"))} onPointerDown={stop} aria-label={t("mediaPlayPause")}>
+              {tr.playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
+            </button>
+            <button disabled={!tr.can.next || busy} onClick={(e) => (stop(e), onCmd("next"))} onPointerDown={stop} aria-label={t("mediaNext")}>
+              <SkipForward size={26} strokeWidth={1.8} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function MediaView({ data }: WidgetViewProps<MediaData>) {
-  if (data.kind === "live") return data.active ? <LiveMedia m={data.active} /> : <MediaIdle />;
-  return <MockMedia data={data.info} />;
+  return <WithTrack data={data}>{(track) => <MediaCard {...track} />}</WithTrack>;
+}
+
+function MediaPopupView({ data, onClose, onOpen }: WidgetViewProps<MediaData> & { onClose: () => void }) {
+  return <WithTrack data={data}>{(track) => <MediaPlayerSheet {...track} onClose={onClose} onOpenApp={onOpen && (() => (onClose(), onOpen("media")))} />}</WithTrack>;
 }
 
 /* ---------- Infrastructure ---------- */
@@ -613,6 +636,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     useData: useMediaData,
     View: MediaView,
     Badge: MediaBadge,
+    Popup: MediaPopupView,
   }),
   infrastructure: defineWidget({
     type: "infrastructure",

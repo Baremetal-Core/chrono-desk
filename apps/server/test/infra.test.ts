@@ -157,6 +157,33 @@ describe("energy from today / this month sensors", () => {
   });
 });
 
+describe("energy history from Home Assistant statistics", () => {
+  it("backfills daily house/AC figures and derives today's total from the month sensor", async () => {
+    const tz = "Asia/Ho_Chi_Minh";
+    const now = Date.parse("2026-12-01T12:00:00+07:00");
+    const d = (iso: string) => Date.parse(iso);
+    const energy = { enabled: true, powerEntity: "", energyEntity: "", todayEntity: "", monthEntity: "sensor.month", lastMonthEntity: "", acTodayEntity: "sensor.ac_today", acMonthEntity: "", currency: "VND", tariff: "none" as const, flatPrice: 0, tiers: [], vatPercent: 0 };
+    const config = { get: () => ({ timezone: tz, energy }) };
+    const states = new Map([
+      ["sensor.month", { state: "2.7", attributes: { unit_of_measurement: "kWh" } }],
+      ["sensor.ac_today", { state: "1.6", attributes: { unit_of_measurement: "kWh" } }],
+    ]);
+    const stats: Record<string, { day: unknown[]; hour: unknown[] }> = {
+      "sensor.month": { day: [{ start: d("2026-11-29T00:00:00+07:00"), change: 6 }, { start: d("2026-11-30T00:00:00+07:00"), change: 7.5 }], hour: [{ start: d("2026-12-01T08:00:00+07:00"), change: 2.7 }] },
+      "sensor.ac_today": { day: [{ start: d("2026-11-30T00:00:00+07:00"), change: 3 }], hour: [{ start: d("2026-12-01T09:00:00+07:00"), change: 1.6 }] },
+    };
+    const live = { call: async (m: { statistic_ids: string[]; period: "day" | "hour" }) => ({ [m.statistic_ids[0]!]: stats[m.statistic_ids[0]!]![m.period] }) };
+    const svc = new EnergyService(config as never, { statesFor: async () => states } as never, live as never, () => now);
+    const out = await svc.get();
+    expect(out.todayKwh).toBe(2.7);
+    expect(out.history).toEqual([
+      { day: "2026-11-29", totalKwh: 6, acKwh: null },
+      { day: "2026-11-30", totalKwh: 7.5, acKwh: 3 },
+      { day: "2026-12-01", totalKwh: 2.7, acKwh: 1.6 },
+    ]);
+  });
+});
+
 describe("infrastructure service", () => {
   it("checks devices through TCP and the agent, keeps history, and guards actions by role", async () => {
     const tcp = createTcp((s) => s.end()).listen(0, "127.0.0.1");

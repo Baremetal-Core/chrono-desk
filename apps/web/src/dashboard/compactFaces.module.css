@@ -1,48 +1,51 @@
+/* Sized to fill the stage: 5 characters are ~2.9 em wide, 8 characters (with seconds) ~4.5 em. */
 .digital {
-  font-size: clamp(48px, min(20cqw, 62cqh), 260px);
+  font-size: clamp(48px, min(32cqw, 82cqh), 420px);
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Every glyph paints its own gradient. The parent must not use background-clip:text: it would paint the
+   outgoing digit of a roll as well, outside the clipping window (the old number showed on top of the new one). */
+.digital .colon,
+.roll > span {
   background-image: var(--grad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  white-space: nowrap;
 }
-/* Rolling digit: a one-glyph window; old glyph slides up and out, new one rises from below. */
+/* Rolling digit: a one-glyph window. Old and new glyphs move together as one strip (same timing, adjacent), so
+   they never overlap: the old leaves through the top while the new rises from below. */
 .roll {
   position: relative;
   display: inline-block;
   overflow: hidden;
   vertical-align: bottom;
-  line-height: 1.08;
+  line-height: 1;
+  height: 1em;
 }
 .roll > span {
   display: block;
-  background-image: var(--grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  height: 1em;
 }
 .rollOut {
   position: absolute;
   inset: 0;
-  animation: rollOut var(--roll) cubic-bezier(0.5, 0, 0.75, 0) forwards;
+  animation: rollOut var(--roll) cubic-bezier(0.3, 0.7, 0.2, 1) forwards;
 }
 .rollIn {
-  animation: rollIn var(--roll) cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+  animation: rollIn var(--roll) cubic-bezier(0.3, 0.7, 0.2, 1) both;
 }
 @keyframes rollOut {
   to {
-    transform: translateY(-105%);
-    opacity: 0.2;
+    transform: translateY(-100%);
   }
 }
 @keyframes rollIn {
   from {
-    transform: translateY(105%);
-    opacity: 0.2;
+    transform: translateY(100%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -65,8 +68,8 @@
 }
 
 .analog {
-  width: clamp(80px, min(34cqw, 92cqh), 340px);
-  height: clamp(80px, min(34cqw, 92cqh), 340px);
+  width: clamp(80px, min(60cqw, 94cqh), 560px);
+  height: clamp(80px, min(60cqw, 94cqh), 560px);
 }
 .dial {
   fill: var(--md-elevated);
@@ -100,7 +103,7 @@
 }
 
 .nixie {
-  --t: clamp(30px, min(9.5cqw, 34cqh), 120px);
+  --t: clamp(30px, min(18cqw, 52cqh), 190px);
   display: flex;
   align-items: center;
   gap: calc(var(--t) * 0.12);
@@ -148,8 +151,8 @@
 
 /* With seconds the readout is wider: 8 characters / 6 tubes share the same width. */
 .digital[data-seconds="true"] {
-  font-size: clamp(40px, min(12.5cqw, 62cqh), 220px);
+  font-size: clamp(40px, min(20.5cqw, 82cqh), 320px);
 }
 .nixie:has(> .tube:nth-of-type(5)) {
-  --t: clamp(26px, min(6.6cqw, 34cqh), 110px);
+  --t: clamp(26px, min(12.5cqw, 52cqh), 150px);
 }
