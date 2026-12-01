@@ -279,6 +279,10 @@ Push agents:
 - Container image `ghcr.io/baremetal-core/chrono-agent` (amd64/arm64/armv7, non-root, read-only host mounts) built by
   `.github/workflows/agent-image.yml`, with `agent/compose.yaml` (`restart: unless-stopped`); systemd unit updated
   for push mode (`Restart=always`). Verified locally: process and container both report host metrics end to end.
+- Simpler setup: `docs/AGENT-RUNBOOK.md` (build/upload, install Docker, token, run, maintenance) and
+  `sudo scripts/agent-token.sh NAME`, which adds the machine, creates its token through the server's local API
+  (temporary admin pairing, always revoked) and prints a complete `docker run` command with the Caddy root CA
+  embedded (`CHRONO_AGENT_CA_B64`). Verified: script output run as-is reports metrics; failed runs leave no pairing.
 
 ## Dependencies and safeguards
 

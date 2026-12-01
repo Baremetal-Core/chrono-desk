@@ -219,11 +219,12 @@ display, the same screen creates codes for more displays, changes roles and revo
 
 ### 7.6 Monitoring other machines
 
-1. On each machine, run the agent in **push mode** (it connects out to Chrono Desk; no open port): Settings → Servers →
-   Add machine → Agent (push) → Save → Create agent token, then start it with Docker (`agent/compose.yaml`, image
-   `ghcr.io/baremetal-core/chrono-agent`) or systemd (`agent/README.md`). Or point Chrono Desk at an
-   existing `node_exporter` / Home Assistant sensors, or just use reachability (TCP port, HTTP URL).
-2. Settings → Servers (admin display) → Add machine. Use a fixed IP or a hostname the server resolves.
+1. For CPU/memory/disk/temperature, run the agent in Docker on the machine. It connects out to Chrono Desk, so no
+   port has to be open: **[AGENT-RUNBOOK.md](AGENT-RUNBOOK.md)** (`sudo ./scripts/agent-token.sh NAME` prints the full
+   `docker run` command). Or point Chrono Desk at an existing `node_exporter` / Home Assistant sensors, or just use
+   reachability (TCP port, HTTP URL).
+2. Reachability-only machines: Settings → Servers (admin display) → Add machine. Use a fixed IP or a hostname the
+   server resolves.
 3. "Powered off" needs proof: set *HA power entity* (smart plug, UPS outlet…). Without it a machine that does not
    answer is shown as *unreachable*.
 4. Wake-on-LAN: enable it in the machine's BIOS/NIC (`ethtool -s eth0 wol g`), enter the MAC and the subnet
@@ -398,6 +399,7 @@ Paths can be overridden by env vars (`APP_DIR`, `DATA_DIR`, `ENV_FILE`, `BACKUP_
 | `healthcheck.sh` | `scripts/healthcheck.sh [--url U] [--public-url U --insecure] [--timeout S] [--retries N] [--restart-after N] [--quiet]` | Exit 0/1 health probe |
 | `backup.sh` | `sudo scripts/backup.sh [--keep N] [--dir D]` | Archive config, secrets, paired displays |
 | `pair.sh` | `sudo scripts/pair.sh [--role admin\|control]` | One-time pairing code (§7.5) |
+| `agent-token.sh` | `sudo scripts/agent-token.sh NAME [--note T] [--server URL] [--ip IP]` | Add a machine, create its agent token, print the `docker run` command (AGENT-RUNBOOK.md) |
 | `restore.sh` | `sudo scripts/restore.sh [--list] [--yes] [ARCHIVE]` | Restore (needs `--yes`) |
 | `logs.sh` | `scripts/logs.sh [-f] [-s WHEN] [-e] [-n N] [-c]` | journalctl wrapper |
 | `status.sh` | `scripts/status.sh` | One-screen status |

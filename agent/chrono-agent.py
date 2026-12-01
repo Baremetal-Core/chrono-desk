@@ -14,6 +14,7 @@ the token comes from Chrono Desk (Settings > Servers > the machine > Create agen
 Environment:
   CHRONO_AGENT_SERVER    Chrono Desk address, e.g. https://falcon.local (enables push mode)
   CHRONO_AGENT_CA        CA certificate file to trust for the server (e.g. Caddy's local root); default: system CAs
+  CHRONO_AGENT_CA_B64    the same certificate inline, base64 of the PEM file (what scripts/agent-token.sh prints)
   CHRONO_AGENT_TOKEN / CHRONO_AGENT_TOKEN_FILE   token (required, >= 16 characters)
   CHRONO_AGENT_SERVICES  comma list of systemd units to report as ok / not ok
   CHRONO_AGENT_RESTART   comma list of systemd units that may be restarted (needs root or a sudoers rule)
@@ -22,6 +23,7 @@ Environment:
   CHRONO_AGENT_BIND / CHRONO_AGENT_PORT            pull mode only (default 0.0.0.0:9101)
 """
 
+import base64
 import glob
 import hmac
 import json
@@ -220,7 +222,13 @@ def push(server):
 
     url = server.rstrip("/") + "/api/infra/agent/report"
     ca = os.environ.get("CHRONO_AGENT_CA")
-    ctx = ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
+    ca_b64 = os.environ.get("CHRONO_AGENT_CA_B64", "").strip()
+    if ca_b64:
+        ctx = ssl.create_default_context(cadata=base64.b64decode(ca_b64).decode())
+    elif ca:
+        ctx = ssl.create_default_context(cafile=ca)
+    else:
+        ctx = ssl.create_default_context()
     interval, delay, failing = 15, 15, None
     log("chrono-agent %s pushing to %s" % (VERSION, url))
     while True:

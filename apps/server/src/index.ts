@@ -21,6 +21,61 @@ if (process.argv[2] === "pair-code") {
   process.exit(0);
 }
 
+// `node dist/index.js agent-token --name NAME [--note TEXT]`: adds (or switches) a machine to a push agent through the
+// running server's local API and prints {"id","name","token"} as JSON. Authorized the same way as pair-code: a
+// one-time admin pairing (revoked again at the end) that only someone able to write the data directory can create.
+if (process.argv[2] === "agent-token") {
+  const arg = (k: string) => {
+    const i = process.argv.indexOf(k);
+    return i > 0 ? process.argv[i + 1] : undefined;
+  };
+  const name = (arg("--name") ?? "").trim();
+  if (!name || name.length > 40) {
+    console.error("usage: agent-token --name NAME [--note TEXT]   (name: 1–40 characters)");
+    process.exit(2);
+  }
+  const id = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "machine";
+  if (id === "host") {
+    console.error('agent-token: "host" is reserved; choose another name');
+    process.exit(2);
+  }
+  const base = `http://127.0.0.1:${process.env.PORT ?? 8080}`;
+  const { AuthStore } = await import("./auth.js");
+  const { code } = await new AuthStore(dataDir).createCode("admin");
+  const call = async (method: string, url: string, body?: unknown, cookie = "") => {
+    const r = await fetch(base + url, {
+      method,
+      headers: { "x-chrono-desk": "1", ...(cookie ? { cookie } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    if (!r.ok) throw new Error(`${method} ${url}: HTTP ${r.status} ${await r.text()}`);
+    return r;
+  };
+  let cookie = "";
+  let selfId = "";
+  try {
+    const paired = await call("POST", "/api/auth/pair", { code, name: "agent-token script" });
+    cookie = (paired.headers.get("set-cookie") ?? "").split(";")[0]!;
+    selfId = ((await (await call("GET", "/api/auth/me", undefined, cookie)).json()) as { device: { id: string } }).device.id;
+    const cfg = (await (await call("GET", "/api/infra/config", undefined, cookie)).json()) as { infra: { showHost: boolean; devices: Record<string, unknown>[] } };
+    const existing = cfg.infra.devices.find((d) => d.id === id);
+    const note = arg("--note");
+    const device = { ...(existing ?? { id, kind: "server", host: "", tcpPort: null }), name, ...(note !== undefined ? { note } : {}), metrics: { ...((existing?.metrics as object) ?? {}), provider: "push" } };
+    const devices = existing ? cfg.infra.devices.map((d) => (d.id === id ? device : d)) : [...cfg.infra.devices, device];
+    await call("PUT", "/api/infra/config", { infra: { ...cfg.infra, devices } }, cookie);
+    const { token } = (await (await call("POST", `/api/infra/${id}/agent-token`, undefined, cookie)).json()) as { token: string };
+    console.log(JSON.stringify({ id, name, token, replaced: !!existing }));
+  } catch (e) {
+    console.error(`agent-token: ${e instanceof Error ? e.message : String(e)}`);
+    if (e instanceof TypeError) console.error(`Is Chrono Desk running on ${base}?`);
+    process.exitCode = 1;
+  } finally {
+    // The temporary admin pairing is never left behind.
+    if (selfId) await call("DELETE", `/api/auth/devices/${selfId}`, undefined, cookie).catch(() => undefined);
+  }
+  process.exit();
+}
+
 const port = Number(process.env.PORT ?? 8080);
 const host = process.env.HOST ?? "127.0.0.1";
 
