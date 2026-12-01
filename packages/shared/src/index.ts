@@ -85,9 +85,10 @@ export const InfraDeviceSchema = z.object({
   healthUrl: httpUrl.default(""),
   metrics: z
     .object({
-      /** push: the agent connects to Chrono Desk and reports (nothing has to reach the machine). */
-      provider: z.enum(["none", "push", "agent", "prometheus", "ha"]).default("none"),
-      /** Agent or node_exporter URL. */
+      /** push: the agent (Docker) connects to Chrono Desk and reports; nothing has to reach the machine. The removed
+       * pull-mode agent ("agent") migrates to push: the machine only needs a token and the container. */
+      provider: z.preprocess((v) => (v === "agent" ? "push" : v), z.enum(["none", "push", "prometheus", "ha"]).default("none")),
+      /** node_exporter URL. */
       url: httpUrl.default(""),
       /** Home Assistant sensors (provider "ha"). */
       cpuEntity: z.string().max(80).default(""),
@@ -105,8 +106,6 @@ export const InfraDeviceSchema = z.object({
     })
     .default({}),
   managementUrl: httpUrl.default(""),
-  /** Services the agent may restart on request (the agent has its own allow-list too). */
-  services: z.array(z.string().regex(/^[A-Za-z0-9@._-]{1,64}$/)).max(10).default([]),
 });
 export type InfraDeviceConfig = z.infer<typeof InfraDeviceSchema>;
 
@@ -374,7 +373,7 @@ export interface InfraDeviceState {
   note: string | null;
   kind: InfraDeviceConfig["kind"];
   status: DeviceStatus;
-  /** Why the status is what it is, e.g. "tcp 22 refused", "agent: HTTP 401". */
+  /** Why the status is what it is, e.g. "tcp 22 refused", "agent silent for 3 min". */
   reason: string | null;
   cpu: number | null;
   mem: number | null;
@@ -385,13 +384,12 @@ export interface InfraDeviceState {
   uptimeSec: number | null;
   netRxBps: number | null;
   netTxBps: number | null;
-  services: { name: string; ok: boolean }[];
   /** Last time any check succeeded / metrics were read. */
   lastSeen: number | null;
   checkedAt: number | null;
   /** A Wake-on-LAN packet was sent; the UI shows "waking" until this time or until the device is up. */
   wakingUntil: number | null;
-  actions: { wake: boolean; restart: string[]; managementUrl: string | null };
+  actions: { wake: boolean; managementUrl: string | null };
 }
 /** GET /api/infra */
 export interface InfraPayload {

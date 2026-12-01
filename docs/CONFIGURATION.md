@@ -37,7 +37,7 @@ Unknown/missing keys take defaults; an unreadable file falls back to defaults.
 | `ha.custom` | `{ [entityId]: { name?, icon? } }` | `{}` | Display name / icon overrides (Home Assistant is not changed) |
 | `appOrder` | array of `clock`, `weather`, `calendar`, `home`, `infra`, `energy`, `system`, `settings` | all, in that order | Launcher order (apps added by newer versions are appended automatically) |
 | `infra.showHost` | boolean | `true` | Show the Chrono Desk server itself in Infrastructure |
-| `infra.devices[]` | ≤ 12 machines | `[]` | `id`, `name`, `kind` (`pi`/`board`/`server`/`workstation`), `host` + `tcpPort` (reachability), `healthUrl`, `metrics` (`provider`: `none`/`agent`/`prometheus`/`ha`, `url`, HA `cpuEntity`/`memEntity`/`tempEntity`), `powerEntity` (HA entity whose `off` confirms "powered off"), `wol` (`mac`, `broadcast`, `port` 9), `managementUrl`, `services` (restartable via the agent). Edited only through `PUT /api/infra/config` |
+| `infra.devices[]` | ≤ 12 machines | `[]` | `id`, `name`, `kind` (`pi`/`board`/`server`/`workstation`), `host` + `tcpPort` (reachability), `healthUrl`, `metrics` (`provider`: `none`/`push`/`prometheus`/`ha`, node_exporter `url`, HA `cpuEntity`/`memEntity`/`tempEntity`), `powerEntity` (HA entity whose `off` confirms "powered off"), `wol` (`mac`, `broadcast`, `port` 9), `managementUrl`. The removed pull-mode `agent` provider loads as `push`. Edited only through `PUT /api/infra/config` |
 | `dashboard.widgets[]` | `{id, type, width, options}` | clock 7, weather 5, now playing 5, infrastructure 7, smart home 12 | Default dashboard for every display (`type`: `clock`, `weather`, `now-playing`, `infrastructure`, `home-assistant`; widths snap to what the widget supports; clock `options.face`: `flip`/`digital`/`analog`/`nixie`) |
 | `media.haEntities` | `media_player.*` ≤ 8 | `[]` | Home Assistant players used as media sources (Spotify via HA's Spotify integration, Cast, TVs…) |
 | `media.companion` | boolean | `true` | Accept now-playing from paired Android companions |
@@ -96,10 +96,11 @@ below is `http://127.0.0.1:8080`.
 | GET | `/api/calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | Events of the selected calendars (≤ 62 days; widened by a day each side so displays in any zone get whole days; 5 min cache) | `CalendarPayload` (`configured:false` without HA/calendars; per-calendar failures in `error`) |
 | GET | `/api/infra` | States of monitored machines (also pushed as SSE `infra` after every 30 s check) | `InfraPayload` |
 | GET | `/api/infra/:id/history?hours=1..24` | Samples (30 s, ≤ 240 points; in memory, lost on restart) | `InfraHistory` |
-| GET / PUT | `/api/infra/config` | Machines + write-only agent `tokens` (`""` clears) (**admin**) | `{infra, tokens: {id: boolean}}` |
+| GET / PUT | `/api/infra/config` | Machines (**admin**); `tokens` says which have an agent token | `{infra, tokens: {id: boolean}}` |
+| POST | `/api/infra/:id/agent-token` | `{server?, ip?}` new agent token, replaces the old one (**admin**) | `{token, command, caFound}`: `command` is the full `docker run` line |
+| POST | `/api/infra/agent/report` | Agent report, `Authorization: Bearer cda_…` (no pairing) | `{intervalSec}`; 401 unknown token |
 | POST | `/api/infra/refresh` | `{id?}` re-check now (**control**) | `InfraPayload` |
 | POST | `/api/infra/:id/wake` | Wake-on-LAN from the server (3 magic packets) (**control**) | `{ok:true}`; 400 without a MAC |
-| POST | `/api/infra/:id/restart` | `{service}` via the agent; both allow-lists must contain it (**admin**, UI asks to confirm) | `{ok:true}`; 403 not allowed; 502 agent error |
 | GET | `/api/media` | Media sources and the active one (also SSE `media`) | `MediaPayload` |
 | GET | `/api/media/art/:id` | Artwork through the server (HA images fetched with the server token; external CDN URLs without it) | image; 404 |
 | POST | `/api/media/command` | `{sourceId, action, value?}`: `play`, `pause`, `toggle`, `next`, `previous`, `seek` (s), `volume` (0–1), only if the source reports the capability (**control**) | `{ok:true}`; 400 unsupported; 409 phone offline |

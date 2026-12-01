@@ -275,7 +275,8 @@ Push agents:
 - The agent now **connects out** to Chrono Desk (`POST /api/infra/agent/report` every ~15 s) instead of being polled;
   no open port on the monitored machine. Per-machine token created in Settings › Servers (shown once, stored as a
   SHA-256 hash, recreating revokes); silent > 90 s = unreachable; restarts are queued and delivered in the next reply
-  (still double allow-listed). Pull mode remains for existing setups.
+  (still double allow-listed). Pull mode remains for existing setups. *(Superseded below: pull mode, systemd and
+  service restarts removed.)*
 - Container image `ghcr.io/baremetal-core/chrono-agent` (amd64/arm64/armv7, non-root, read-only host mounts) built by
   `.github/workflows/agent-image.yml`, with `agent/compose.yaml` (`restart: unless-stopped`); systemd unit updated
   for push mode (`Restart=always`). Verified locally: process and container both report host metrics end to end.
@@ -283,6 +284,12 @@ Push agents:
   `sudo scripts/agent-token.sh NAME`, which adds the machine, creates its token through the server's local API
   (temporary admin pairing, always revoked) and prints a complete `docker run` command with the Caddy root CA
   embedded (`CHRONO_AGENT_CA_B64`). Verified: script output run as-is reports metrics; failed runs leave no pairing.
+- Docker only: the pull-mode agent (port 9101, `provider: "agent"`, typed-in tokens), the systemd unit, service
+  health and service restarts are removed (a container cannot see the host's systemd). Saved `agent` machines load as
+  `push` and only need a token. The token route returns the full `docker run` line (Caddy root from its admin API on
+  127.0.0.1:2019; `.local` names mapped to the LAN IP), shown in Settings › Servers with a Copy button and printed by
+  `agent-token.sh`. The embedded CA is added to the system CAs, so Tailscale/public certificates keep working.
+  "This server" (falcon) stays built in.
 
 ## Dependencies and safeguards
 

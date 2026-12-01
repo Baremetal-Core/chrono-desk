@@ -52,11 +52,10 @@ export class ConfigStore {
   }
 }
 
-/** Secrets: the Home Assistant token (env HA_TOKEN wins) and metrics-agent tokens. Values are never exposed. */
+/** Secrets: the Home Assistant token (env HA_TOKEN wins) and push-agent token hashes. Values are never exposed. */
 export class SecretStore {
   private readonly file: string;
   private token = "";
-  private agents: Record<string, string> = {};
   /** Push agents: SHA-256 of each machine's token (the token itself is shown once, never stored). */
   private push: Record<string, string> = {};
 
@@ -68,16 +67,14 @@ export class SecretStore {
   }
 
   async load(): Promise<void> {
-    const raw = (await readJson(this.file)) as { haToken?: unknown; agentTokens?: unknown; pushTokens?: unknown } | undefined;
+    const raw = (await readJson(this.file)) as { haToken?: unknown; pushTokens?: unknown } | undefined;
     const p = raw?.pushTokens;
     this.push = p && typeof p === "object" ? (Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v === "string")) as Record<string, string>) : {};
     this.token = typeof raw?.haToken === "string" ? raw.haToken : "";
-    const a = raw?.agentTokens;
-    this.agents = a && typeof a === "object" ? Object.fromEntries(Object.entries(a).filter(([, v]) => typeof v === "string")) as Record<string, string> : {};
   }
 
   private persist(): Promise<void> {
-    return writeAtomic(this.file, JSON.stringify({ haToken: this.token, agentTokens: this.agents, pushTokens: this.push }) + "\n", 0o600);
+    return writeAtomic(this.file, JSON.stringify({ haToken: this.token, pushTokens: this.push }) + "\n", 0o600);
   }
 
   getHaToken(): string {
@@ -91,14 +88,6 @@ export class SecretStore {
   async setHaToken(token: string): Promise<void> {
     this.token = token;
     await this.persist();
-  }
-
-  getAgentToken(deviceId: string): string {
-    return this.agents[deviceId] ?? "";
-  }
-
-  agentTokenSet(deviceId: string): boolean {
-    return !!this.agents[deviceId];
   }
 
   /** New push-agent token for a machine (replaces the previous one, which stops working). */
@@ -123,14 +112,8 @@ export class SecretStore {
     return null;
   }
 
-  /** Sets ("" clears) tokens and drops those of devices that no longer exist. */
-  async setAgentTokens(patch: Record<string, string>, keep: string[]): Promise<void> {
-    const next: Record<string, string> = {};
-    for (const id of keep) {
-      const v = id in patch ? patch[id]! : this.agents[id];
-      if (v) next[id] = v;
-    }
-    this.agents = next;
+  /** Drops the tokens of machines that no longer exist. */
+  async keepPushTokens(keep: string[]): Promise<void> {
     this.push = Object.fromEntries(Object.entries(this.push).filter(([id]) => keep.includes(id)));
     await this.persist();
   }

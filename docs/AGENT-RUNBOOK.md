@@ -84,7 +84,9 @@ docker run -d --name chrono-agent --restart unless-stopped \
   the old one stops working.
 - `--server URL` if the machine should use another address (e.g. a Tailscale name); `--ip ADDR` if the LAN IP it
   guessed is wrong.
-- Same thing from the display: Settings → Servers → the machine → *Create agent token*.
+- Same thing from an admin display: Settings → Servers → Add machine → metrics *Agent (Docker)* → Save →
+  *Create agent token*. It shows the same command with a Copy button.
+- The falcon entry ("This server") needs none of this: Chrono Desk reads its own machine directly.
 
 ## 4. Start the container (on the machine)
 
@@ -117,10 +119,7 @@ token. `docker inspect chrono-agent` also shows it to anyone allowed to use Dock
 | `docker logs` says | Cause and fix |
 | --- | --- |
 | `server refused the report: HTTP 401` | Wrong or replaced token: step 3 again |
-| `cannot reach https://falcon.local: … Name or service not known` | Name does not resolve: rerun step 3 with `--ip <server LAN IP>` (adds `--add-host`), or use `--server https://<ip>` |
+| `cannot reach https://falcon.local: … Name or service not known` | Name does not resolve: rerun step 3 with `--ip <server LAN IP>` (adds `--add-host`) |
 | `… CERTIFICATE_VERIFY_FAILED` | The certificate was not embedded (script warned "Caddy root certificate not found"), or `--server` uses an IP/name that the certificate does not cover. Use `falcon.local` |
 | `cannot reach …: timed out` | A firewall or another network: test with `curl -k https://falcon.local/api/health` from the machine |
 | Machine shows *unreachable* in Chrono Desk | No report for 90 s: is the container running (`docker ps`)? |
-
-Limits of the container: it cannot check or restart systemd services. For those, run the agent directly with systemd
-instead (`agent/chrono-agent.service`, see `agent/README.md`).

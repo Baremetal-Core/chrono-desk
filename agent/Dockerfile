@@ -1,7 +1,7 @@
-# Chrono Desk agent (push mode). Reads the host's /proc, /sys and / read-only; opens no port.
+# Chrono Desk agent. Reads the host's /proc, /sys and / read-only; opens no port.
 FROM python:3.12-alpine
 LABEL org.opencontainers.image.source="https://github.com/Baremetal-Core/chrono-desk" \
-      org.opencontainers.image.description="Chrono Desk metrics agent (push mode)" \
+      org.opencontainers.image.description="Chrono Desk metrics agent" \
       org.opencontainers.image.licenses="MIT"
 COPY chrono-agent.py /usr/local/bin/chrono-agent
 ENV CHRONO_AGENT_HOST_PROC=/host/proc \

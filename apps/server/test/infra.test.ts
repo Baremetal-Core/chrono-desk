@@ -1,5 +1,5 @@
 import { createSocket } from "node:dgram";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttp } from "node:http";
 import { createServer as createTcp } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import type { FastifyInstance } from "fastify";
+import { agentRunCommand } from "../src/agentCommand.js";
 import { buildApp } from "../src/app.js";
 import { AuthStore } from "../src/auth.js";
 import { EnergyService, dailyFromStatistics, energyCost, kwhOf, localMidnight } from "../src/energy.js";
@@ -65,8 +66,8 @@ describe("metrics providers", () => {
   });
 
   it("parses the agent and keeps missing values null", () => {
-    const s = parseAgent({ cpu: 12.5, mem: 140, swap: null, services: [{ name: "smbd", ok: false }, { bogus: 1 }] }, 5);
-    expect(s).toMatchObject({ cpu: 12.5, mem: 100, swap: null, disk: null, tempC: null, services: [{ name: "smbd", ok: false }] });
+    const s = parseAgent({ cpu: 12.5, mem: 140, swap: null }, 5);
+    expect(s).toMatchObject({ cpu: 12.5, mem: 100, swap: null, disk: null, tempC: null });
     expect(() => parseAgent("nope", 5)).toThrow();
   });
 
@@ -92,13 +93,12 @@ describe("metrics providers", () => {
   });
 
   it("never calls a device off without confirmation", () => {
-    const m = { cpu: 10, tempC: 40, services: [] };
+    const m = { cpu: 10, tempC: 40 };
     expect(deriveStatus({ tcp: true, http: null, metrics: true, power: null }, m)).toBe("online");
     expect(deriveStatus({ tcp: false, http: null, metrics: null, power: null }, m)).toBe("unreachable");
     expect(deriveStatus({ tcp: false, http: null, metrics: null, power: false }, m)).toBe("offline");
     expect(deriveStatus({ tcp: true, http: false, metrics: null, power: null }, m)).toBe("degraded");
     expect(deriveStatus({ tcp: true, http: null, metrics: true, power: null }, { ...m, tempC: 85 })).toBe("degraded");
-    expect(deriveStatus({ tcp: true, http: null, metrics: true, power: null }, { ...m, services: [{ ok: false }] })).toBe("degraded");
     expect(deriveStatus({ tcp: null, http: null, metrics: null, power: null }, m)).toBe("unknown");
   });
 });
@@ -186,21 +186,11 @@ describe("energy history from Home Assistant statistics", () => {
 });
 
 describe("infrastructure service", () => {
-  it("checks devices through TCP and the agent, keeps history, and guards actions by role", async () => {
+  it("checks devices through TCP and agent reports, keeps history, and guards actions by role", async () => {
     const tcp = createTcp((s) => s.end()).listen(0, "127.0.0.1");
     await new Promise((r) => tcp.once("listening", r));
     closers.push(() => new Promise<void>((r) => tcp.close(() => r())));
     const tcpPort = (tcp.address() as AddressInfo).port;
-    let agentCalls = 0;
-    const agent = createHttp((req, res) => {
-      if (req.headers.authorization !== "Bearer agent-secret-123456") return res.writeHead(401).end();
-      if (req.method === "POST" && req.url === "/restart") return res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
-      agentCalls++;
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ cpu: 33, mem: 50, tempC: 45, services: [{ name: "smbd", ok: true }] }));
-    }).listen(0, "127.0.0.1");
-    await new Promise((r) => agent.once("listening", r));
-    closers.push(() => new Promise<void>((r) => agent.close(() => r())));
-    const agentUrl = `http://127.0.0.1:${(agent.address() as AddressInfo).port}/metrics`;
 
     const udp = createSocket("udp4");
     const packets: Buffer[] = [];
@@ -216,16 +206,19 @@ describe("infrastructure service", () => {
     const infra = {
       showHost: false,
       devices: [
-        { id: "nas", name: "NAS", kind: "server", host: "127.0.0.1", tcpPort, metrics: { provider: "agent", url: agentUrl }, services: ["smbd"], managementUrl: "http://nas.lan:5000" },
+        { id: "nas", name: "NAS", kind: "server", host: "127.0.0.1", tcpPort, metrics: { provider: "push" }, managementUrl: "http://nas.lan:5000" },
         { id: "ryzen", name: "Ryzen", kind: "workstation", host: "127.0.0.1", tcpPort: 1, wol: { mac: "aa:bb:cc:dd:ee:ff", broadcast: "127.0.0.1", port: (udp.address() as AddressInfo).port } },
       ],
     };
     expect((await app.inject({ method: "PUT", url: "/api/infra/config", headers: control, payload: { infra } })).statusCode).toBe(403);
-    const put = await app.inject({ method: "PUT", url: "/api/infra/config", headers: admin, payload: { infra, tokens: { nas: "agent-secret-123456" } } });
+    const put = await app.inject({ method: "PUT", url: "/api/infra/config", headers: admin, payload: { infra } });
     expect(put.statusCode).toBe(200);
-    expect(put.json().tokens).toEqual({ nas: true, ryzen: false });
-    expect(put.body).not.toContain("agent-secret");
-    expect((await app.inject("/api/config")).body).not.toContain("agent-secret");
+    expect(put.json().tokens).toEqual({ nas: false, ryzen: false });
+    const { token } = (await app.inject({ method: "POST", url: "/api/infra/nas/agent-token", headers: admin })).json();
+    expect((await app.inject({ url: "/api/infra/config", headers: admin })).json().tokens).toEqual({ nas: true, ryzen: false });
+    expect((await app.inject("/api/config")).body).not.toContain(token);
+    const reported = await app.inject({ method: "POST", url: "/api/infra/agent/report", headers: { "x-chrono-desk": "1", authorization: `Bearer ${token}` }, payload: { cpu: 33, mem: 50, tempC: 45 } });
+    expect(reported.statusCode).toBe(200);
 
     // A stale shared-config save does not drop the devices.
     const cfg = (await app.inject("/api/config")).json();
@@ -236,10 +229,9 @@ describe("infrastructure service", () => {
 
     const refreshed = await app.inject({ method: "POST", url: "/api/infra/refresh", headers: control, payload: {} });
     const [nas, ryzen] = refreshed.json().devices;
-    expect(nas).toMatchObject({ id: "nas", status: "online", cpu: 33, mem: 50, tempC: 45, services: [{ name: "smbd", ok: true }], actions: { wake: false, restart: ["smbd"], managementUrl: "http://nas.lan:5000" } });
+    expect(nas).toMatchObject({ id: "nas", status: "online", cpu: 33, mem: 50, tempC: 45, actions: { wake: false, managementUrl: "http://nas.lan:5000" } });
     expect(ryzen).toMatchObject({ id: "ryzen", status: "unreachable", cpu: null, lastSeen: null, actions: { wake: true } });
     expect(ryzen.reason).toContain("tcp 1");
-    expect(agentCalls).toBeGreaterThan(0);
     // Saving the config polls once, the refresh polls again.
     expect((await app.inject("/api/infra/nas/history?hours=1")).json().points.length).toBeGreaterThanOrEqual(1);
 
@@ -251,12 +243,6 @@ describe("infrastructure service", () => {
     expect(packets[0]!.subarray(6, 12).toString("hex")).toBe("aabbccddeeff");
     expect((await app.inject("/api/infra")).json().devices[1].wakingUntil).toBeGreaterThan(Date.now());
     expect((await app.inject({ method: "POST", url: "/api/infra/nas/wake", headers: control })).statusCode).toBe(400);
-
-    // Restart: admin only, allow-listed services only.
-    const restart = (h: Record<string, string>, service: string) => app!.inject({ method: "POST", url: "/api/infra/nas/restart", headers: h, payload: { service } });
-    expect((await restart(control, "smbd")).statusCode).toBe(403);
-    expect((await restart(admin, "sshd")).statusCode).toBe(403);
-    expect((await restart(admin, "smbd")).statusCode).toBe(200);
 
     expect((await app.inject({ method: "PUT", url: "/api/infra/config", headers: admin, payload: { infra: { devices: [{ id: "host", name: "x" }] } } })).statusCode).toBe(400);
     expect((await app.inject({ method: "PUT", url: "/api/infra/config", headers: admin, payload: { infra: { devices: [{ id: "a", name: "x", healthUrl: "file:///etc/passwd" }] } } })).statusCode).toBe(400);
@@ -312,17 +298,20 @@ describe("infrastructure service", () => {
 });
 
 describe("push agents", () => {
-  it("accept reports only with the machine's own token and deliver queued restarts with the next report", async () => {
+  it("accept reports only with the machine's own token", async () => {
     app = await buildApp({ dataDir: dir });
     const admin = await pair(app, "admin");
-    const infra = { showHost: false, devices: [{ id: "nas", name: "NAS", kind: "server", host: "", tcpPort: null, metrics: { provider: "push" }, services: ["smbd"] }] };
+    const infra = { showHost: false, devices: [{ id: "nas", name: "NAS", kind: "server", host: "", tcpPort: null, metrics: { provider: "push" } }] };
     expect((await app.inject({ method: "PUT", url: "/api/infra/config", headers: admin, payload: { infra } })).statusCode).toBe(200);
     const control = await pair(app, "control");
     expect((await app.inject({ method: "POST", url: "/api/infra/nas/agent-token", headers: control })).statusCode).toBe(403);
-    const { token } = (await app.inject({ method: "POST", url: "/api/infra/nas/agent-token", headers: admin })).json();
+    const created = (await app.inject({ method: "POST", url: "/api/infra/nas/agent-token", headers: admin, payload: { server: "https://falcon.local", ip: "192.168.1.74" } })).json();
+    const token: string = created.token;
     expect(token).toMatch(/^cda_/);
+    expect(created.command).toContain(`-e CHRONO_AGENT_TOKEN=${token} `);
+    expect(created.command).toContain("--add-host falcon.local:192.168.1.74");
 
-    const report = (tok: string, body: unknown = { cpu: 21, mem: 40, disk: 55, tempC: 44, services: [{ name: "smbd", ok: true }] }) =>
+    const report = (tok: string, body: unknown = { cpu: 21, mem: 40, disk: 55, tempC: 44 }) =>
       app!.inject({ method: "POST", url: "/api/infra/agent/report", headers: { "x-chrono-desk": "1", authorization: `Bearer ${tok}` }, payload: body as object });
     expect((await report("cda_wrong")).statusCode).toBe(401);
     // The token is stored only as a hash.
@@ -330,17 +319,43 @@ describe("push agents", () => {
 
     const first = await report(token);
     expect(first.statusCode).toBe(200);
-    expect(first.json()).toEqual({ restart: [], intervalSec: 15 });
+    expect(first.json()).toEqual({ intervalSec: 15 });
     const dev = (await app.inject("/api/infra")).json().devices[0];
     expect(dev).toMatchObject({ id: "nas", status: "online", cpu: 21, mem: 40, tempC: 44 });
 
-    expect((await app.inject({ method: "POST", url: "/api/infra/nas/restart", headers: admin, payload: { service: "smbd" } })).statusCode).toBe(200);
-    expect((await report(token)).json().restart).toEqual(["smbd"]);
-    expect((await report(token)).json().restart).toEqual([]); // delivered once
 
     // A new token replaces the old one.
     const { token: t2 } = (await app.inject({ method: "POST", url: "/api/infra/nas/agent-token", headers: admin })).json();
     expect((await report(token)).statusCode).toBe(401);
     expect((await report(t2)).statusCode).toBe(200);
+  });
+
+  it("migrates machines of the removed pull-mode agent to push", async () => {
+    await writeFile(
+      path.join(dir, "config.json"),
+      JSON.stringify({ infra: { devices: [{ id: "pi", name: "Pi", metrics: { provider: "agent", url: "http://10.0.0.5:9101/metrics" }, services: ["smbd"] }] } }),
+    );
+    app = await buildApp({ dataDir: dir });
+    const admin = await pair(app, "admin");
+    const [pi] = (await app.inject({ url: "/api/infra/config", headers: admin })).json().infra.devices;
+    expect(pi.metrics.provider).toBe("push");
+    expect(pi).not.toHaveProperty("services");
+  });
+});
+
+describe("agent docker command", () => {
+  const base = { token: "cda_x", caB64: "Q0E=", ip: "192.168.1.74" };
+  it("maps .local names to the LAN IP and embeds the CA only for https", () => {
+    const local = agentRunCommand({ ...base, server: "https://falcon.local/" });
+    expect(local).toContain("--add-host falcon.local:192.168.1.74 \\");
+    expect(local).toContain("-e CHRONO_AGENT_SERVER=https://falcon.local \\");
+    expect(local).toContain("-e CHRONO_AGENT_CA_B64=Q0E=");
+    expect(local.trim().endsWith("ghcr.io/baremetal-core/chrono-agent:latest")).toBe(true);
+    expect(agentRunCommand({ ...base, server: "http://falcon.local" })).not.toContain("CA_B64");
+  });
+  it("leaves other names and IPs to DNS unless an IP is given explicitly", () => {
+    expect(agentRunCommand({ ...base, server: "https://falcon.tail1234.ts.net" })).not.toContain("--add-host");
+    expect(agentRunCommand({ ...base, server: "https://192.168.1.74" })).not.toContain("--add-host");
+    expect(agentRunCommand({ ...base, server: "https://chrono.lan", mapHost: true })).toContain("--add-host chrono.lan:192.168.1.74");
   });
 });

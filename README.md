@@ -102,8 +102,8 @@ pending/confirmed states; weather gained 7 days, wind, UV and sunrise/sunset; se
 energy, media, calendar and devices sections.
 
 **New**: pairing and roles (read-only by default, Control, Admin) with CSRF protection; upcoming events from HA
-calendars; infrastructure monitoring (TCP/HTTP checks, a stdlib Python agent, node_exporter, HA sensors,
-evidence-based statuses, history charts, Wake-on-LAN, guarded service restart); energy (live power, HA statistics,
+calendars; infrastructure monitoring (TCP/HTTP checks, a push agent in Docker, node_exporter, HA sensors,
+evidence-based statuses, history charts, Wake-on-LAN); energy (live power, HA statistics,
 flat/tiered tariff, estimated costs); media (HA players, an Android companion app, Media mode with art-tinted
 backdrop); dashboard themes (Light, AMOLED, Warm, Auto) and layouts; compact faces and a Nixie face; automatic
 modes (Media mode on play, ambient clock on idle); labelled mock data (`?mock=demo|degraded|offline`).

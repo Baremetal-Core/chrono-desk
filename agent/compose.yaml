@@ -1,18 +1,22 @@
-# docker compose up -d   (restart: unless-stopped keeps it running across reboots)
+# Alternative to the `docker run` line printed by scripts/agent-token.sh (docs/AGENT-RUNBOOK.md).
+# Put the values from that command in a file named .env next to this one:
+#   CHRONO_AGENT_SERVER=https://falcon.local
+#   CHRONO_AGENT_TOKEN=cda_...
+#   CHRONO_AGENT_CA_B64=LS0t...
+# then: docker compose up -d   (restart: unless-stopped keeps it running across reboots)
 services:
   chrono-agent:
     image: ghcr.io/baremetal-core/chrono-agent:latest
+    container_name: chrono-agent
     restart: unless-stopped
     read_only: true
     environment:
-      CHRONO_AGENT_SERVER: https://falcon.local
-      CHRONO_AGENT_CA: /etc/chrono-agent/chrono-root-ca.crt
-      CHRONO_AGENT_TOKEN_FILE: /etc/chrono-agent/token
+      CHRONO_AGENT_SERVER: ${CHRONO_AGENT_SERVER}
+      CHRONO_AGENT_TOKEN: ${CHRONO_AGENT_TOKEN}
+      CHRONO_AGENT_CA_B64: ${CHRONO_AGENT_CA_B64:-}
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/host:ro
-      - ./token:/etc/chrono-agent/token:ro
-      - ./chrono-root-ca.crt:/etc/chrono-agent/chrono-root-ca.crt:ro
-    # falcon.local must resolve inside the container; if mDNS does not work there, map it:
+    # .local names do not resolve inside containers; map the server's LAN IP:
     # extra_hosts: ["falcon.local:192.168.1.74"]

@@ -1,3 +1,4 @@
+import { agentRunCommand, caddyRootCaB64, lanIp } from "./agentCommand.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -387,7 +388,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   app.get("/api/system", async () => getSystemStatus(opts.dataDir));
 
   // Monitored machines.
-  const tokenFlags = () => Object.fromEntries(config.get().infra.devices.map((d) => [d.id, d.metrics.provider === "push" ? secrets.pushTokenSet(d.id) : secrets.agentTokenSet(d.id)]));
+  const tokenFlags = () => Object.fromEntries(config.get().infra.devices.map((d) => [d.id, secrets.pushTokenSet(d.id)]));
   app.get("/api/infra", async () => ({ devices: infra.snapshot() }));
   app.get("/api/infra/:id/history", async (req) => {
     const { id } = req.params as { id: string };
@@ -396,11 +397,11 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
   app.get("/api/infra/config", { preHandler: need("admin") }, async () => ({ infra: config.get().infra, tokens: tokenFlags() }));
   app.put("/api/infra/config", { preHandler: need("admin") }, async (req) => {
-    const body = z.object({ infra: InfraConfigSchema, tokens: z.record(z.string().max(200)).default({}) }).parse(req.body);
+    const body = z.object({ infra: InfraConfigSchema }).parse(req.body);
     const ids = body.infra.devices.map((d) => d.id);
     if (new Set(ids).size !== ids.length || ids.includes("host")) throw new InfraError("device ids must be unique and not 'host'");
     await config.set({ ...config.get(), infra: body.infra });
-    await secrets.setAgentTokens(body.tokens, ids);
+    await secrets.keepPushTokens(ids);
     hub.send("config", publicConfig());
     void infra.pollAll();
     return { infra: config.get().infra, tokens: tokenFlags() };
@@ -417,11 +418,20 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       return reply.code(400).send({ error: "malformed report" });
     }
   });
+  // Returns the token (shown once) and the full `docker run` command for the machine. `server` defaults to the address
+  // this display uses; `ip` maps that name inside the container (default: this server's LAN IP for .local names).
   app.post("/api/infra/:id/agent-token", { preHandler: need("admin") }, async (req) => {
     const { id } = z.object({ id: z.string() }).parse(req.params);
+    const b = z
+      .object({ server: z.string().url().regex(/^https?:\/\//).max(200).optional(), ip: z.string().ip({ version: "v4" }).optional() })
+      .parse(req.body ?? {});
     const d = config.get().infra.devices.find((x) => x.id === id);
     if (!d) throw new InfraError("no such device", 404);
-    return { token: await secrets.newPushToken(id) };
+    const origin = typeof req.headers.origin === "string" && /^https?:\/\//.test(req.headers.origin) ? req.headers.origin : `https://${req.headers.host ?? "localhost"}`;
+    const server = b.server ?? origin;
+    const token = await secrets.newPushToken(id);
+    const caB64 = await caddyRootCaB64();
+    return { token, command: agentRunCommand({ server, token, caB64, ip: b.ip ?? lanIp(), mapHost: !!b.ip }), caFound: !!caB64 };
   });
   app.post("/api/infra/refresh", { preHandler: need("control") }, async (req) => {
     const { id } = z.object({ id: z.string().max(32).optional() }).parse(req.body ?? {});
@@ -430,11 +440,6 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
   app.post("/api/infra/:id/wake", { preHandler: need("control") }, async (req) => {
     await infra.wake((req.params as { id: string }).id);
-    return { ok: true };
-  });
-  app.post("/api/infra/:id/restart", { preHandler: need("admin") }, async (req) => {
-    const { service } = z.object({ service: z.string().max(64) }).parse(req.body);
-    await infra.restart((req.params as { id: string }).id, service);
     return { ok: true };
   });
 

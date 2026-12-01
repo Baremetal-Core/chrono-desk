@@ -229,7 +229,6 @@ display, the same screen creates codes for more displays, changes roles and revo
    answer is shown as *unreachable*.
 4. Wake-on-LAN: enable it in the machine's BIOS/NIC (`ethtool -s eth0 wol g`), enter the MAC and the subnet
    broadcast. The Chrono Desk server must be on the same LAN (packets do not cross routers or Tailscale).
-5. Restarting a service: see `agent/README.md` (double allow-list, admin only, confirmation).
 
 History is kept in memory for 24 h and starts empty after a restart.
 
@@ -332,7 +331,7 @@ and watch the DeX browser's memory (Chrome `chrome://memory-internals` or `adb s
 | "this display is not paired" / saving fails with 401 | Display not paired (or its credential was revoked/cleared) | §7.5: `sudo scripts/pair.sh`, Settings → Devices & access |
 | "requires the admin role" (403) | Display paired as Control | Promote it from an admin display, or pair again with `pair.sh` |
 | Pairing: "too many attempts" | 10 wrong codes in 10 min | Wait 10 minutes; create a fresh code |
-| Machine always "unreachable" | Wrong host/port, firewall on the machine, or it really is off without a power entity | From the Pi: `nc -vz <host> <port>`; `curl -H "Authorization: Bearer …" http://<host>:9101/metrics` |
+| Machine always "unreachable" | Wrong host/port, firewall on the machine, or it really is off without a power entity | From the Pi: `nc -vz <host> <port>`; agent machines: `docker logs chrono-agent` (AGENT-RUNBOOK.md › Troubleshooting) |
 | Machine shows "agent: HTTP 401" | Token in Chrono Desk ≠ `/etc/chrono-agent/token` | Paste the token again (Settings → Servers) |
 | Push machine "agent has not connected yet" / "agent silent" | Agent stopped, wrong server address, untrusted certificate, or token replaced | `docker compose logs` or `journalctl -u chrono-agent` on the machine: it says which (`HTTP 401` = create a token again; `CERTIFICATE_VERIFY_FAILED` = set `CHRONO_AGENT_CA`) |
 | Wake-on-LAN does nothing | WoL off in BIOS/NIC, wrong MAC, or broadcast not reaching the subnet | `ethtool <if> \| grep Wake-on` on the machine (want `g`); use the subnet broadcast (e.g. `192.168.1.255`) |

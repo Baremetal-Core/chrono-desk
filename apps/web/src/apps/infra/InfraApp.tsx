@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { InfraDeviceState, InfraHistory } from "@chrono-desk/shared";
-import { Cpu, ExternalLink, Gauge, Monitor, Power, RefreshCw, RotateCcw, Server, type LucideIcon } from "lucide-react";
+import { Cpu, ExternalLink, Gauge, Monitor, Power, RefreshCw, Server, type LucideIcon } from "lucide-react";
 import { useT, type Key } from "../../i18n";
 import { clockText } from "../../core/eventText";
 import { durationText, pctText, rateText } from "../../core/units";
@@ -50,7 +50,6 @@ export default function InfraApp() {
   const history = useHistory(sel?.id ?? null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<string | null>(null);
 
   const act = async (label: string, fn: () => Promise<unknown>) => {
     setBusy(label);
@@ -151,20 +150,6 @@ export default function InfraApp() {
           </div>
         </div>
 
-        {sel.services.length > 0 && (
-          <>
-            <h3>{t("services")}</h3>
-            <div className={styles.services}>
-              {sel.services.map((s) => (
-                <span key={s.name} data-ok={s.ok}>
-                  <i />
-                  {s.name}
-                </span>
-              ))}
-            </div>
-          </>
-        )}
-
         <div className={styles.actions}>
           {!can("control") && <span className={styles.hint}>{t("readOnlyHint")}</span>}
           {can("control") && (
@@ -185,38 +170,10 @@ export default function InfraApp() {
               {t("infraManage")}
             </a>
           )}
-          {can("admin") &&
-            up &&
-            sel.actions.restart.map((s) => (
-              <button key={s} disabled={!!busy} onClick={() => setConfirm(s)}>
-                <RotateCcw size={30} />
-                {t("infraRestart", { s })}
-              </button>
-            ))}
         </div>
         {msg && <div className={styles.error}>{msg}</div>}
       </section>
 
-      {confirm && (
-        <div className={styles.modal} onClick={() => setConfirm(null)}>
-          <div className={styles.dialog} onClick={(e) => e.stopPropagation()} role="alertdialog" aria-modal="true">
-            <p>{t("infraRestartConfirm", { s: confirm, d: sel.name })}</p>
-            <div>
-              <button onClick={() => setConfirm(null)}>{t("cancel")}</button>
-              <button
-                className={styles.danger}
-                onClick={() => {
-                  const s = confirm;
-                  setConfirm(null);
-                  void act(`restart:${s}`, () => api(`/api/infra/${sel.id}/restart`, { method: "POST", body: { service: s } }));
-                }}
-              >
-                {t("confirm")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

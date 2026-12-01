@@ -75,8 +75,8 @@ interface Point {
 }
 
 /**
- * Polls every monitored machine every 30 s from the server: TCP/HTTP reachability, metrics (this host, the
- * Chrono Desk agent, node_exporter or Home Assistant sensors) and an optional Home Assistant power entity that
+ * Checks every monitored machine every 30 s: TCP/HTTP reachability, metrics (this host, reports from the Chrono Desk
+ * agent, node_exporter or Home Assistant sensors) and an optional Home Assistant power entity that
  * confirms "powered off". Keeps 24 h of samples in memory.
  */
 export class InfraService {
@@ -84,9 +84,8 @@ export class InfraService {
   private readonly prev = new Map<string, Sample>();
   private readonly history = new Map<string, Point[]>();
   private readonly waking = new Map<string, number>();
-  /** Push agents: last report and restarts waiting to be picked up with the next report. */
+  /** Push agents: last report. */
   private readonly pushed = new Map<string, { at: number; sample: Sample }>();
-  private readonly pendingRestarts = new Map<string, Set<string>>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private running: Promise<void> | null = null;
 
@@ -160,7 +159,6 @@ export class InfraService {
 
   private forget(id: string) {
     this.pushed.delete(id);
-    this.pendingRestarts.delete(id);
     this.state.delete(id);
     this.prev.delete(id);
     this.history.delete(id);
@@ -228,14 +226,13 @@ export class InfraService {
         reasons.push(p ? `agent silent for ${Math.round((t - p.at) / 60_000)} min` : "agent has not connected yet");
       }
     }
-    if ((m.provider === "agent" || m.provider === "prometheus") && m.url) {
+    if (m.provider === "prometheus" && m.url) {
       tasks.push(
         (async () => {
           try {
-            const token = this.secrets.getAgentToken(d.id);
-            const r = await getText(m.url, token ? { Authorization: `Bearer ${token}` } : {});
+            const r = await getText(m.url);
             if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
-            sample = m.provider === "agent" ? parseAgent(JSON.parse(r.body), t) : parsePrometheus(r.body, t);
+            sample = parsePrometheus(r.body, t);
             c.metrics = true;
           } catch (e) {
             c.metrics = false;
@@ -280,7 +277,7 @@ export class InfraService {
     const t = sample.at;
     const r = rates(this.prev.get(d.id), sample);
     if (c.metrics) this.prev.set(d.id, sample);
-    const status = deriveStatus(c, { cpu: r.cpu, tempC: sample.tempC, services: sample.services });
+    const status = deriveStatus(c, { cpu: r.cpu, tempC: sample.tempC });
     const up = status === "online" || status === "degraded";
     if (up) this.waking.delete(d.id);
     const before = this.state.get(d.id);
@@ -300,13 +297,11 @@ export class InfraService {
       uptimeSec: sample.uptimeSec,
       netRxBps: r.rxBps,
       netTxBps: r.txBps,
-      services: sample.services,
       lastSeen: up ? t : (before?.lastSeen ?? null),
       checkedAt: t,
       wakingUntil: up ? null : wakingUntil,
       actions: {
         wake: !!d.wol?.mac,
-        restart: d.metrics?.provider === "agent" || d.metrics?.provider === "push" ? (d.services ?? []) : [],
         managementUrl: d.managementUrl || null,
       },
     });
@@ -338,11 +333,8 @@ export class InfraService {
     this.onChange();
   }
 
-  /**
-   * A report from a push agent (authenticated by its token). Returns what the agent should do now: restarts queued
-   * since its last report (only services in our allow-list; the agent checks its own list too).
-   */
-  receivePush(id: string, body: unknown): { restart: string[]; intervalSec: number } {
+  /** A report from a push agent (authenticated by its token). Returns how soon to report again. */
+  receivePush(id: string, body: unknown): { intervalSec: number } {
     const d = this.devices().find((x) => x.id === id);
     if (!d || d.metrics.provider !== "push") throw new InfraError("this machine is not set up for a push agent", 409);
     const t = this.now();
@@ -353,49 +345,12 @@ export class InfraService {
     this.record(d, sample, { tcp: null, http: null, metrics: true, power: null }, null, null);
     this.onChange();
     if (first) this.log.info({ device: id }, "push agent connected");
-    const restart = [...(this.pendingRestarts.get(id) ?? [])].filter((x) => d.services.includes(x));
-    this.pendingRestarts.delete(id);
-    return { restart, intervalSec: 15 };
-  }
-
-  /** Asks the device's agent to restart one service from both allow-lists (ours and the agent's own). */
-  async restart(id: string, service: string): Promise<void> {
-    const d = this.devices().find((x) => x.id === id);
-    if (!d) throw new InfraError("no such device", 404);
-    if (!d.services.includes(service)) throw new InfraError("service is not in the allowed list", 403);
-    if (d.metrics.provider === "push") {
-      // Nothing can reach the machine: the request rides on the agent's next report (within ~15 s).
-      this.pendingRestarts.set(id, new Set([...(this.pendingRestarts.get(id) ?? []), service]));
-      this.log.info({ device: id, service }, "service restart queued for the push agent");
-      return;
-    }
-    if (d.metrics.provider !== "agent" || !d.metrics.url) throw new InfraError("restarting needs the Chrono Desk agent", 400);
-    const token = this.secrets.getAgentToken(id);
-    if (!token) throw new InfraError("no agent token set for this device", 400);
-    const url = new URL("restart", m(d.metrics.url));
-    let res: Response;
-    try {
-      res = await fetch(url, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ service }),
-        redirect: "manual",
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch (e) {
-      throw new InfraError(`agent unreachable: ${errText(e)}`, 502);
-    }
-    if (!res.ok) throw new InfraError(`agent refused: HTTP ${res.status}`, 502);
-    this.log.info({ device: id, service }, "service restart requested");
+    return { intervalSec: 15 };
   }
 }
 
-/** Why a reachable device is degraded when no check failed: services down, heat or CPU saturation. */
+/** Why a reachable device is degraded when no check failed: heat or CPU saturation. */
 function degradedReason(cpu: number | null, s: Sample): string | null {
-  const down = s.services.filter((x) => !x.ok).map((x) => x.name);
-  const parts = [down.length ? `down: ${down.join(", ")}` : "", (s.tempC ?? 0) >= 80 ? `${Math.round(s.tempC!)}°C` : "", (cpu ?? 0) >= 95 ? `CPU ${Math.round(cpu!)}%` : ""];
+  const parts = [(s.tempC ?? 0) >= 80 ? `${Math.round(s.tempC!)}°C` : "", (cpu ?? 0) >= 95 ? `CPU ${Math.round(cpu!)}%` : ""];
   return parts.filter(Boolean).join(" · ") || null;
 }
-
-/** Base URL of an agent metrics URL ("http://x:9100/metrics" -> "http://x:9100/"). */
-const m = (metricsUrl: string) => new URL(".", metricsUrl).toString();

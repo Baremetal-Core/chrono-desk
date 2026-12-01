@@ -16,7 +16,6 @@ export interface Sample {
   uptimeSec: number | null;
   rxBytes: number | null;
   txBytes: number | null;
-  services: { name: string; ok: boolean }[];
 }
 
 export const emptySample = (at: number): Sample => ({
@@ -31,7 +30,6 @@ export const emptySample = (at: number): Sample => ({
   uptimeSec: null,
   rxBytes: null,
   txBytes: null,
-  services: [],
 });
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -41,7 +39,7 @@ const pct = (v: unknown): number | null => {
 };
 const ratio = (used: number | null, total: number | null) => (used != null && total ? Math.min(100, Math.max(0, (used / total) * 100)) : null);
 
-/** Response of agent/chrono-agent.py (GET /metrics). */
+/** A report from agent/chrono-agent.py (POST /api/infra/agent/report). */
 export function parseAgent(j: any, at: number): Sample {
   if (!j || typeof j !== "object") throw new Error("agent: unexpected response");
   return {
@@ -55,9 +53,6 @@ export function parseAgent(j: any, at: number): Sample {
     uptimeSec: num(j.uptimeSec),
     rxBytes: num(j.rxBytes),
     txBytes: num(j.txBytes),
-    services: Array.isArray(j.services)
-      ? j.services.filter((s: any) => typeof s?.name === "string").map((s: any) => ({ name: String(s.name).slice(0, 64), ok: s.ok === true }))
-      : [],
   };
 }
 
@@ -181,13 +176,13 @@ export interface CheckResult {
  * Device status from its checks. "offline" (powered off) needs a positive confirmation from a power entity;
  * failing checks alone only mean "unreachable". A reachable device with problems is "degraded".
  */
-export function deriveStatus(c: CheckResult, m: { cpu: number | null; tempC: number | null; services: { ok: boolean }[] }): DeviceStatus {
+export function deriveStatus(c: CheckResult, m: { cpu: number | null; tempC: number | null }): DeviceStatus {
   const configured = [c.tcp, c.http, c.metrics].some((x) => x !== null);
   const up = c.tcp === true || c.http === true || c.metrics === true;
   if (up) {
     const partial = c.tcp === false || c.http === false || c.metrics === false;
     const hot = (m.tempC ?? 0) >= 80 || (m.cpu ?? 0) >= 95;
-    return partial || hot || m.services.some((s) => !s.ok) ? "degraded" : "online";
+    return partial || hot ? "degraded" : "online";
   }
   if (c.power === false) return "offline";
   if (!configured) return c.power === true ? "online" : "unknown";

@@ -58,8 +58,8 @@ export function mockMedia(scenario: MockScenario): MediaInfo | null {
 export function mockServers(now: number, scenario: MockScenario): InfraDevice[] {
   const ago = (min: number) => now - min * 60_000;
   const degraded = scenario === "degraded";
-  const none = { swap: null, uptimeSec: null, netRxBps: null, netTxBps: null, services: [], checkedAt: now, wakingUntil: null, reason: null };
-  const acts = (wake = false) => ({ wake, restart: [], managementUrl: null });
+  const none = { swap: null, uptimeSec: null, netRxBps: null, netTxBps: null, checkedAt: now, wakingUntil: null, reason: null };
+  const acts = (wake = false) => ({ wake, managementUrl: null });
   return [
     { ...none, id: "falcon", name: "Falcon", note: "Raspberry Pi 5", kind: "pi", status: "online", cpu: 23, mem: 41, disk: 38, tempC: 52, load: 0.62, uptimeSec: 86_400 * 12, netRxBps: 120_000, netTxBps: 40_000, lastSeen: ago(0), actions: acts() },
     { ...none, id: "beagle", name: "BeagleBone", note: "Management node", kind: "board", status: degraded ? "degraded" : "online", reason: degraded ? "cpu 96%" : null, cpu: degraded ? 96 : 34, mem: 72, disk: 81, tempC: degraded ? 71 : 48, load: degraded ? 3.9 : 0.8, lastSeen: ago(0), actions: acts() },

@@ -491,7 +491,6 @@ const newDevice = (n: number): InfraDeviceConfig => ({
   powerEntity: "",
   wol: { mac: "", broadcast: "255.255.255.255", port: 9 },
   managementUrl: "",
-  services: [],
 });
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "device";
 
@@ -501,14 +500,15 @@ function ServersSettings() {
   const { can } = useAuth();
   const [form, setForm] = useState<InfraForm | null>(null);
   const [tokenSet, setTokenSet] = useState<Record<string, boolean>>({});
-  const [tokens, setTokens] = useState<Record<string, string>>({});
-  const [pushToken, setPushToken] = useState<{ id: string; token: string } | null>(null);
+  const [pushToken, setPushToken] = useState<{ id: string; command: string; caFound: boolean } | null>(null);
+  const [copied, setCopied] = useState(false);
   const act = useAction();
   const saved = (id: string) => !id.startsWith("device-") && tokenSet[id] !== undefined;
   const createPush = (id: string) =>
     void act.run(async () => {
-      const r = await api<{ token: string }>(`/api/infra/${encodeURIComponent(id)}/agent-token`, { method: "POST" });
-      setPushToken({ id, token: r.token });
+      const r = await api<{ command: string; caFound: boolean }>(`/api/infra/${encodeURIComponent(id)}/agent-token`, { method: "POST", body: {} });
+      setPushToken({ id, command: r.command, caFound: r.caFound });
+      setCopied(false);
       setTokenSet((x) => ({ ...x, [id]: true }));
     });
   useEffect(() => {
@@ -530,12 +530,9 @@ function ServersSettings() {
         used.add(id);
         return { ...d, id };
       });
-      const remap = Object.fromEntries(form.devices.map((d, i) => [d.id, devices[i]!.id]));
-      const tk = Object.fromEntries(Object.entries(tokens).map(([k, v]) => [remap[k] ?? k, v]));
-      const r = await api<{ infra: InfraForm; tokens: Record<string, boolean> }>("/api/infra/config", { method: "PUT", body: { infra: { ...form, devices }, tokens: tk } });
+      const r = await api<{ infra: InfraForm; tokens: Record<string, boolean> }>("/api/infra/config", { method: "PUT", body: { infra: { ...form, devices } } });
       setForm(r.infra);
       setTokenSet(r.tokens);
-      setTokens({});
     });
   return (
     <>
@@ -570,22 +567,17 @@ function ServersSettings() {
               options={[
                 { value: "none", label: "—" },
                 { value: "push", label: t("agentPush") },
-                { value: "agent", label: t("agentPull") },
                 { value: "prometheus", label: "node_exporter" },
                 { value: "ha", label: "Home Assistant" },
               ]}
             />
           </Row>
-          {(d.metrics.provider === "agent" || d.metrics.provider === "prometheus") && (
+          {d.metrics.provider === "prometheus" && (
             <Row label={t("devMetricsUrl")}>
-              <TextInput value={d.metrics.url} onChange={(url) => set(i, { metrics: { ...d.metrics, url } })} placeholder={d.metrics.provider === "agent" ? "http://192.168.1.20:9101/metrics" : "http://192.168.1.20:9100/metrics"} width={620} />
+              <TextInput value={d.metrics.url} onChange={(url) => set(i, { metrics: { ...d.metrics, url } })} placeholder="http://192.168.1.20:9100/metrics" width={620} />
             </Row>
           )}
-          {d.metrics.provider === "agent" && (
-            <Row label={t("devToken")} hint={tokenSet[d.id] ? t("devTokenSet") : undefined}>
-              <TextInput type="password" value={tokens[d.id] ?? ""} onChange={(v) => setTokens((x) => ({ ...x, [d.id]: v }))} placeholder={tokenSet[d.id] ? "••••••••" : ""} width={420} />
-            </Row>
-          )}
+          {d.metrics.provider === "push" && pushToken?.id !== d.id && !tokenSet[d.id] && <div className={styles.note}>{t("agentHelp")}</div>}
           {d.metrics.provider === "push" && (
             <Row label={t("devToken")} hint={saved(d.id) ? (tokenSet[d.id] ? t("devTokenSet") : t("agentNoToken")) : t("agentSaveFirst")}>
               <Button onClick={() => createPush(d.id)} disabled={!saved(d.id)}>
@@ -595,10 +587,25 @@ function ServersSettings() {
           )}
           {pushToken?.id === d.id && (
             <div className={styles.tokenBox}>
-              <div>{t("agentTokenOnce")}</div>
-              <code>{pushToken.token}</code>
-              <div>{t("agentRun")}</div>
-              <code>{`CHRONO_AGENT_SERVER=${location.origin}  CHRONO_AGENT_TOKEN=${pushToken.token}`}</code>
+              <div>{t("agentStep1")}</div>
+              <code>curl -fsSL https://get.docker.com | sudo sh</code>
+              <div>{t("agentStep2")}</div>
+              <pre className={styles.command}>{pushToken.command}</pre>
+              <div>
+                <Button
+                  primary
+                  onClick={() =>
+                    void navigator.clipboard?.writeText(pushToken.command).then(
+                      () => setCopied(true),
+                      () => undefined,
+                    )
+                  }
+                >
+                  {copied ? t("copied") : t("copy")}
+                </Button>
+              </div>
+              {!pushToken.caFound && location.protocol === "https:" && <div>{t("agentCaMissing")}</div>}
+              <div>{t("agentStep3")}</div>
             </div>
           )}
           {d.metrics.provider === "ha" && (
@@ -618,11 +625,6 @@ function ServersSettings() {
           <Row label={t("devManage")}>
             <TextInput value={d.managementUrl} onChange={(managementUrl) => set(i, { managementUrl })} placeholder="https://192.168.1.20:5001/" width={620} />
           </Row>
-          {(d.metrics.provider === "agent" || d.metrics.provider === "push") && (
-            <Row label={t("devServices")}>
-              <TextInput value={d.services.join(", ")} onChange={(v) => set(i, { services: v.split(/[\s,]+/).filter(Boolean).slice(0, 10) })} placeholder="smbd, docker" width={620} />
-            </Row>
-          )}
         </div>
       ))}
       <Row label="">
