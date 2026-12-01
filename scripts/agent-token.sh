@@ -49,6 +49,8 @@ have jq || die "jq is required (apt install jq)"
 
 entry="$APP_DIR/current/apps/server/dist/index.js"
 [[ -f $entry ]] || die "no deployed release at $APP_DIR/current (run scripts/deploy.sh first)"
+grep -q '"agent-token"' "$entry" ||
+  die "the deployed release is older than this script: run sudo ./scripts/deploy.sh first"
 curl -fsS "$HEALTH_URL" >/dev/null || die "Chrono Desk is not answering on $HEALTH_URL (systemctl status $SERVICE_NAME)"
 
 [[ -n $server ]] || server="https://$(hostname -s).local"
@@ -56,8 +58,10 @@ curl -fsS "$HEALTH_URL" >/dev/null || die "Chrono Desk is not answering on $HEAL
 args=(agent-token --name "$name" --server "$server")
 ((note_set)) && args+=(--note "$note")
 [[ -n $ip ]] && args+=(--ip "$ip")
-out="$(sudo -u "$SERVICE_USER" env DATA_DIR="$DATA_DIR" PORT="$APP_PORT" node "$entry" "${args[@]}")" ||
+if ! out="$(sudo -u "$SERVICE_USER" env DATA_DIR="$DATA_DIR" PORT="$APP_PORT" node "$entry" "${args[@]}")"; then
+  [[ -n $out ]] && printf '%s\n' "$out" | tail -5 >&2
   die "could not create the token (see the message above)"
+fi
 [[ $(jq -r .replaced <<<"$out") == true ]] && warn "\"$(jq -r .id <<<"$out")\" had a token already: the previous one no longer works"
 [[ $server == https://* && $(jq -r .caFound <<<"$out") != true ]] &&
   warn "Caddy's root certificate was not available (admin API on 127.0.0.1:2019); the agent will only trust public CAs"
