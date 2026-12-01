@@ -164,3 +164,18 @@ export function rowSpecs(widgets: { width: number; weight: number; min: number }
 
 /** Whole minutes since `at`, or null when there was never a successful update. */
 export const minutesSince = (at: number | null, now: number) => (at ? Math.max(0, Math.floor((now - at) / 60_000)) : null);
+
+/**
+ * The energy widget follows Settings › Energy › Show energy: dropped when it is off; when it is on and the layout
+ * has none, it joins the smart home row (a full-width smart home card gives it a third of the row).
+ */
+export function withEnergy(layout: DashboardWidget[], enabled: boolean): DashboardWidget[] {
+  if (!enabled) return layout.filter((w) => w.type !== "energy");
+  if (layout.some((w) => w.type === "energy")) return layout;
+  const i = layout.findIndex((w) => w.type === "home-assistant");
+  const energy: DashboardWidget = { id: "energy-auto", type: "energy", width: 4, options: {} };
+  if (i < 0) return [...layout, { ...energy, width: 12 }];
+  const out = layout.map((w, j) => (j === i && w.width === 12 ? { ...w, width: 8 } : w));
+  out.splice(i + 1, 0, out[i]!.width === 8 ? energy : { ...energy, width: 12 });
+  return out;
+}

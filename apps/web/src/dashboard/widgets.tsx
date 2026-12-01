@@ -26,6 +26,7 @@ import {
   SkipBack,
   SkipForward,
   Sun,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import type { AppId } from "../apps/registry";
@@ -55,7 +56,8 @@ import { tileIcon } from "../ui/haIcons";
 import { useAuth } from "../settings/auth";
 import { useLive } from "../settings/live";
 import { useHaCommands } from "../settings/useHaCommands";
-import { HomeTiles } from "./HomeTiles";
+import { HomeTiles, isHomeTile } from "./HomeTiles";
+import { EnergyBadge, EnergyView, useEnergyData } from "./EnergyWidget";
 import s from "./widgets.module.css";
 
 export interface WidgetViewProps<T> {
@@ -507,28 +509,14 @@ function useHomeData(mock: MockScenario | null): WidgetState<HomeData> {
   const c = useClockMinute();
   const labels = useTileLabels();
   const { ha } = useHaCommands(); // includes pending wishes, so tiles switch instantly
-  const { energyEnabled } = useEffective();
-  const { energy } = useEnergy(!mock && energyEnabled);
   if (mock === "offline") return { status: "error", message: t("integrationsDown") };
-  if (mock) return { status: "ready", data: { tiles: mockHome(mock, c.lang), live: false } };
+  if (mock) return { status: "ready", data: { tiles: mockHome(mock, c.lang).filter(isHomeTile), live: false } };
   if (!ha) return { status: "loading" };
   if (!ha.configured) return { status: "empty", message: t("dashboardNoHome"), action: { label: "appSettings", app: "settings" } };
   if (ha.error) return { status: "error", message: ha.error.startsWith("Home Assistant") ? ha.error : t("haUnreachable", { e: ha.error }) };
-  const extra = energyEnabled ? energyTiles(energy, t, c.lang) : [];
-  if (!ha.entities.length && !extra.length) return { status: "empty", message: t("haNoDevices") };
-  return { status: "ready", data: { tiles: [...extra, ...haTiles(ha.entities, labels)], live: true } };
-}
-
-/** Summary tiles from the energy service: measured power, today's energy, the month's estimated cost. */
-function energyTiles(e: EnergyPayload | null, t: ReturnType<typeof useT>, lang: "vi" | "en"): HomeTile[] {
-  if (!e?.configured) return [];
-  const base = { active: false, unavailable: false, toggleable: false, icon: null };
-  const out: HomeTile[] = [];
-  if (e.powerW != null) out.push({ ...base, id: "energy:power", name: t("powerNow"), kind: "power", value: wattText(e.powerW), detail: t("measuredTag") });
-  if (e.todayKwh != null) out.push({ ...base, id: "energy:today", name: t("energyToday"), kind: "energy", value: kwhText(e.todayKwh), detail: e.todayCost != null ? `~${moneyText(e.todayCost, e.currency, lang)} · ${t("estimatedTag")}` : undefined, estimated: e.todayCost != null });
-  if (e.monthCost != null) out.push({ ...base, id: "energy:month", name: t("energyCostMonth"), kind: "energy", value: `~${moneyText(e.monthCost, e.currency, lang)}`, detail: kwhText(e.monthKwh), estimated: true });
-  else if (e.monthKwh != null) out.push({ ...base, id: "energy:month", name: t("energyMonth"), kind: "energy", value: kwhText(e.monthKwh) });
-  return out;
+  const tiles = haTiles(ha.entities, labels).filter(isHomeTile);
+  if (!tiles.length) return { status: "empty", message: t("haNoDevices") };
+  return { status: "ready", data: { tiles, live: true } };
 }
 
 function HomeBadge({ data }: WidgetViewProps<HomeData>) {
@@ -626,7 +614,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     Icon: House,
     titleIcon: true,
     accent: "var(--md-primary)",
-    sizes: [6, 12],
+    sizes: [6, 8, 12],
     rowWeight: 0.9,
     rowMin: 250,
     minHeight: 200,
@@ -635,5 +623,20 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     useData: useHomeData,
     View: HomeView,
     Badge: HomeBadge,
+  }),
+  energy: defineWidget({
+    type: "energy",
+    nameKey: "appEnergy",
+    Icon: Zap,
+    accent: "var(--md-energy, #b9a4f0)",
+    sizes: [4, 5, 6, 12],
+    rowWeight: 0.9,
+    rowMin: 250,
+    minHeight: 240,
+    app: "energy",
+    options: z.object({}),
+    useData: useEnergyData,
+    View: EnergyView,
+    Badge: EnergyBadge,
   }),
 };

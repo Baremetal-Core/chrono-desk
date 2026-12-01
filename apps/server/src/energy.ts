@@ -120,7 +120,8 @@ export class EnergyService {
     const tz = this.config.get().timezone;
     const t = this.now();
     const base: EnergyPayload = { configured: false, error: null, powerW: null, todayKwh: null, monthKwh: null, daily: [], currency: cfg.currency, todayCost: null, monthCost: null, fetchedAt: t };
-    if (!cfg.powerEntity && !cfg.energyEntity && !cfg.todayEntity && !cfg.monthEntity) return base;
+    const direct = [cfg.todayEntity, cfg.monthEntity, cfg.lastMonthEntity, cfg.acTodayEntity, cfg.acMonthEntity].filter(Boolean);
+    if (!cfg.powerEntity && !cfg.energyEntity && !direct.length) return base;
     const out: EnergyPayload = { ...base, configured: true };
     const errors: string[] = [];
 
@@ -157,7 +158,6 @@ export class EnergyService {
       }
     }
     // Sensors that report today's / this month's total directly win over values derived from the meter.
-    const direct = [cfg.todayEntity, cfg.monthEntity].filter(Boolean);
     if (direct.length) {
       try {
         const states = await this.ha.statesFor(direct);
@@ -168,6 +168,12 @@ export class EnergyService {
         };
         if (cfg.todayEntity) out.todayKwh = read(cfg.todayEntity, "today");
         if (cfg.monthEntity) out.monthKwh = read(cfg.monthEntity, "month");
+        if (cfg.lastMonthEntity) {
+          out.lastMonthKwh = read(cfg.lastMonthEntity, "last month");
+          out.lastMonthCost = out.lastMonthKwh != null ? energyCost(out.lastMonthKwh, cfg) : null;
+        }
+        if (cfg.acTodayEntity) out.acTodayKwh = read(cfg.acTodayEntity, "AC today");
+        if (cfg.acMonthEntity) out.acMonthKwh = read(cfg.acMonthEntity, "AC month");
       } catch (e) {
         errors.push(e instanceof Error ? e.message : String(e));
       }

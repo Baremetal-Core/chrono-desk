@@ -136,17 +136,22 @@ describe("energy from today / this month sensors", () => {
   it("reads both directly, converts units and estimates today's cost as the month's increment", async () => {
     expect(kwhOf({ state: "1500", attributes: { unit_of_measurement: "Wh" } })).toBe(1.5);
     expect(kwhOf({ state: "unavailable" })).toBeNull();
-    const energy = { enabled: true, powerEntity: "", energyEntity: "", todayEntity: "sensor.today", monthEntity: "sensor.month", currency: "VND", tariff: "tiered" as const, flatPrice: 0, tiers: [{ upTo: 50, price: 1000 }, { upTo: null, price: 2000 }], vatPercent: 0 };
+    const energy = { enabled: true, powerEntity: "", energyEntity: "", todayEntity: "sensor.today", monthEntity: "sensor.month", lastMonthEntity: "sensor.last", acTodayEntity: "sensor.ac_today", acMonthEntity: "sensor.ac_month", currency: "VND", tariff: "tiered" as const, flatPrice: 0, tiers: [{ upTo: 50, price: 1000 }, { upTo: null, price: 2000 }], vatPercent: 0 };
     const config = { get: () => ({ timezone: "Asia/Ho_Chi_Minh", energy }) };
     const states = new Map([
       ["sensor.today", { state: "4", attributes: { unit_of_measurement: "kWh" } }],
       ["sensor.month", { state: "52", attributes: { unit_of_measurement: "kWh" } }],
+      ["sensor.last", { state: "60", attributes: { unit_of_measurement: "kWh" } }],
+      ["sensor.ac_today", { state: "1500", attributes: { unit_of_measurement: "Wh" } }],
+      ["sensor.ac_month", { state: "unavailable" }],
     ]);
     const ha = { statesFor: async () => states };
     const live = { call: async () => { throw new Error("no statistics"); } };
     const svc = new EnergyService(config as never, ha as never, live as never, () => Date.parse("2026-11-30T12:00:00+07:00"));
     const out = await svc.get();
-    expect(out).toMatchObject({ configured: true, error: null, todayKwh: 4, monthKwh: 52, daily: [] });
+    expect(out).toMatchObject({ configured: true, todayKwh: 4, monthKwh: 52, lastMonthKwh: 60, acTodayKwh: 1.5, acMonthKwh: null, daily: [] });
+    expect(out.error).toBe("AC month sensor unavailable");
+    expect(out.lastMonthCost).toBe(50 * 1000 + 10 * 2000);
     expect(out.monthCost).toBe(50 * 1000 + 2 * 2000);
     expect(out.todayCost).toBe(out.monthCost! - (48 * 1000)); // 48 kWh before today
   });

@@ -10,6 +10,8 @@ import type { HomeTile } from "./model";
 import s from "./HomeTiles.module.css";
 
 const SWITCH_KINDS = new Set<HomeTile["kind"]>(["light", "switch", "fan"]);
+/** Power and energy readings belong to the Energy card, not to the smart home. */
+export const isHomeTile = (t: HomeTile) => t.kind !== "power" && t.kind !== "energy";
 
 type SheetState = { kind: "pair" } | { kind: "climate" | "light"; id: string } | null;
 
@@ -34,7 +36,7 @@ export function HomeTiles({ tiles, live, variant, onSettings }: { tiles: HomeTil
   return (
     <>
       <div className={s.tiles} data-variant={variant}>
-        {tiles.map((tile) => {
+        {tiles.filter(isHomeTile).map((tile) => {
           const Icon = tileIcon(tile.kind, tile.icon);
           const cmd = stateOf(tile.id);
           const entity = byId.get(tile.id);
@@ -83,7 +85,9 @@ export function HomeTiles({ tiles, live, variant, onSettings }: { tiles: HomeTil
                     <Icon size={variant === "app" ? 34 : 26} strokeWidth={1.8} />
                   </span>
                 )}
-                <span className={s.name}>{tile.name}</span>
+                <span className={s.name} title={tile.name}>
+                  {tile.name}
+                </span>
                 <span className={s.line}>
                   {!switchable && <b className={s.value}>{tile.value}</b>}
                   {cmd.kind === "unconfirmed" ? (

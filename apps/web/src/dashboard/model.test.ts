@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { haTiles, mockScenario, resolveLayout, rowWeights, rowSpecs } from "./model";
+import { haTiles, mockScenario, resolveLayout, rowWeights, rowSpecs, withEnergy } from "./model";
 import { dialFraction } from "./HomeControls";
 
 const registry = { clock: { sizes: [5, 7, 12] }, weather: { sizes: [5] }, "home-assistant": { sizes: [12] } };
@@ -95,5 +95,20 @@ describe("thermostat dial", () => {
   it("snaps the gap at the bottom to the nearer end", () => {
     expect(dialFraction(140, 290)).toBe(0);
     expect(dialFraction(160, 290)).toBe(1);
+  });
+});
+
+describe("energy widget placement", () => {
+  const base = [
+    { id: "c", type: "clock" as const, width: 12, options: {} },
+    { id: "h", type: "home-assistant" as const, width: 12, options: {} },
+  ];
+  it("joins the smart home row when enabled and disappears when disabled", () => {
+    expect(withEnergy(base, true).map((w) => `${w.type}:${w.width}`)).toEqual(["clock:12", "home-assistant:8", "energy:4"]);
+    expect(withEnergy([...base, { id: "e", type: "energy", width: 6, options: {} }], false).map((w) => w.type)).toEqual(["clock", "home-assistant"]);
+  });
+  it("keeps a placement the user chose", () => {
+    const own = [...base, { id: "e", type: "energy" as const, width: 6, options: {} }];
+    expect(withEnergy(own, true)).toBe(own);
   });
 });

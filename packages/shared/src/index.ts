@@ -74,6 +74,10 @@ export const EnergyConfigSchema = z.object({
   /** Sensors that already report today's / this month's consumption (e.g. Hunonic meters); they take precedence. */
   todayEntity: z.string().max(80).default(""),
   monthEntity: z.string().max(80).default(""),
+  lastMonthEntity: z.string().max(80).default(""),
+  /** Air conditioner consumption sensors (kWh today / this month). */
+  acTodayEntity: z.string().max(80).default(""),
+  acMonthEntity: z.string().max(80).default(""),
   currency: z.string().regex(/^[A-Z]{3}$/).default("VND"),
   /** flat: one price per kWh; tiered: monthly blocks (e.g. EVN residential). Prices exclude VAT. */
   tariff: z.enum(["none", "flat", "tiered"]).default("none"),
@@ -132,7 +136,7 @@ export type SharedConfig = z.infer<typeof SharedConfigSchema>;
 export const defaultSharedConfig = (): SharedConfig => SharedConfigSchema.parse({});
 
 /** Dashboard widget types; each maps to an entry in the web widget registry. */
-export const WIDGET_TYPES = ["clock", "weather", "now-playing", "infrastructure", "home-assistant"] as const;
+export const WIDGET_TYPES = ["clock", "weather", "now-playing", "infrastructure", "home-assistant", "energy"] as const;
 export type WidgetType = (typeof WIDGET_TYPES)[number];
 
 export const DashboardWidgetSchema = z.object({
@@ -356,6 +360,11 @@ export interface EnergyPayload {
   /** Estimated cost; null when no tariff is set. */
   todayCost: number | null;
   monthCost: number | null;
+  /** Optional sensors (older servers omit them). */
+  lastMonthKwh?: number | null;
+  lastMonthCost?: number | null;
+  acTodayKwh?: number | null;
+  acMonthKwh?: number | null;
   fetchedAt: number;
 }
 

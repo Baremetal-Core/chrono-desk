@@ -35,7 +35,7 @@
 .tile[data-kind="light"],
 .tile[data-kind="switch"] {
   --tone: var(--md-warm);
-  --hot: linear-gradient(150deg, #ffb347, #f97316);
+  --hot: linear-gradient(150deg, #c98a3d, #a35a24); /* muted amber: bright orange glared on a dark wall display */
 }
 .tile[data-kind="fan"] {
   --tone: #5eead4;
@@ -184,7 +184,7 @@ button.icon:active {
 .tile[data-switch="true"][data-active="true"],
 .tile[data-kind="climate"][data-active="true"] {
   background: var(--hot);
-  box-shadow: 0 12px 28px color-mix(in srgb, var(--tone) 30%, transparent);
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--tone) 16%, transparent);
   color: #fff;
 }
 .tile[data-switch="true"][data-active="true"] .top,
@@ -237,14 +237,18 @@ button.icon:active {
   }
 }
 
+/* Long names wrap onto a second line (then ellipsis) instead of being cut after a few letters. */
 .name {
   grid-area: name;
   max-width: 100%;
-  font-size: clamp(17px, 1.25vw, 22px);
+  font-size: clamp(16px, 1.15vw, 21px);
   font-weight: 500;
-  white-space: nowrap;
+  line-height: 1.2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .tiles[data-variant="app"] .name {
   font-size: 32px;
@@ -291,7 +295,7 @@ button.icon:active {
 }
 
 /* Short tiles: icon at the left, the switch at the right. */
-@container (height < 130px) {
+@container (height < 175px) {
   .inner {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: auto auto;

@@ -212,6 +212,15 @@ Third feedback round:
   today's and this month's kWh directly (e.g. Hunonic) are supported; power and a cumulative meter are optional.
 - **Night mode in the full-screen apps** uses dim warm neutrals instead of magenta.
 
+Fourth feedback round:
+- **Energy card on the dashboard** (shown only when Settings › Energy › Show energy is on; it joins the smart home
+  row, which becomes 8 columns): this month vs last month (kWh, estimated cost, % change), AC today, AC this month
+  with its share of the month, today's total in the header, daily bars when there is room. New optional sensors:
+  last month, AC today, AC this month. The Energy app shows the same figures.
+- **Smart home shows no power/energy readings** any more (dashboard and app); they belong to the Energy card.
+- **Long device names** wrap onto two lines; the full name is in the tooltip.
+- **"On" lights/switches** use a muted amber instead of bright orange.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

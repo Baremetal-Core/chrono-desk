@@ -20,33 +20,29 @@ export default function EnergyApp() {
   const cur = energy.currency;
   const days = energy.daily.slice(-30).map((d) => ({ label: d.day.slice(8), value: d.kwh }));
   const tariff = config.energy;
+  const money = (v: number | null | undefined) => (v != null ? moneyText(v, cur, c.lang) : null);
+  const Card = ({ label, value, cost }: { label: React.ReactNode; value: string; cost?: string | null }) => (
+    <div className={styles.card}>
+      <span className={styles.label}>{label}</span>
+      <b className={styles.big}>{value}</b>
+      {cost && (
+        <span className={styles.cost}>
+          ~{cost} <em>{t("estimatedTag")}</em>
+        </span>
+      )}
+    </div>
+  );
   return (
     <div className={styles.app}>
       <div className={styles.cards}>
-        <div className={styles.card}>
-          <span className={styles.label}>
-            {t("powerNow")} <em>{t("measuredTag")}</em>
-          </span>
-          <b className={styles.big}>{wattText(energy.powerW)}</b>
-        </div>
-        <div className={styles.card}>
-          <span className={styles.label}>{t("energyToday")}</span>
-          <b className={styles.big}>{kwhText(energy.todayKwh)}</b>
-          {energy.todayCost != null && (
-            <span className={styles.cost}>
-              ~{moneyText(energy.todayCost, cur, c.lang)} <em>{t("estimatedTag")}</em>
-            </span>
-          )}
-        </div>
-        <div className={styles.card}>
-          <span className={styles.label}>{t("energyMonth")}</span>
-          <b className={styles.big}>{kwhText(energy.monthKwh)}</b>
-          {energy.monthCost != null && (
-            <span className={styles.cost}>
-              ~{moneyText(energy.monthCost, cur, c.lang)} <em>{t("estimatedTag")}</em>
-            </span>
-          )}
-        </div>
+        {energy.powerW != null && (
+          <Card label={<>{t("powerNow")} <em>{t("measuredTag")}</em></>} value={wattText(energy.powerW)} />
+        )}
+        <Card label={t("energyToday")} value={kwhText(energy.todayKwh)} cost={money(energy.todayCost)} />
+        <Card label={t("energyMonth")} value={kwhText(energy.monthKwh)} cost={money(energy.monthCost)} />
+        {energy.lastMonthKwh !== undefined && <Card label={t("energyLastMonth")} value={kwhText(energy.lastMonthKwh)} cost={money(energy.lastMonthCost)} />}
+        {energy.acTodayKwh !== undefined && <Card label={t("acToday")} value={kwhText(energy.acTodayKwh)} />}
+        {energy.acMonthKwh !== undefined && <Card label={t("acMonth")} value={kwhText(energy.acMonthKwh)} />}
       </div>
       <section className={styles.chart}>
         <h3>{t("energyDaily")} · kWh</h3>

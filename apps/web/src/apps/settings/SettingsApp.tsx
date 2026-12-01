@@ -739,6 +739,9 @@ function EnergySettings() {
       </Row>
       <SensorPick label={t("energyToday")} list={energyList} value={e.todayEntity} onChange={(todayEntity) => setE({ ...e, todayEntity })} />
       <SensorPick label={t("energyMonth")} list={energyList} value={e.monthEntity} onChange={(monthEntity) => setE({ ...e, monthEntity })} />
+      <SensorPick label={t("energyLastMonth")} list={energyList} value={e.lastMonthEntity} onChange={(lastMonthEntity) => setE({ ...e, lastMonthEntity })} />
+      <SensorPick label={t("acToday")} list={energyList} value={e.acTodayEntity} onChange={(acTodayEntity) => setE({ ...e, acTodayEntity })} />
+      <SensorPick label={t("acMonth")} list={energyList} value={e.acMonthEntity} onChange={(acMonthEntity) => setE({ ...e, acMonthEntity })} />
       <SensorPick label={`${t("energyPower")} · ${t("optional")}`} list={powerList} value={e.powerEntity} onChange={(powerEntity) => setE({ ...e, powerEntity })} />
       <SensorPick label={`${t("energyEnergy")} · ${t("optional")}`} list={energyList} value={e.energyEntity} onChange={(energyEntity) => setE({ ...e, energyEntity })} />
       <Row label={t("energyTariff")} scope="shared">
