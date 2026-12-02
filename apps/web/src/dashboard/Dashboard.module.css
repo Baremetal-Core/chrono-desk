@@ -1,3 +1,19 @@
+/* Gradient colours are registered so a new mix crossfades instead of jumping. */
+@property --g1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --g2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --g3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
 /* Themes (dashboard only; immersive screens keep their own palette). Night mode overrides all of them. */
 .dashboard[data-theme="light"] {
   --md-canvas: #eef1f5;
@@ -189,7 +205,10 @@
   outline: none;
   transition:
     transform 0.18s ease-out,
-    background 0.18s;
+    background 0.18s,
+    --g1 2s ease,
+    --g2 2s ease,
+    --g3 2s ease;
 }
 .card[role="button"] {
   cursor: pointer;

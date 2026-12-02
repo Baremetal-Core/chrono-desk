@@ -15,7 +15,7 @@ import { WIDGETS, type WidgetDef } from "./widgets";
 import { OverlayContext } from "./HomeControls";
 import { FullscreenButton } from "../shell/FullscreenButton";
 import { QuoteBar } from "./QuoteBar";
-import { gradientOf, gradientVars } from "../core/gradients";
+import { cycleRound, gradientOf, gradientVars, mixGradients } from "../core/gradients";
 import styles from "./Dashboard.module.css";
 
 // The other apps open from their cards or the launcher.
@@ -139,6 +139,10 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
     const layout = resolveLayout({ widgets: eff.layout }, WIDGETS);
     return mock ? placeEnergy(layout, "energy-mock") : withEnergy(layout, eff.energyEnabled);
   }, [eff.layout, eff.energyEnabled, mock]);
+  // Optional: a new gradient mix every N minutes on this display (the saved layout keeps its colours).
+  const { parts } = useClockMinute();
+  const round = dev.gradientCycleMin > 0 ? cycleRound(parts, dev.gradientCycleMin) : null;
+  const shown = useMemo(() => (round == null ? widgets : mixGradients(widgets, round)), [widgets, round]);
   const rows = rowSpecs(widgets.map((w) => ({ width: w.width, weight: WIDGETS[w.type].rowWeight, min: WIDGETS[w.type].rowMin })));
   // The live event stream is the honest signal: it drops within seconds when the server goes away (the shared
   // config is only re-read every few minutes). Without EventSource support, fall back to the config status.
@@ -173,7 +177,7 @@ export function Dashboard({ onOpen, onLauncher }: { onOpen: (id: AppId) => void;
 
           {/* Row minimums are sized for a 1080 px tall screen; shorter screens scale them down instead of scrolling. */}
           <div className={styles.grid} style={{ "--rows": rows.map((r) => `minmax(min(${r.min}px, ${((r.min / 1080) * 100).toFixed(1)}vh), ${r.weight}fr)`).join(" ") } as CSSProperties}>
-            {widgets.map((w) => (
+            {shown.map((w) => (
               <WidgetCard key={w.id} def={WIDGETS[w.type]} widget={w} mock={mock} onOpen={onOpen} />
             ))}
           </div>

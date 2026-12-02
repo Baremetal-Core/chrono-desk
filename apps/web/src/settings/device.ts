@@ -37,6 +37,8 @@ export interface DeviceSettings {
   pixelShift: boolean;
   /** Quote of the day in the dashboard's top bar. */
   showQuote: boolean;
+  /** Give the dashboard cards a new gradient mix every this many minutes (0 = keep the layout's colours). */
+  gradientCycleMin: number;
   fullscreenOnTouch: boolean;
   // Per-device overrides of shared settings: "shared"/null means follow the server.
   showLunar: "shared" | "on" | "off";
@@ -83,6 +85,7 @@ export const DEVICE_DEFAULTS: DeviceSettings = {
   returnToClockSec: 30,
   pixelShift: true,
   showQuote: true,
+  gradientCycleMin: 0,
   fullscreenOnTouch: true,
   showLunar: "shared",
   showHolidays: "shared",

@@ -915,7 +915,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef<unknown>> = {
     nameKey: "dashboardWeather",
     Icon: CloudSun,
     accent: "var(--md-primary)",
-    sizes: [4, 5, 6, 12],
+    sizes: [3, 4, 5, 6, 12],
     rowWeight: 1.45,
     rowMin: 220,
     minHeight: 320,

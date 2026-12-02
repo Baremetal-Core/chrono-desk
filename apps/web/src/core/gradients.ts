@@ -40,6 +40,11 @@ export function mixGradients(widgets: DashboardWidget[], round: number): Dashboa
   return widgets.map((w, i) => ({ ...w, options: { ...w.options, gradient: GRADIENT_IDS[(round + i * step) % n] } }));
 }
 
+/** Which mix is on now when the colours change every `minutes` (counted in local time, so "daily" turns at midnight). */
+export function cycleRound(local: { year: number; month: number; day: number; hour: number; minute: number }, minutes: number): number {
+  return Math.floor(Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) / 60_000 / minutes);
+}
+
 export function clearGradients(widgets: DashboardWidget[]): DashboardWidget[] {
   return widgets.map((w) => {
     const { gradient: _drop, ...options } = w.options;

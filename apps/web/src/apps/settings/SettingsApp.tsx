@@ -687,6 +687,19 @@ function LayoutSettings() {
           {t("gradientMix")}
         </Button>
       </Row>
+      <Row label={t("gradientCycle")} hint={t("gradientCycleHint")} scope="device">
+        <Segmented<string>
+          value={String(d.gradientCycleMin)}
+          onChange={(v) => setDevice({ gradientCycleMin: Number(v) })}
+          options={[
+            { value: "0", label: t("off") },
+            { value: "15", label: "15 min" },
+            { value: "60", label: "1 h" },
+            { value: "360", label: "6 h" },
+            { value: "1440", label: t("gradientDaily") },
+          ]}
+        />
+      </Row>
       {layout.map((w, i) => {
         const def = WIDGETS[w.type];
         return (

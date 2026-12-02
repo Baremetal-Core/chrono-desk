@@ -336,6 +336,10 @@ Follow-up:
   Sent by agent 4 (memUsed/memTotal/swapUsed/swapTotal/diskUsed/diskTotal), node_exporter and this server; older
   agents still show percentages only until updated (`docker pull` + run again).
 
+- **Change colours** (Settings › Dashboard layout, per display): a new gradient mix every 15 min / 1 h / 6 h / day
+  (local time, so daily turns at midnight), crossfading over 2 s (the gradient colours are registered CSS
+  properties); the layout's saved colours stay unchanged. **Weather** can now be 3 columns wide.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes
