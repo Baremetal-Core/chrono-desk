@@ -59,27 +59,48 @@ export function SeekBar({ pos, dur, onSeek }: { pos: number; dur: number; onSeek
   );
 }
 
-/** Horizontal volume slider; sends while dragging (throttled) and on release. */
-function VolumeSlider({ volume, onVolume }: { volume: number; onVolume: (v: number) => void }) {
+/**
+ * Horizontal volume slider. The bar follows the finger at once; the player gets the latest value with one request in
+ * flight at a time (never a queue of stale ones), and the dragged value stays shown until the player catches up
+ * (at most 1.5 s after release).
+ */
+function VolumeSlider({ volume, onVolume }: { volume: number; onVolume: (v: number) => void | Promise<void> }) {
   const t = useT();
   const track = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<number | null>(null);
-  const lastSent = useRef(0);
+  const dragging = useRef(false);
+  const holdUntil = useRef(0);
+  const want = useRef<number | null>(null);
+  const sending = useRef(false);
   useEffect(() => {
-    if (draft != null && Math.abs(draft - volume) < 0.02) setDraft(null);
+    if (draft == null || dragging.current) return;
+    const left = holdUntil.current - performance.now();
+    if (Math.abs(draft - volume) < 0.02 || left <= 0) return setDraft(null);
+    const timer = setTimeout(() => setDraft(null), left);
+    return () => clearTimeout(timer);
   }, [volume, draft]);
   const level = draft ?? volume;
   const fromPointer = (e: RPointerEvent) => {
     const r = track.current!.getBoundingClientRect();
     return Math.round(clamp01((e.clientX - r.left) / r.width) * 100) / 100;
   };
-  const set = (v: number, final: boolean) => {
-    setDraft(v);
-    const now = performance.now();
-    if (final || now - lastSent.current > 250) {
-      lastSent.current = now;
-      onVolume(v);
+  const flush = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      while (want.current != null) {
+        const v = want.current;
+        want.current = null;
+        await Promise.resolve(onVolume(v)).catch(() => undefined);
+      }
+    } finally {
+      sending.current = false;
     }
+  };
+  const set = (v: number) => {
+    setDraft(v);
+    want.current = v;
+    void flush();
   };
   const Icon = level === 0 ? VolumeX : level < 0.5 ? Volume1 : Volume2;
   return (
@@ -89,24 +110,41 @@ function VolumeSlider({ volume, onVolume }: { volume: number; onVolume: (v: numb
         ref={track}
         className={s.volTrack}
         role="slider"
+        data-noswipe
         aria-label={t("volume")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(level * 100)}
+        onClick={stop}
         onPointerDown={(e) => {
+          e.stopPropagation();
           e.currentTarget.setPointerCapture(e.pointerId);
-          set(fromPointer(e), false);
+          dragging.current = true;
+          set(fromPointer(e));
         }}
-        onPointerMove={(e) => e.buttons && set(fromPointer(e), false)}
-        onPointerUp={(e) => set(fromPointer(e), true)}
+        onPointerMove={(e) => dragging.current && set(fromPointer(e))}
+        onPointerUp={(e) => {
+          if (!dragging.current) return;
+          e.stopPropagation();
+          dragging.current = false;
+          holdUntil.current = performance.now() + 1500;
+          set(fromPointer(e));
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
+          holdUntil.current = performance.now() + 1500;
+        }}
       >
-        <i style={{ width: `${level * 100}%` }} />
+        <span className={s.volBar}>
+          <i style={{ width: `${level * 100}%` }} />
+        </span>
+        <b className={s.volKnob} style={{ left: `${level * 100}%` }} />
       </div>
+      <span className={s.volValue}>{Math.round(level * 100)}</span>
     </div>
   );
 }
 
-/** Large player over the dashboard (opened from the Now playing card). */
 export function MediaPlayerSheet({ tr, control, busy, onCmd, onSeek, onVolume, onClose, onOpenApp }: Track & { onClose: () => void; onOpenApp?: () => void }) {
   const t = useT();
   const len = tr.title.length > 60 ? "xl" : tr.title.length > 36 ? "l" : tr.title.length > 20 ? "m" : "s";

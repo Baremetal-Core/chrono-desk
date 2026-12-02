@@ -309,6 +309,21 @@ Dashboard round (Docker agents in use):
   one (press again for another combination), *Default* restores the widgets' own colours. Night mode still flattens.
 - Verified with screenshots at 1920×1280 and 1920×1080 (demo and live data), swipe-up via pointer drag, 3 new tests.
 
+Calendar, energy comparison, volume and infrastructure charts:
+- **Energy "vs last month"** now compares this month so far with last month up to the same day and time
+  (days 1…d−1 plus the elapsed share of day d; all of last month if it is shorter); no figure when a day is missing.
+  Before, it compared with the whole of last month and always showed a large drop early in the month.
+- **Calendar** redesigned after Google Calendar: Month (event chips, "+N more", lunar dates, holidays, days of
+  adjacent months), Week (hour grid, overlapping events side by side, all-day row, red now-line) and Schedule views,
+  a day panel, one colour per calendar (in Settings order). **Sync:** displays re-read every 2 minutes and the server
+  caches 2 minutes (was 5 + 5); the bar shows "Synced HH:MM" (amber when older than 10 min, red offline/failing) and a
+  Sync button that makes Home Assistant refresh the calendars from Google/CalDAV now.
+- **Volume** in the player popup: the whole pill is the touch target (the old 14 px bar clipped its enlarged hit
+  area), knob and value, the bar follows the finger, one request in flight with the latest value only, and the
+  dragged value is kept until the player confirms.
+- **Infrastructure app**: one chart per metric (CPU, RAM, temperature, network ↓, network ↑) with current value,
+  min/avg/max, y-axis scale and time axis, tap/drag readout, and a 1 h / 6 h / 24 h range.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

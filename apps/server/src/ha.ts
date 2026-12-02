@@ -116,7 +116,7 @@ export function normalizeEvent(e: HaCalendarEvent, calendarId: string, calendarN
   };
 }
 
-const CALENDAR_TTL_MS = 5 * 60_000;
+const CALENDAR_TTL_MS = 2 * 60_000;
 const MAX_CALENDAR_RANGES = 8;
 
 export class HaService {
@@ -297,6 +297,21 @@ export class HaService {
       while (this.calendarCache.size > MAX_CALENDAR_RANGES) this.calendarCache.delete(this.calendarCache.keys().next().value as string);
     }
     return payload;
+  }
+
+  private lastCalendarSync = 0;
+  /**
+   * Manual sync: asks Home Assistant to refresh the selected calendars from their source (Google, CalDAV…) and
+   * drops the cached events, so the next read is fresh. At most every 15 s; a calendar that cannot be refreshed
+   * on demand just gets re-read.
+   */
+  async syncCalendars(): Promise<void> {
+    const ids = this.config.get().calendar.entities;
+    if (!this.conn() || !ids.length) throw new HaError("no calendars selected", 400);
+    if (this.now() - this.lastCalendarSync < 15_000) return;
+    this.lastCalendarSync = this.now();
+    await this.request("POST", "/api/services/homeassistant/update_entity", { entity_id: ids }).catch(() => undefined);
+    this.calendarCache.clear();
   }
 
   private async call(domain: string, service: string, data: Record<string, unknown>) {

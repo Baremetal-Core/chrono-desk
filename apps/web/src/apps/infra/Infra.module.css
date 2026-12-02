@@ -144,26 +144,141 @@
   text-transform: uppercase;
   color: var(--md-text-2);
 }
+.histHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 28px;
+}
+.histHead h3 {
+  margin: 0;
+}
+.ranges {
+  display: flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--md-elevated);
+}
+.ranges button {
+  height: 52px;
+  padding: 0 24px;
+  border-radius: 26px;
+  font-size: 21px;
+  color: var(--md-text-2);
+}
+.ranges button[data-on="true"] {
+  color: var(--md-canvas);
+  background: var(--md-text);
+  font-weight: 600;
+}
 .charts {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
   gap: 16px;
+  margin-top: 16px;
 }
 .chart {
   position: relative;
-  padding: 16px 18px 8px;
+  padding: 16px 18px 12px;
   border-radius: 18px;
   background: var(--md-elevated);
 }
-.chart > span {
-  font-size: 20px;
-  color: var(--md-text-3);
+.chartHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
-.overlay {
+.chartHead span {
+  font-size: 20px;
+  color: var(--md-text-2);
+}
+.chartHead b {
+  font-size: 34px;
+  font-weight: 600;
+  color: var(--c);
+  font-variant-numeric: tabular-nums;
+}
+.chartStats {
+  margin: 2px 0 10px;
+  font-size: 16px;
+  color: var(--md-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.plotWrap {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+}
+.yAxis {
+  height: 150px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-size: 14px;
+  color: var(--md-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.yAxis span {
+  line-height: 1;
+}
+.plot {
+  position: relative;
+  height: 150px;
+  touch-action: none;
+  background: linear-gradient(color-mix(in srgb, var(--md-text) 10%, transparent) 1px, transparent 1px) 0 0 / 100% 50%;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-text) 16%, transparent);
+  cursor: crosshair;
+}
+.plot svg {
   position: absolute;
-  left: 18px;
-  right: 18px;
-  bottom: 8px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.xAxis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--md-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.mcCursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--md-text) 50%, transparent);
+}
+.mcDot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--c);
+  border: 2px solid var(--md-elevated);
+  transform: translate(-50%, -50%);
+}
+.mcReadout {
+  position: absolute;
+  top: -6px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  white-space: nowrap;
+  font-size: 15px;
+  color: var(--md-text-2);
+  background: var(--md-canvas);
+  transform: translate(8px, -100%);
+  pointer-events: none;
+}
+.mcReadout[data-right="true"] {
+  transform: translate(calc(-100% - 8px), -100%);
+}
+.mcReadout b {
+  color: var(--md-text);
 }
 .actions {
   display: flex;

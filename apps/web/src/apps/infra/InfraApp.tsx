@@ -8,7 +8,7 @@ import { useClockMinute } from "../../faces/useClock";
 import { api } from "../../settings/api";
 import { useAuth } from "../../settings/auth";
 import { useLive } from "../../settings/live";
-import { Spark } from "../../ui/Chart";
+import { MetricChart, niceMax } from "./MetricChart";
 import styles from "./Infra.module.css";
 
 const KIND: Record<InfraDeviceState["kind"], LucideIcon> = { pi: Cpu, board: Gauge, server: Server, workstation: Monitor };
@@ -21,20 +21,20 @@ const STATUS: Record<InfraDeviceState["status"], Key> = {
   unknown: "statusUnknown",
 };
 
-function useHistory(id: string | null) {
+function useHistory(id: string | null, hours: number) {
   const [h, setH] = useState<InfraHistory | null>(null);
   useEffect(() => {
     setH(null);
     if (!id) return;
     let stop = false;
-    const load = () => void api<InfraHistory>(`/api/infra/${id}/history?hours=6`).then((x) => !stop && setH(x)).catch(() => undefined);
+    const load = () => void api<InfraHistory>(`/api/infra/${id}/history?hours=${hours}`).then((x) => !stop && setH(x)).catch(() => undefined);
     load();
     const t = setInterval(load, 60_000);
     return () => {
       stop = true;
       clearInterval(t);
     };
-  }, [id]);
+  }, [id, hours]);
   return h;
 }
 
@@ -47,7 +47,8 @@ export default function InfraApp() {
   const devices = infra?.devices ?? [];
   const [selId, setSelId] = useState<string | null>(null);
   const sel = devices.find((d) => d.id === selId) ?? devices[0] ?? null;
-  const history = useHistory(sel?.id ?? null);
+  const [hours, setHours] = useState<1 | 6 | 24>(6);
+  const history = useHistory(sel?.id ?? null, hours);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -69,8 +70,14 @@ export default function InfraApp() {
   const up = sel.status === "online" || sel.status === "degraded";
   const waking = !up && sel.wakingUntil != null && sel.wakingUntil > Date.now();
   const pts = history?.points ?? [];
-  const netValues = pts.flatMap((p) => [p.rx, p.tx]).filter((v): v is number => v != null);
-  const netMax = Math.max(1, ...netValues);
+  const series = (k: "cpu" | "mem" | "tempC" | "rx" | "tx") => pts.map((p) => ({ t: p.t, v: p[k] }));
+  const maxOf = (k: "rx" | "tx") => niceMax(Math.max(1, ...pts.map((p) => p[k] ?? 0)));
+  const temps = pts.map((p) => p.tempC).filter((v): v is number => v != null);
+  const tempAxis = temps.length ? { min: Math.max(0, Math.floor((Math.min(...temps) - 5) / 10) * 10), max: Math.ceil((Math.max(...temps) + 5) / 10) * 10 } : { min: 20, max: 80 };
+  const to = c.ms;
+  const from = to - hours * 3_600_000;
+  const pct = (v: number) => `${Math.round(v)}%`;
+  const chartProps = { from, to, tz: c.tz, format: c.format };
   const Icon = KIND[sel.kind];
 
   return (
@@ -126,28 +133,22 @@ export default function InfraApp() {
           ))}
         </div>
 
-        <h3>{t("history6h")}</h3>
+        <div className={styles.histHead}>
+          <h3>{t("history")}</h3>
+          <div className={styles.ranges} role="tablist">
+            {([1, 6, 24] as const).map((h) => (
+              <button key={h} role="tab" aria-selected={hours === h} data-on={hours === h} onClick={() => setHours(h)}>
+                {h} h
+              </button>
+            ))}
+          </div>
+        </div>
         <div className={styles.charts}>
-          <div className={styles.chart}>
-            <span>CPU · RAM</span>
-            <Spark values={pts.map((p) => p.cpu)} color="#8ab9ec" height={130} />
-            <div className={styles.overlay}>
-              <Spark values={pts.map((p) => p.mem)} color="#b4a0ff" height={130} fill={false} />
-            </div>
-          </div>
-          <div className={styles.chart}>
-            <span>{t("temperature")}</span>
-            <Spark values={pts.map((p) => p.tempC)} max={100} color="#f5cd7c" height={130} />
-          </div>
-          <div className={styles.chart}>
-            <span>
-              {t("network")} · {netValues.length ? rateText(netMax) : "—"}
-            </span>
-            <Spark values={pts.map((p) => p.rx)} max={netMax} color="#83c6a0" height={130} />
-            <div className={styles.overlay}>
-              <Spark values={pts.map((p) => p.tx)} max={netMax} color="#e6ad65" height={130} fill={false} />
-            </div>
-          </div>
+          <MetricChart title="CPU" color="#8ab9ec" points={series("cpu")} fmt={pct} axis={{ min: 0, max: 100 }} {...chartProps} />
+          <MetricChart title="RAM" color="#b4a0ff" points={series("mem")} fmt={pct} axis={{ min: 0, max: 100 }} {...chartProps} />
+          <MetricChart title={t("temperature")} color="#f5cd7c" points={series("tempC")} fmt={(v) => `${Math.round(v)}°C`} axis={tempAxis} {...chartProps} />
+          <MetricChart title={`${t("network")} ↓`} color="#83c6a0" points={series("rx")} fmt={rateText} axis={{ min: 0, max: maxOf("rx") }} {...chartProps} />
+          <MetricChart title={`${t("network")} ↑`} color="#e6ad65" points={series("tx")} fmt={rateText} axis={{ min: 0, max: maxOf("tx") }} {...chartProps} />
         </div>
 
         <div className={styles.actions}>

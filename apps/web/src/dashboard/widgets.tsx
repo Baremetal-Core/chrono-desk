@@ -389,7 +389,7 @@ export interface Track {
   busy: boolean;
   onCmd: (a: MediaAction) => void;
   onSeek: (sec: number) => void;
-  onVolume: (v: number) => void;
+  onVolume: (v: number) => void | Promise<void>;
 }
 
 /** The artwork URL to show: the previous one stays until the next has loaded (no blank frame in between). */
@@ -470,7 +470,7 @@ function LiveTrack({ m, children }: { m: MediaState; children: (t: Track) => Rea
           cmd({ sourceId: m.id, action });
         },
         onSeek: (value) => cmd({ sourceId: m.id, action: "seek", value }),
-        onVolume: (value) => void send({ sourceId: m.id, action: "volume", value }),
+        onVolume: (value) => send({ sourceId: m.id, action: "volume", value }),
       })}
     </>
   );

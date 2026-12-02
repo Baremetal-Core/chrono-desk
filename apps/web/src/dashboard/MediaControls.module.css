@@ -187,27 +187,48 @@
   color: #fff;
   background: rgba(255, 255, 255, 0.12);
 }
+/* The whole height of the pill is the touch target; the visible bar sits in the middle. */
 .volTrack {
   position: relative;
-  width: 260px;
+  width: 300px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.volBar {
+  position: relative;
+  width: 100%;
   height: 14px;
   border-radius: 7px;
   overflow: hidden;
-  touch-action: none;
-  cursor: ew-resize;
   background: rgba(255, 255, 255, 0.2);
 }
-.volTrack::before {
-  content: "";
-  position: absolute;
-  inset: -20px 0;
-}
-.volTrack i {
+.volBar i {
   position: absolute;
   left: 0;
   top: 0;
   bottom: 0;
   background: #fff;
+}
+.volKnob {
+  position: absolute;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.volValue {
+  min-width: 2.2em;
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 .readOnly {
   font-size: 22px;

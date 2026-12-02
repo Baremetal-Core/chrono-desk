@@ -340,6 +340,35 @@ describe("calendar", () => {
     expect((await app.inject("/api/calendar/events?from=tomorrow&to=2026-06-01")).statusCode).toBe(400);
     expect((await app.inject({ headers: H, method: "PUT", url: "/api/config", payload: { ...cfg, calendar: { entities: ["light.x"] } } })).statusCode).toBe(400);
   });
+
+  it("syncs on demand: Home Assistant refreshes the calendars and the cache is dropped", async () => {
+    let title = "Dentist";
+    const posted: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const u = String(url);
+        if (u.endsWith("/api/services/homeassistant/update_entity")) return posted.push(JSON.parse(String(init?.body))), json([]);
+        if (u.endsWith("/api/calendars")) return json([{ entity_id: "calendar.home", name: "Home" }]);
+        if (u.includes("/api/calendars/calendar.home?")) return json([{ summary: title, start: { dateTime: "2026-12-02T09:00:00+07:00" }, end: { dateTime: "2026-12-02T10:00:00+07:00" }, uid: "d" }]);
+        return json([]);
+      }),
+    );
+    app = await buildApp({ dataDir: dir });
+    H = await pairAs(app);
+    await app.inject({ headers: H, method: "PUT", url: "/api/ha/config", payload: { url: "http://ha:8123", token: TOKEN, entities: [] } });
+    const cfg = (await app.inject("/api/config")).json();
+    await app.inject({ headers: H, method: "PUT", url: "/api/config", payload: { ...cfg, calendar: { entities: ["calendar.home"] } } });
+    const q = "/api/calendar/events?from=2026-11-30&to=2026-12-06";
+    expect((await app.inject(q)).json().events[0].title).toBe("Dentist");
+    title = "Dentist (moved)";
+    expect((await app.inject(q)).json().events[0].title).toBe("Dentist"); // cached
+
+    expect((await app.inject({ method: "POST", url: "/api/calendar/sync", headers: { "x-chrono-desk": "1" } })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/api/calendar/sync", headers: H })).statusCode).toBe(200);
+    expect(posted).toEqual([{ entity_id: ["calendar.home"] }]);
+    expect((await app.inject(q)).json().events[0].title).toBe("Dentist (moved)");
+  });
 });
 
 describe("system metrics", () => {

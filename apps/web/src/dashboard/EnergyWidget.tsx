@@ -23,6 +23,7 @@ function mockEnergy(now: number, scenario: MockScenario): EnergyPayload {
     todayKwh: 6.4,
     monthKwh: 182,
     lastMonthKwh: 214,
+    lastMonthToDateKwh: 158,
     acTodayKwh: 3.1,
     acMonthKwh: scenario === "degraded" ? null : 96,
     daily: [],
@@ -85,7 +86,9 @@ export function EnergyView({ data, options }: WidgetViewProps<EnergyPayload>) {
   const { chart } = EnergyOptions.catch({ chart: "day" }).parse(options ?? {});
   const [pick, setPick] = useState<number | null>(null);
   const money = (v: number | null | undefined) => (v != null ? moneyText(v, data.currency, c.lang) : null);
-  const delta = data.monthKwh != null && data.lastMonthKwh ? Math.round(((data.monthKwh - data.lastMonthKwh) / data.lastMonthKwh) * 100) : null;
+  // Against last month up to the same day and time (the whole of last month would always look like a big drop early on).
+  const ref = data.lastMonthToDateKwh;
+  const delta = data.monthKwh != null && ref ? Math.round(((data.monthKwh - ref) / ref) * 100) : null;
   const has = (d: { totalKwh: number | null; acKwh: number | null }) => d.totalKwh != null || d.acKwh != null;
   const rows =
     chart === "hour"
@@ -106,7 +109,7 @@ export function EnergyView({ data, options }: WidgetViewProps<EnergyPayload>) {
           tone="var(--md-energy, #b9a4f0)"
           sub={
             delta != null && (
-              <em className={s.delta} data-up={delta > 0}>
+              <em className={s.delta} data-up={delta > 0} title={t("energyVsLastMonth", { kwh: kwhText(ref!) })}>
                 {delta > 0 ? "↑" : "↓"} {Math.abs(delta)}%
               </em>
             )

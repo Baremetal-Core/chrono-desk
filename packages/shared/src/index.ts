@@ -417,6 +417,8 @@ export interface EnergyPayload {
   /** Optional sensors (older servers omit them). */
   lastMonthKwh?: number | null;
   lastMonthCost?: number | null;
+  /** Last month up to the same day and time of day (for a fair "vs last month"); null when days are missing. */
+  lastMonthToDateKwh?: number | null;
   acTodayKwh?: number | null;
   acMonthKwh?: number | null;
   /** Daily house and AC consumption sampled by the server from the sensors above (oldest first). */

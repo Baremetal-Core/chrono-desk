@@ -391,6 +391,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     return ha.calendarEvents(new Date(start).toISOString(), new Date(end).toISOString());
   });
   app.get("/api/calendar/list", { preHandler: need("admin") }, async () => ha.listCalendars());
+  app.post("/api/calendar/sync", { preHandler: need("control") }, async () => {
+    await ha.syncCalendars();
+    return { ok: true };
+  });
 
   app.get("/api/system", async () => getSystemStatus(opts.dataDir));
 

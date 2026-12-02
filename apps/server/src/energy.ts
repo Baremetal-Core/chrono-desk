@@ -67,6 +67,28 @@ export function bucketStatistics(rows: unknown, key: (ms: number) => string): Ma
 }
 
 /** Instant of local midnight of the day containing `ms` in `tz`. */
+/**
+ * Last month's consumption up to the same point: days 1 … d−1 in full plus the elapsed share of day d (d = today's
+ * day of the month). If last month is shorter than d, all of it. Null when a needed day is missing, so the
+ * comparison is never made against a partial figure.
+ */
+export function lastMonthToDate(kwhOf: (day: string) => number | null | undefined, now: number, tz: string): number | null {
+  const today = dayKey(now, tz);
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  const first = new Date(Date.UTC(y, m - 2, 1));
+  const ym = first.toISOString().slice(0, 7);
+  const len = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
+  const midnight = localMidnight(now, tz);
+  const share = Math.min(1, Math.max(0, (now - midnight) / 86_400_000));
+  let sum = 0;
+  for (let day = 1; day <= Math.min(d, len); day++) {
+    const v = kwhOf(`${ym}-${String(day).padStart(2, "0")}`);
+    if (v == null) return null;
+    sum += day < d ? v : v * share;
+  }
+  return Math.round(sum * 100) / 100;
+}
+
 export function localMidnight(ms: number, tz: string): number {
   const [y, mo, d] = dayKey(ms, tz).split("-").map(Number);
   const guess = Date.UTC(y!, mo! - 1, d!);
@@ -154,7 +176,8 @@ export class EnergyService {
     if (cached && this.now() - cached.at < STATS_TTL_MS) return cached;
     const t = this.now();
     const today0 = localMidnight(t, tz);
-    const start = localMidnight(today0 - 30 * 86_400_000, tz);
+    // 62 days: always back to the 1st of last month (for the same-point-last-month comparison).
+    const start = localMidnight(today0 - 62 * 86_400_000, tz);
     const base = { type: "recorder/statistics_during_period", statistic_ids: [entity], types: ["change"], units: { energy: "kWh" } };
     const [days, hours] = await Promise.all([
       this.live.call<Record<string, unknown[]>>({ ...base, start_time: new Date(start).toISOString(), period: "day" }),
@@ -197,7 +220,7 @@ export class EnergyService {
     if (cfg.energyEntity) {
       try {
         const st = await this.statistics(cfg.energyEntity, tz);
-        out.daily = st.daily;
+        out.daily = st.daily.slice(-31);
         out.todayKwh = st.today;
         const month = dayKey(t, tz).slice(0, 7);
         const inMonth = st.daily.filter((d) => d.day.startsWith(month));
@@ -237,7 +260,7 @@ export class EnergyService {
       // History from the daily sensor's long-term statistics when there is no meter (HA handles the daily reset).
       if (!cfg.energyEntity && cfg.todayEntity) {
         try {
-          out.daily = (await this.statistics(cfg.todayEntity, tz)).daily;
+          out.daily = (await this.statistics(cfg.todayEntity, tz)).daily.slice(-31);
         } catch {
           /* no statistics: the history chart stays empty */
         }
@@ -255,21 +278,22 @@ export class EnergyService {
         out.todayCost = out.monthCost != null && before != null ? out.monthCost - before : null;
       } else if (out.todayKwh != null) out.todayCost = energyCost(out.todayKwh, cfg);
     }
-    if (this.history) out.history = await this.history.daily().catch(() => []);
+    const localDays = this.history ? await this.history.daily(62).catch(() => []) : [];
+    if (this.history) out.history = localDays.slice(-31);
     // Home Assistant's own statistics of the month / AC sensors (when it keeps them) fill the days before local
     // sampling started, and give today's house total when there is no "today" sensor. Local samples win.
     if (direct.length && !cfg.energyEntity) {
       const stat = async (id: string) => (id ? await this.statistics(id, tz).catch(() => null) : null);
       const [house, ac] = await Promise.all([stat(cfg.monthEntity), stat(cfg.acTodayEntity || cfg.acMonthEntity)]);
-      const local = new Map((out.history ?? []).map((d) => [d.day, d]));
+      const local = new Map(localDays.map((d) => [d.day, d]));
       const days = new Set([...(house?.daily ?? []).map((d) => d.day), ...(ac?.daily ?? []).map((d) => d.day), ...local.keys()]);
       const houseBy = new Map((house?.daily ?? []).map((d) => [d.day, d.kwh]));
       const acBy = new Map((ac?.daily ?? []).map((d) => [d.day, d.kwh]));
       const r2 = (v: number | null | undefined) => (v == null ? null : Math.round(v * 100) / 100);
-      out.history = [...days]
-        .sort()
-        .slice(-31)
-        .map((day) => ({ day, totalKwh: local.get(day)?.totalKwh ?? r2(houseBy.get(day)), acKwh: local.get(day)?.acKwh ?? r2(acBy.get(day)) }));
+      const all = [...days].sort().map((day) => ({ day, totalKwh: local.get(day)?.totalKwh ?? r2(houseBy.get(day)), acKwh: local.get(day)?.acKwh ?? r2(acBy.get(day)) }));
+      out.history = all.slice(-31);
+      const totals = new Map(all.map((d) => [d.day, d.totalKwh]));
+      out.lastMonthToDateKwh = lastMonthToDate((day) => totals.get(day), t, tz);
       // Hourly and monthly views: Home Assistant statistics, overridden by local samples where they exist.
       const merge = (stats: [Map<string, number> | null, Map<string, number> | null], local: { key: string; totalKwh: number | null; acKwh: number | null }[], n: number) => {
         const lm = new Map(local.map((x) => [x.key, x]));

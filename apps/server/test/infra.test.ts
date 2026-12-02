@@ -11,7 +11,7 @@ import type { FastifyInstance } from "fastify";
 import { agentRunCommand } from "../src/agentCommand.js";
 import { buildApp } from "../src/app.js";
 import { AuthStore } from "../src/auth.js";
-import { EnergyService, dailyFromStatistics, energyCost, kwhOf, localMidnight } from "../src/energy.js";
+import { EnergyService, dailyFromStatistics, energyCost, kwhOf, lastMonthToDate, localMidnight } from "../src/energy.js";
 import { deriveStatus, magicPacket, parseAgent, parseNetDev, parsePrometheus, rates } from "../src/metrics.js";
 
 let dir: string;
@@ -105,6 +105,17 @@ describe("metrics providers", () => {
 
 describe("energy", () => {
   const base = { flatPrice: 0, tiers: [], vatPercent: 0 };
+  it("compares with last month up to the same day and time", () => {
+    const tz = "Asia/Ho_Chi_Minh";
+    const nov = (day: string) => (day.startsWith("2026-11-") ? 10 : undefined); // 10 kWh every November day
+    // 2 Dec 06:00 local: 1 Nov in full + a quarter of 2 Nov.
+    expect(lastMonthToDate(nov, Date.parse("2026-12-02T06:00:00+07:00"), tz)).toBe(12.5);
+    // 31 Mar: February is shorter, so all of it.
+    const feb = (day: string) => (day.startsWith("2026-02-") ? 2 : undefined);
+    expect(lastMonthToDate(feb, Date.parse("2026-03-31T12:00:00+07:00"), tz)).toBe(56);
+    // A missing day: no comparison rather than a wrong one.
+    expect(lastMonthToDate((d) => (d === "2026-11-01" ? null : 10), Date.parse("2026-12-02T06:00:00+07:00"), tz)).toBeNull();
+  });
   it("estimates flat and tiered costs, including VAT and usage beyond the last block", () => {
     expect(energyCost(10, { ...base, tariff: "none" })).toBeNull();
     expect(energyCost(10, { ...base, tariff: "flat", flatPrice: 3000, vatPercent: 8 })).toBeCloseTo(32_400);

@@ -77,6 +77,7 @@ below is `http://127.0.0.1:8080`.
 | GET | `/api/health` | Liveness | `{ok:true, version, time}` |
 | GET | `/api/config` | Shared config | `SharedConfig` |
 | PUT | `/api/config` | Replace shared config (validated, persisted; **admin**) | `SharedConfig`; 400 if invalid |
+| POST | `/api/calendar/sync` | Ask Home Assistant to refresh the selected calendars now (`homeassistant.update_entity`) and drop the server's 2-minute cache (**control**; at most every 15 s) | `{ok:true}` |
 | GET | `/api/quote` | English quote of the day from ZenQuotes (fetched by the server once a day, cached in `quote-cache.json`; the display alternates it with a built-in Vietnamese proverb) | `{en: {text, author, today} \| null, credit}` |
 | GET | `/api/weather[?lat=&lon=&name=]` | Cached Open-Meteo payload. With `lat`/`lon` it serves that place (per-device override; small in-memory cache, up to 8 places) without changing the shared location | `WeatherPayload`; 503 if no cache and no network |
 | GET | `/api/geocode?q=&country=` | City search (≤ 5 results); `country` = ISO-3166 alpha-2 | `GeocodeResult[]`; 502 on upstream failure |
