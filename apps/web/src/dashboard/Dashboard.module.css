@@ -445,3 +445,15 @@
     display: none;
   }
 }
+
+/* Clock card: the date keeps its width; the next-appointment card shrinks (its title gets the ellipsis). */
+.card[data-widget="clock"] .cardTitle {
+  flex: none;
+}
+.card[data-widget="clock"] .badge {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  display: flex;
+  justify-content: flex-end;
+}

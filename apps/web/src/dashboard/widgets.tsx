@@ -163,7 +163,10 @@ function NextUp({ mock, onOpen }: WidgetViewProps<null>) {
   const { payload } = useCalendarEvents(range.from, range.to, "upcoming", !mock);
   const holiday = useMemo(() => nextHoliday(date, 45), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const events = mock ? mockEvents(c.ms, mock, c.lang) : (payload?.events ?? []);
-  const [next, ...later] = upcoming(events, c.ms, c.tz, 8);
+  // A meeting coming up matters more than an all-day item already running: timed events first, all-day ones only
+  // when nothing timed is left in the next week (they still count in "+N more").
+  const soonest = upcoming(events, c.ms, c.tz, 12);
+  const [next, ...later] = [...soonest.filter((e) => !e.allDay), ...soonest.filter((e) => e.allDay)];
   const open = (e: SyntheticEvent) => {
     e.stopPropagation();
     onOpen?.("calendar");
