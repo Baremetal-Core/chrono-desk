@@ -3,7 +3,7 @@ import type { InfraDeviceState, InfraHistory } from "@chrono-desk/shared";
 import { Cpu, ExternalLink, Gauge, Monitor, Power, RefreshCw, Server, type LucideIcon } from "lucide-react";
 import { useT, type Key } from "../../i18n";
 import { clockText } from "../../core/eventText";
-import { durationText, pctText, rateText } from "../../core/units";
+import { bytesText, durationText, pctText, rateText } from "../../core/units";
 import { useClockMinute } from "../../faces/useClock";
 import { api } from "../../settings/api";
 import { useAuth } from "../../settings/auth";
@@ -115,20 +115,21 @@ export default function InfraApp() {
         <div className={styles.stats}>
           {(
             [
-              ["CPU", pctText(sel.cpu)],
-              ["RAM", pctText(sel.mem)],
-              [t("swap"), pctText(sel.swap)],
-              ["Disk", pctText(sel.disk)],
-              [t("temperature"), sel.tempC == null ? "—" : `${Math.round(sel.tempC)}°C`],
-              [t("load"), sel.load == null ? "—" : sel.load.toFixed(2)],
-              [t("uptime"), durationText(sel.uptimeSec)],
-              [`${t("network")} ↓`, rateText(sel.netRxBps)],
-              [`${t("network")} ↑`, rateText(sel.netTxBps)],
+              ["CPU", pctText(sel.cpu), null],
+              ["RAM", pctText(sel.mem), bytesText(sel.bytes?.mem)],
+              [t("swap"), sel.bytes?.swap === null && sel.bytes?.mem ? t("noSwap") : pctText(sel.swap), bytesText(sel.bytes?.swap)],
+              ["Disk", pctText(sel.disk), bytesText(sel.bytes?.disk)],
+              [t("temperature"), sel.tempC == null ? "—" : `${Math.round(sel.tempC)}°C`, null],
+              [t("load"), sel.load == null ? "—" : sel.load.toFixed(2), null],
+              [t("uptime"), durationText(sel.uptimeSec), null],
+              [`${t("network")} ↓`, rateText(sel.netRxBps), null],
+              [`${t("network")} ↑`, rateText(sel.netTxBps), null],
             ] as const
-          ).map(([k, v]) => (
+          ).map(([k, v, sub]) => (
             <div key={k} className={styles.stat}>
               <span>{k}</span>
               <b>{up ? v : "—"}</b>
+              {up && sub && <em>{sub}</em>}
             </div>
           ))}
         </div>

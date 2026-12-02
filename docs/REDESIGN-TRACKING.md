@@ -324,6 +324,18 @@ Calendar, energy comparison, volume and infrastructure charts:
 - **Infrastructure app**: one chart per metric (CPU, RAM, temperature, network ↓, network ↑) with current value,
   min/avg/max, y-axis scale and time axis, tap/drag readout, and a 1 h / 6 h / 24 h range.
 
+Follow-up:
+- Tapping the date or the next-appointment card in the clock card opens the Calendar. The next appointment is a small
+  card in its calendar's colour: "in 25 min · 09:00", "Now · until 10:30" or "Tomorrow · 09:00", and "+N more" today.
+- ISO week numbers are back (month view column, week view corner).
+- Energy %: last month's missing days (history before Home Assistant had statistics) are filled from last month's
+  total (exact in sum, approximate per day); the tooltip shows "≈" then. Before, a missing day hid the figure.
+- Seeking keeps the bar at the new position (advancing while playing) until the player confirms, instead of jumping
+  back to the old position for a moment; seeks are never dropped while another command is in flight.
+- RAM, swap and disk also in GB ("3.1 / 7.7 GB") in the Infrastructure app and the dashboard tiles (rows: tooltip).
+  Sent by agent 4 (memUsed/memTotal/swapUsed/swapTotal/diskUsed/diskTotal), node_exporter and this server; older
+  agents still show percentages only until updated (`docker pull` + run again).
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

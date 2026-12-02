@@ -1,4 +1,4 @@
-import type { DeviceStatus } from "@chrono-desk/shared";
+import type { ByteUse, DeviceStatus } from "@chrono-desk/shared";
 
 /**
  * One reading from a metrics provider. Counters (CPU times, network bytes) are turned into rates by comparing two
@@ -16,6 +16,8 @@ export interface Sample {
   uptimeSec: number | null;
   rxBytes: number | null;
   txBytes: number | null;
+  /** Absolute use in bytes, when the provider reports it. */
+  bytes: { mem: ByteUse | null; swap: ByteUse | null; disk: ByteUse | null };
 }
 
 export const emptySample = (at: number): Sample => ({
@@ -30,7 +32,12 @@ export const emptySample = (at: number): Sample => ({
   uptimeSec: null,
   rxBytes: null,
   txBytes: null,
+  bytes: { mem: null, swap: null, disk: null },
 });
+
+/** A used/total pair, or null unless both are sane byte counts. */
+export const byteUse = (used: unknown, total: unknown): ByteUse | null =>
+  typeof used === "number" && typeof total === "number" && Number.isFinite(used) && Number.isFinite(total) && total > 0 && used >= 0 ? { used: Math.min(used, total), total } : null;
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const pct = (v: unknown): number | null => {
@@ -53,6 +60,7 @@ export function parseAgent(j: any, at: number): Sample {
     uptimeSec: num(j.uptimeSec),
     rxBytes: num(j.rxBytes),
     txBytes: num(j.txBytes),
+    bytes: { mem: byteUse(j.memUsed, j.memTotal), swap: byteUse(j.swapUsed, j.swapTotal), disk: byteUse(j.diskUsed, j.diskTotal) },
   };
 }
 
@@ -120,6 +128,11 @@ export function parsePrometheus(text: string, at: number): Sample {
     uptimeSec: g.node_time_seconds != null && g.node_boot_time_seconds != null ? g.node_time_seconds - g.node_boot_time_seconds : null,
     rxBytes: netSeen ? rx : null,
     txBytes: netSeen ? tx : null,
+    bytes: {
+      mem: memTotal != null && memAvail != null ? byteUse(memTotal - memAvail, memTotal) : null,
+      swap: swapTotal && swapFree != null ? byteUse(swapTotal - swapFree, swapTotal) : null,
+      disk: fsSize != null && fsAvail != null ? byteUse(fsSize - fsAvail, fsSize) : null,
+    },
   };
 }
 

@@ -38,3 +38,12 @@ export function moneyText(v: number | null, currency: string, lang: Lang): strin
 
 export const kwhText = (v: number | null) => (v == null ? "—" : `${v >= 100 ? Math.round(v) : v.toFixed(1)} kWh`);
 export const wattText = (v: number | null) => (v == null ? "—" : v >= 10_000 ? `${(v / 1000).toFixed(1)} kW` : `${Math.round(v)} W`);
+
+/** 3.4e9 of 8e9 bytes -> "3.2 / 7.5 GB" (binary units, like `free -h`); MB below 1 GB. */
+export function bytesText(b: { used: number; total: number } | null | undefined): string | null {
+  if (!b) return null;
+  const GB = 1024 ** 3;
+  const big = b.total >= GB;
+  const f = (v: number) => (big ? (v / GB >= 100 ? Math.round(v / GB).toString() : (v / GB).toFixed(1)) : Math.round(v / 1024 ** 2).toString());
+  return `${f(b.used)} / ${f(b.total)} ${big ? "GB" : "MB"}`;
+}

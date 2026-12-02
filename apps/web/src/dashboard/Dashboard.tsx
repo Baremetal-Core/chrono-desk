@@ -71,7 +71,7 @@ function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; wi
       <header className={styles.cardHead}>
         <span className={styles.cardTitle}>
           {def.titleIcon && <def.Icon size={22} strokeWidth={1.8} />}
-          <span className={styles.titleText}>{state.status === "ready" && def.Title ? <def.Title data={state.data} mock={mock} options={widget.options} /> : t(def.nameKey)}</span>
+          <span className={styles.titleText}>{state.status === "ready" && def.Title ? <def.Title data={state.data} mock={mock} options={widget.options} onOpen={onOpen} /> : t(def.nameKey)}</span>
         </span>
         {state.status === "ready" && state.stale && (
           <span className={styles.stale}>
@@ -81,7 +81,7 @@ function WidgetCard({ def, widget, mock, onOpen }: { def: WidgetDef<unknown>; wi
         )}
         {state.status === "ready" && def.Badge && (
           <span className={styles.badge}>
-            <def.Badge data={state.data} mock={mock} options={widget.options} />
+            <def.Badge data={state.data} mock={mock} options={widget.options} onOpen={onOpen} />
           </span>
         )}
       </header>

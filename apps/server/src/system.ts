@@ -62,6 +62,14 @@ export function memAvailable(meminfo: string): number | null {
   return m ? Number(m[1]) * 1024 : null;
 }
 
+/** Swap total and used bytes from /proc/meminfo. */
+export function swapOf(meminfo: string): { total: number; used: number } | null {
+  const kb = (k: string) => Number(new RegExp(`^${k}:\\s+(\\d+)\\s+kB`, "m").exec(meminfo)?.[1] ?? NaN) * 1024;
+  const total = kb("SwapTotal");
+  const free = kb("SwapFree");
+  return Number.isFinite(total) && Number.isFinite(free) ? { total, used: Math.max(0, total - free) } : null;
+}
+
 export async function getSystemStatus(dataDir: string): Promise<SystemStatus> {
   let diskTotal: number | null = null;
   let diskUsed: number | null = null;
@@ -74,7 +82,9 @@ export async function getSystemStatus(dataDir: string): Promise<SystemStatus> {
   }
   const [a = 0, b = 0, c = 0] = os.loadavg();
   const memTotal = os.totalmem();
-  const available = await readFile("/proc/meminfo", "utf8").then(memAvailable, () => null);
+  const meminfo = await readFile("/proc/meminfo", "utf8").catch(() => "");
+  const available = memAvailable(meminfo);
+  const swap = swapOf(meminfo);
   return {
     hostname: os.hostname(),
     uptimeSec: Math.round(os.uptime()),
@@ -85,6 +95,8 @@ export async function getSystemStatus(dataDir: string): Promise<SystemStatus> {
     cpuPercent: await cpuUsage(),
     diskTotal,
     diskUsed,
+    swapTotal: swap?.total ?? null,
+    swapUsed: swap?.used ?? null,
     nodeVersion: process.version,
     appVersion: APP_VERSION,
   };

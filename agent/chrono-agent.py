@@ -3,7 +3,8 @@
 docs/AGENT-RUNBOOK.md (scripts/agent-token.sh prints the complete `docker run` command).
 
 The agent connects out to Chrono Desk every ~15 s and posts
-  {"cpu", "mem", "swap", "disk", "tempC", "load", "uptimeSec", "rxBytes", "txBytes"}
+  {"cpu", "mem", "swap", "disk", "tempC", "load", "uptimeSec", "rxBytes", "txBytes",
+   "memUsed", "memTotal", "swapUsed", "swapTotal", "diskUsed", "diskTotal"}   (percentages, °C, bytes)
 to <server>/api/infra/agent/report with "Authorization: Bearer <token>"; nothing has to reach the machine. Values the
 machine does not expose are null.
 
@@ -42,7 +43,7 @@ TOKEN = load_token()
 DISK = os.environ.get("CHRONO_AGENT_DISK", "/")
 PROC = os.environ.get("CHRONO_AGENT_HOST_PROC", "/proc").rstrip("/")
 SYS = os.environ.get("CHRONO_AGENT_HOST_SYS", "/sys").rstrip("/")
-VERSION = "3"
+VERSION = "4"
 _cpu_prev = None
 
 
@@ -118,11 +119,23 @@ def metrics():
     with open(PROC + "/uptime") as f:
         uptime = float(f.read().split()[0])
     rx, tx = network()
+    mem_total = m.get("MemTotal", 0)
+    mem_used = mem_total - m.get("MemAvailable", m.get("MemFree", 0))
+    swap_total = m.get("SwapTotal", 0)
+    swap_used = swap_total - m.get("SwapFree", 0)
+    disk_total = st.f_blocks * st.f_frsize
+    disk_used = (st.f_blocks - st.f_bavail) * st.f_frsize
     return {
         "cpu": cpu_percent(),
-        "mem": pct(m.get("MemTotal", 0) - m.get("MemAvailable", m.get("MemFree", 0)), m.get("MemTotal", 0)),
-        "swap": pct(m.get("SwapTotal", 0) - m.get("SwapFree", 0), m.get("SwapTotal", 0)),
-        "disk": pct((st.f_blocks - st.f_bavail) * st.f_frsize, st.f_blocks * st.f_frsize),
+        "mem": pct(mem_used, mem_total),
+        "swap": pct(swap_used, swap_total),
+        "disk": pct(disk_used, disk_total),
+        "memUsed": mem_used,
+        "memTotal": mem_total,
+        "swapUsed": swap_used,
+        "swapTotal": swap_total,
+        "diskUsed": disk_used,
+        "diskTotal": disk_total,
         "tempC": temperature(),
         "load": load1(),
         "uptimeSec": int(uptime),

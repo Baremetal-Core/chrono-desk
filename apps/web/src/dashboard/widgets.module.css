@@ -110,32 +110,76 @@
   color: var(--md-text-3);
 }
 
-/* Next event or holiday, in the clock card header. */
-.next {
+/* Next appointment (or holiday) in the clock card header: a small card, coloured by its calendar. */
+.nextCard {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  align-items: stretch;
+  gap: 12px;
   min-width: 0;
   max-width: 100%;
-  font-size: 15px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 14px;
+  text-align: left;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--md-text-2);
+  color: var(--md-text);
+  background: color-mix(in srgb, var(--c) 16%, color-mix(in srgb, var(--md-text) 5%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent);
+  cursor: pointer;
 }
-.next svg {
+.nextCard:active {
+  transform: scale(0.98);
+}
+.nextBar {
   flex: none;
+  width: 5px;
+  border-radius: 3px;
+  background: var(--c);
+}
+.nextIcon {
+  flex: none;
+  align-self: center;
+  color: var(--c);
+}
+.nextBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.nextWhen {
+  font-size: clamp(13px, 0.9vw, 15px);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--c) 70%, var(--md-text));
+  white-space: nowrap;
+}
+.nextCard[data-soon="true"] .nextWhen,
+.nextCard[data-now="true"] .nextWhen {
   color: var(--md-warm);
 }
 .nextTitle {
   min-width: 0;
+  max-width: 340px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-size: clamp(15px, 1.1vw, 19px);
+  font-weight: 600;
   color: var(--md-text);
 }
-.nextWhen {
+.nextMore {
   flex: none;
-  color: var(--md-text-3);
+  align-self: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--md-text-2);
+  background: color-mix(in srgb, var(--md-text) 10%, transparent);
+}
+.date {
+  cursor: pointer;
 }
 
 /* ---------- Weather ---------- */
@@ -843,7 +887,7 @@
 .itBar {
   white-space: nowrap;
   display: grid;
-  grid-template-columns: 3.4em minmax(0, 1fr) 3em;
+  grid-template-columns: 3.4em minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   font-size: clamp(14px, 1vw, 17px);
@@ -853,7 +897,15 @@
   height: 7px;
   border-radius: 4px;
 }
+.itBytes {
+  margin-right: 10px;
+  font-size: 0.88em;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--md-text-3);
+}
 .itBar b {
+  min-width: 3em;
   text-align: right;
   font-weight: 600;
   color: var(--md-text);

@@ -109,7 +109,7 @@ export function EnergyView({ data, options }: WidgetViewProps<EnergyPayload>) {
           tone="var(--md-energy, #b9a4f0)"
           sub={
             delta != null && (
-              <em className={s.delta} data-up={delta > 0} title={t("energyVsLastMonth", { kwh: kwhText(ref!) })}>
+              <em className={s.delta} data-up={delta > 0} title={t("energyVsLastMonth", { kwh: `${data.lastMonthToDateEstimated ? "≈ " : ""}${kwhText(ref!)}` })}>
                 {delta > 0 ? "↑" : "↓"} {Math.abs(delta)}%
               </em>
             )

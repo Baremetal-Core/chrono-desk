@@ -41,7 +41,7 @@ import type { FaceId } from "../settings/device";
 import { lunarInfo } from "../core/lunarText";
 import { addDays, type YMD } from "../core/calendarPlan";
 import { nextHoliday, upcoming, whenOf, ymdKey } from "../core/events";
-import { whenText } from "../core/eventText";
+import { clockText, whenText } from "../core/eventText";
 import { gmtOffset, partsIn, zoneLabel } from "../core/time";
 import { aqiColor, describeWeather, iconFor, type IconKind } from "../core/wmo";
 import { localeOf, useT, type Key } from "../i18n";
@@ -51,12 +51,14 @@ import { useWeather } from "../settings/useWeather";
 import { useCalendarEvents } from "../settings/useCalendar";
 import { useEnergy } from "../settings/useEnergy";
 import { useArtAccent, useMediaCommand, usePosition } from "../settings/useMedia";
-import { durationText, kwhText, moneyText, rateText, wattText } from "../core/units";
+import { bytesText, durationText, kwhText, moneyText, rateText, wattText } from "../core/units";
 import { mockEvents, mockHome, mockMedia, mockPurifier, mockServers, mockWeather, type MediaInfo } from "./mock";
 import { haTiles, minutesSince, type DeviceStatus, type HomeTile, type InfraDevice, type MockScenario, type WidgetState } from "./model";
 import { useTileLabels } from "./labels";
 import { tileIcon } from "../ui/haIcons";
 import { useAuth } from "../settings/auth";
+import { useShared } from "../settings/shared";
+import { calendarColor } from "../core/calendarLayout";
 import { useLive } from "../settings/live";
 import { useHaCommands } from "../settings/useHaCommands";
 import { HomeTiles, isHomeTile } from "./HomeTiles";
@@ -110,13 +112,21 @@ const defineWidget = <T,>(d: WidgetDef<T>) => d as unknown as WidgetDef<unknown>
 
 /** "MONDAY, NOVEMBER 30" in the display language and time zone. */
 /** The date as a small calendar page (month strip and day number) beside the weekday and month. */
-function ClockTitle() {
+function ClockTitle({ onOpen }: WidgetViewProps<null>) {
   const c = useClockMinute();
   const loc = localeOf(c.lang);
   const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(loc, { ...o, timeZone: c.tz }).format(c.ms);
   const weekday = f({ weekday: "long" });
   return (
-    <span className={s.date}>
+    <span
+      className={s.date}
+      role="button"
+      tabIndex={0}
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen?.("calendar");
+      }}
+    >
       <span className={s.datePage} aria-hidden>
         <i>{c.lang === "vi" ? `TH${f({ month: "numeric" })}` : f({ month: "short" })}</i>
         <b>{f({ day: "numeric" })}</b>
@@ -130,10 +140,19 @@ function ClockTitle() {
 }
 
 /** The next calendar event, or else the next holiday: something useful even without Home Assistant. */
-function NextUp({ mock }: WidgetViewProps<null>) {
+/** "in 25 min" / "in 2 h 10 min" for an event starting within 3 hours, else null. */
+function soonText(start: number, now: number, t: ReturnType<typeof useT>): string | null {
+  const mins = Math.ceil((start - now) / 60_000);
+  if (mins <= 0 || mins > 180) return null;
+  return mins < 60 ? t("inMinutes", { n: mins }) : mins % 60 ? t("inHoursMinutes", { h: Math.floor(mins / 60), m: mins % 60 }) : t("inHours", { n: mins / 60 });
+}
+
+/** The next appointment (or holiday) as a small card in the clock card's header; tapping it opens the calendar. */
+function NextUp({ mock, onOpen }: WidgetViewProps<null>) {
   const c = useClockMinute();
   const eff = useEffective();
   const t = useT();
+  const order = useShared().config.calendar.entities;
   const date: YMD = {
     year: c.parts.year,
     month: c.parts.month,
@@ -144,23 +163,40 @@ function NextUp({ mock }: WidgetViewProps<null>) {
   const { payload } = useCalendarEvents(range.from, range.to, "upcoming", !mock);
   const holiday = useMemo(() => nextHoliday(date, 45), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const events = mock ? mockEvents(c.ms, mock, c.lang) : (payload?.events ?? []);
-  const next = upcoming(events, c.ms, c.tz, 1)[0];
+  const [next, ...later] = upcoming(events, c.ms, c.tz, 8);
+  const open = (e: SyntheticEvent) => {
+    e.stopPropagation();
+    onOpen?.("calendar");
+  };
   if (next) {
+    const when = whenOf(next, c.ms, c.tz);
+    const soon = when.kind === "day" && when.time != null ? soonText(when.time, c.ms, t) : null;
+    const label = soon && when.kind === "day" && when.time != null ? `${soon} · ${clockText(when.time, c.tz, c.format)}` : whenText(when, c.tz, c.format, t);
+    const moreToday = later.filter((e) => {
+      const w = whenOf(e, c.ms, c.tz);
+      return w.kind === "now" || w.offset === 0;
+    }).length;
     return (
-      <span className={s.next}>
-        <CalendarClock size={16} />
-        <span className={s.nextTitle}>{next.title}</span>
-        <span className={s.nextWhen}>{whenText(whenOf(next, c.ms, c.tz), c.tz, c.format, t)}</span>
-      </span>
+      <button className={s.nextCard} data-now={when.kind === "now"} data-soon={!!soon} style={{ "--c": calendarColor(next.calendarId, order) } as CSSProperties} onClick={open} aria-label={`${t("appCalendar")}: ${next.title}, ${label}`}>
+        <i className={s.nextBar} />
+        <span className={s.nextBody}>
+          <span className={s.nextWhen}>{label}</span>
+          <b className={s.nextTitle}>{next.title}</b>
+        </span>
+        {moreToday > 0 && <em className={s.nextMore}>{t("calMore", { n: moreToday })}</em>}
+      </button>
     );
   }
   if (!holiday || !eff.showHolidays) return null;
   const name = holiday.holiday ? (c.lang === "vi" ? holiday.holiday.vi : holiday.holiday.en) : t("tetName");
   return (
-    <span className={s.next}>
-      <PartyPopper size={16} />
-      <span className={s.nextTitle}>{t("holidayIn", { name, n: holiday.inDays })}</span>
-    </span>
+    <button className={s.nextCard} style={{ "--c": "var(--md-warm)" } as CSSProperties} onClick={open}>
+      <PartyPopper size={20} className={s.nextIcon} />
+      <span className={s.nextBody}>
+        <span className={s.nextWhen}>{t("holidayInDays", { n: holiday.inDays })}</span>
+        <b className={s.nextTitle}>{name}</b>
+      </span>
+    </button>
   );
 }
 
@@ -469,7 +505,7 @@ function LiveTrack({ m, children }: { m: MediaState; children: (t: Track) => Rea
           if (action === "toggle" && !busyRef.current) setPlaying(!playing);
           cmd({ sourceId: m.id, action });
         },
-        onSeek: (value) => cmd({ sourceId: m.id, action: "seek", value }),
+        onSeek: (value) => void send({ sourceId: m.id, action: "seek", value }),
         onVolume: (value) => send({ sourceId: m.id, action: "volume", value }),
       })}
     </>
@@ -561,7 +597,7 @@ function MediaCard({ tr, control, busy, onCmd, onSeek }: Track) {
           {tr.subtitle && <div className={s.artist}>{tr.subtitle}</div>}
           <div className={s.source}>{tr.source}</div>
         </div>
-        {tr.pos != null && tr.dur ? <SeekBar pos={tr.pos} dur={tr.dur} onSeek={control && tr.can.seek ? onSeek : null} /> : null}
+        {tr.pos != null && tr.dur ? <SeekBar pos={tr.pos} dur={tr.dur} playing={tr.playing} onSeek={control && tr.can.seek ? onSeek : null} /> : null}
         {control && (
           // Only the buttons themselves keep taps from opening the player; the rest of the card opens it.
           <div className={s.controls}>
@@ -673,24 +709,19 @@ function InfraTiles({ data }: { data: InfraDevice[] }) {
                   <div className={s.itBars}>
                     {(
                       [
-                        [t("cpuShort"), d.cpu],
-                        [t("ramShort"), d.mem],
-                        [t("diskShort"), d.disk],
+                        [t("cpuShort"), d.cpu, null],
+                        [t("ramShort"), d.mem, d.bytes?.mem],
+                        ...(d.bytes?.swap ? ([[t("swap"), d.swap, d.bytes.swap]] as const) : []),
+                        [t("diskShort"), d.disk, d.bytes?.disk],
                       ] as const
-                    ).map(([label, v]) => (
+                    ).map(([label, v, b]) => (
                       <div key={label} className={s.itBar}>
                         <span>{label}</span>
-                        <div className={s.mini}>
-                          {v != null && (
-                            <i
-                              className={v >= 90 ? s.hot : v >= 75 ? s.warm : ""}
-                              style={{
-                                width: `${Math.max(2, Math.min(100, v))}%`,
-                              }}
-                            />
-                          )}
-                        </div>
-                        <b>{v == null ? "—" : `${Math.round(v)}%`}</b>
+                        <div className={s.mini}>{v != null && <i className={v >= 90 ? s.hot : v >= 75 ? s.warm : ""} style={{ width: `${Math.max(2, Math.min(100, v))}%` }} />}</div>
+                        <b>
+                          {b && <em className={s.itBytes}>{bytesText(b)}</em>}
+                          {v == null ? "—" : `${Math.round(v)}%`}
+                        </b>
                       </div>
                     ))}
                   </div>
@@ -747,12 +778,12 @@ function InfraTable({ data }: { data: InfraDevice[] }) {
               <>
                 {(
                   [
-                    [t("cpuShort"), d.cpu],
-                    [t("ramShort"), d.mem],
-                    [t("diskShort"), d.disk],
+                    [t("cpuShort"), d.cpu, null],
+                    [t("ramShort"), d.mem, d.bytes?.mem],
+                    [t("diskShort"), d.disk, d.bytes?.disk],
                   ] as const
-                ).map(([label, v]) => (
-                  <div key={label} className={`${s.itBar} ${s.itCell}`}>
+                ).map(([label, v, b]) => (
+                  <div key={label} className={`${s.itBar} ${s.itCell}`} title={bytesText(b) ?? undefined}>
                     <span>{label}</span>
                     <b>{v == null ? "—" : `${Math.round(v)}%`}</b>
                     <div className={s.mini}>{v != null && <i className={v >= 90 ? s.hot : v >= 75 ? s.warm : ""} style={{ width: `${Math.max(2, Math.min(100, v))}%` }} />}</div>

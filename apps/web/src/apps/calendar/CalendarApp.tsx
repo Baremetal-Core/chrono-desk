@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, MapPin, RefreshCw } from "lucide-react";
 import type { CalendarEvent } from "@chrono-desk/shared";
-import { addDays, addMonths, compareYMD, daysInMonth, sameYMD, weekdayOf, type YMD } from "../../core/calendarPlan";
+import { addDays, addMonths, compareYMD, daysInMonth, isoWeek, sameYMD, weekdayOf, type YMD } from "../../core/calendarPlan";
 import { calendarColor, layoutColumns } from "../../core/calendarLayout";
 import { eventSpan, eventsByDay, midnightIn, ymdKey } from "../../core/events";
 import { clockText, spanText } from "../../core/eventText";
@@ -218,6 +218,7 @@ function MonthView({
       }}
     >
       <div className={styles.monthHead}>
+        <span className={styles.wkHead}>{t("week")}</span>
         {HEAD.map((k, i) => (
           <span key={k} data-weekend={i >= 5}>
             {t(k)}
@@ -225,41 +226,47 @@ function MonthView({
         ))}
       </div>
       <div className={styles.monthGrid}>
-        {weeks.flat().map((d) => {
-          const key = ymdKey(d);
-          const list = byDay.get(key) ?? [];
-          const l = fromSolar(d.day, d.month, d.year);
-          const h = eff.showHolidays ? holidayOn(d.day, d.month, l) : null;
-          const outside = d.month !== anchor.month;
-          const isToday = sameYMD(d, today);
-          return (
-            <button key={key} className={styles.cell} data-outside={outside} data-sel={sameYMD(d, sel)} data-sunday={weekdayOf(d) === 0} onClick={() => onSelect(d)}>
-              <span className={styles.cellTop}>
-                <b className={styles.dayNum} data-today={isToday}>
-                  {d.day === 1 && !isToday ? `${d.day}/${d.month}` : d.day}
-                </b>
-                {eff.showLunar && (
-                  <span className={styles.lunar} data-first={l.day === 1}>
-                    {l.day === 1 ? `${l.day}/${l.month}` : l.day}
-                  </span>
-                )}
-              </span>
-              {h && <span className={styles.holiday}>{c.lang === "vi" ? h.vi : h.en}</span>}
-              <span className={styles.chips}>
-                {list.slice(0, maxChips).map((e) => (
-                  <Chip key={e.id} e={e} tz={c.tz} format={c.format} />
-                ))}
-                {list.length > maxChips && <span className={styles.more}>{t("calMore", { n: list.length - maxChips })}</span>}
-              </span>
-            </button>
-          );
-        })}
+        {weeks.flatMap((row) => [
+          <span key={`w${ymdKey(row[0]!)}`} className={styles.wkNo}>
+            {isoWeek(row[3]!)}
+          </span>,
+          ...row.map((d) => {
+            const key = ymdKey(d);
+            const list = byDay.get(key) ?? [];
+            const l = fromSolar(d.day, d.month, d.year);
+            const h = eff.showHolidays ? holidayOn(d.day, d.month, l) : null;
+            const outside = d.month !== anchor.month;
+            const isToday = sameYMD(d, today);
+            return (
+              <button key={key} className={styles.cell} data-outside={outside} data-sel={sameYMD(d, sel)} data-sunday={weekdayOf(d) === 0} onClick={() => onSelect(d)}>
+                <span className={styles.cellTop}>
+                  <b className={styles.dayNum} data-today={isToday}>
+                    {d.day === 1 && !isToday ? `${d.day}/${d.month}` : d.day}
+                  </b>
+                  {eff.showLunar && (
+                    <span className={styles.lunar} data-first={l.day === 1}>
+                      {l.day === 1 ? `${l.day}/${l.month}` : l.day}
+                    </span>
+                  )}
+                </span>
+                {h && <span className={styles.holiday}>{c.lang === "vi" ? h.vi : h.en}</span>}
+                <span className={styles.chips}>
+                  {list.slice(0, maxChips).map((e) => (
+                    <Chip key={e.id} e={e} tz={c.tz} format={c.format} />
+                  ))}
+                  {list.length > maxChips && <span className={styles.more}>{t("calMore", { n: list.length - maxChips })}</span>}
+                </span>
+              </button>
+            );
+          }),
+        ])}
       </div>
     </div>
   );
 }
 
 function WeekView({ from, today, byDay, sel, onSelect }: { from: YMD; today: YMD; byDay: Map<string, CalendarEvent[]>; sel: YMD; onSelect: (d: YMD) => void }) {
+  const t = useT();
   const colorOf = useContext(ColorOf);
   const c = useClockMinute();
   const days = Array.from({ length: 7 }, (_, i) => addDays(from, i));
@@ -276,7 +283,7 @@ function WeekView({ from, today, byDay, sel, onSelect }: { from: YMD; today: YMD
   return (
     <div className={styles.week}>
       <div className={styles.weekHead}>
-        <span />
+        <span className={styles.weekNo}>{t("weekShort", { n: isoWeek(addDays(from, 3)) })}</span>
         {days.map((d) => (
           <button key={ymdKey(d)} className={styles.weekDay} data-today={sameYMD(d, today)} data-sel={sameYMD(d, sel)} onClick={() => onSelect(d)}>
             <span>{fmtDay(d)}</span>

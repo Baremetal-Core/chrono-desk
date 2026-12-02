@@ -10,16 +10,31 @@ const mmss = (sec: number) => `${Math.floor(sec / 60)}:${pad2(Math.floor(sec % 6
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
-/** Progress bar that can be dragged or tapped to seek (when the source supports it). */
-export function SeekBar({ pos, dur, onSeek }: { pos: number; dur: number; onSeek: ((sec: number) => void) | null }) {
+/**
+ * Progress bar that can be dragged or tapped to seek (when the source supports it). After a seek the bar stays at
+ * the new position (moving on while playing) until the player reports it, instead of jumping back to the old one
+ * for the second or two the player needs to confirm.
+ */
+export function SeekBar({ pos, dur, playing = true, onSeek }: { pos: number; dur: number; playing?: boolean; onSeek: ((sec: number) => void) | null }) {
   const t = useT();
   const bar = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<number | null>(null);
+  const [pending, setPending] = useState<{ sec: number; at: number } | null>(null);
+  const [, tick] = useState(0);
+  const expected = pending ? Math.min(dur, pending.sec + (playing ? (performance.now() - pending.at) / 1000 : 0)) : null;
+  useEffect(() => {
+    if (!pending) return;
+    if (expected != null && Math.abs(pos - expected) < 2.5) return setPending(null);
+    const left = 5000 - (performance.now() - pending.at);
+    if (left <= 0) return setPending(null);
+    const timer = setTimeout(() => tick((n) => n + 1), Math.min(left, 500));
+    return () => clearTimeout(timer);
+  });
   const frac = (e: RPointerEvent) => {
     const r = bar.current!.getBoundingClientRect();
     return clamp01((e.clientX - r.left) / r.width);
   };
-  const shown = draft != null ? draft * dur : pos;
+  const shown = draft != null ? draft * dur : (expected ?? pos);
   return (
     <div className={s.seekBlock}>
       <div
@@ -43,7 +58,9 @@ export function SeekBar({ pos, dur, onSeek }: { pos: number; dur: number; onSeek
         onPointerUp={(e) => {
           if (draft == null || !onSeek) return;
           e.stopPropagation();
-          onSeek(Math.round(frac(e) * dur));
+          const sec = Math.round(frac(e) * dur);
+          setPending({ sec, at: performance.now() });
+          onSeek(sec);
           setDraft(null);
         }}
         onPointerCancel={() => setDraft(null)}
@@ -169,7 +186,7 @@ export function MediaPlayerSheet({ tr, control, busy, onCmd, onSeek, onVolume, o
         </div>
         {tr.pos != null && tr.dur ? (
           <div className={s.playerSeek}>
-            <SeekBar pos={tr.pos} dur={tr.dur} onSeek={control && tr.can.seek ? onSeek : null} />
+            <SeekBar pos={tr.pos} dur={tr.dur} playing={tr.playing} onSeek={control && tr.can.seek ? onSeek : null} />
           </div>
         ) : null}
         <div className={s.playerControls} data-dismiss>

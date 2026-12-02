@@ -360,11 +360,19 @@ export interface SystemStatus {
   memUsed: number;
   diskTotal: number | null;
   diskUsed: number | null;
+  /** Swap in bytes (0 total: no swap); null when unknown. */
+  swapTotal?: number | null;
+  swapUsed?: number | null;
   nodeVersion: string;
   appVersion: string;
 }
 
 export type DeviceStatus = "online" | "degraded" | "sleeping" | "offline" | "unreachable" | "unknown";
+/** Used and total bytes. */
+export interface ByteUse {
+  used: number;
+  total: number;
+}
 
 /** Live view of a monitored machine. Metrics are null when the provider does not report them (never 0). */
 export interface InfraDeviceState {
@@ -384,6 +392,8 @@ export interface InfraDeviceState {
   uptimeSec: number | null;
   netRxBps: number | null;
   netTxBps: number | null;
+  /** Absolute memory, swap and disk use, when the provider reports bytes (older agents send only percentages). */
+  bytes?: { mem: ByteUse | null; swap: ByteUse | null; disk: ByteUse | null };
   /** Last time any check succeeded / metrics were read. */
   lastSeen: number | null;
   checkedAt: number | null;
@@ -419,6 +429,8 @@ export interface EnergyPayload {
   lastMonthCost?: number | null;
   /** Last month up to the same day and time of day (for a fair "vs last month"); null when days are missing. */
   lastMonthToDateKwh?: number | null;
+  /** Some of last month's days were missing and filled from its total (exact in sum, approximate per day). */
+  lastMonthToDateEstimated?: boolean;
   acTodayKwh?: number | null;
   acMonthKwh?: number | null;
   /** Daily house and AC consumption sampled by the server from the sensors above (oldest first). */

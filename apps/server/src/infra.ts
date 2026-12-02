@@ -4,7 +4,7 @@ import type { InfraDeviceConfig, InfraDeviceState, InfraHistory, SystemStatus } 
 import type { ConfigStore, SecretStore } from "./config.js";
 import type { HaService } from "./ha.js";
 import { readFile } from "node:fs/promises";
-import { deriveStatus, emptySample, magicPacket, parseAgent, parseNetDev, parsePrometheus, rates, type CheckResult, type Sample } from "./metrics.js";
+import { byteUse, deriveStatus, emptySample, magicPacket, parseAgent, parseNetDev, parsePrometheus, rates, type CheckResult, type Sample } from "./metrics.js";
 
 const POLL_MS = 30_000;
 const CHECK_TIMEOUT_MS = 3500;
@@ -180,6 +180,11 @@ export class InfraService {
         uptimeSec: s.uptimeSec,
         rxBytes: net?.rx ?? null,
         txBytes: net?.tx ?? null,
+        bytes: {
+          mem: byteUse(s.memUsed, s.memTotal),
+          swap: s.swapTotal ? byteUse(s.swapUsed, s.swapTotal) : null,
+          disk: byteUse(s.diskUsed, s.diskTotal),
+        },
       };
       this.record({ id: HOST_ID, name: s.hostname, note: "Chrono Desk", kind: "pi" }, sample, { tcp: null, http: null, metrics: true, power: null }, null, null);
     } catch (err) {
@@ -297,6 +302,7 @@ export class InfraService {
       uptimeSec: sample.uptimeSec,
       netRxBps: r.rxBps,
       netTxBps: r.txBps,
+      bytes: sample.bytes,
       lastSeen: up ? t : (before?.lastSeen ?? null),
       checkedAt: t,
       wakingUntil: up ? null : wakingUntil,

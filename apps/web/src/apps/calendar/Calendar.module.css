@@ -136,7 +136,7 @@
 }
 .monthHead {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: 52px repeat(7, minmax(0, 1fr));
   border-bottom: 1px solid var(--cal-line);
 }
 .monthHead span {
@@ -152,7 +152,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: 52px repeat(7, minmax(0, 1fr));
   grid-template-rows: repeat(var(--weeks), minmax(0, 1fr));
 }
 .cell {
@@ -168,8 +168,30 @@
   border-bottom: 1px solid var(--cal-line);
   overflow: hidden;
 }
-.cell:nth-child(7n) {
+.cell:nth-child(8n) {
   border-right: 0;
+}
+/* ISO week numbers (Monday-first weeks), like the old calendar. */
+.wkHead,
+.wkNo {
+  font-size: 14px !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  color: #7c8086 !important;
+  text-align: center;
+}
+.wkNo {
+  padding-top: 14px;
+  font-weight: 600;
+  border-right: 1px solid var(--cal-line);
+  border-bottom: 1px solid var(--cal-line);
+}
+.weekNo {
+  align-self: center;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: #9aa0a6;
 }
 .cell[data-outside="true"] {
   background: rgba(0, 0, 0, 0.18);

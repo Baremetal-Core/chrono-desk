@@ -136,6 +136,13 @@
   font-weight: 600;
   white-space: nowrap;
 }
+.stat em {
+  font-size: 18px;
+  font-style: normal;
+  color: var(--md-text-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .detail h3 {
   margin: 26px 0 12px;
   font-size: 22px;

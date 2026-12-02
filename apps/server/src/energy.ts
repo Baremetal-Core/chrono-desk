@@ -69,24 +69,33 @@ export function bucketStatistics(rows: unknown, key: (ms: number) => string): Ma
 /** Instant of local midnight of the day containing `ms` in `tz`. */
 /**
  * Last month's consumption up to the same point: days 1 … d−1 in full plus the elapsed share of day d (d = today's
- * day of the month). If last month is shorter than d, all of it. Null when a needed day is missing, so the
- * comparison is never made against a partial figure.
+ * day of the month); all of last month if it is shorter than d. Days missing from the history are filled from
+ * last month's total when it is known (total − recorded days, spread evenly over the missing ones: exact in sum,
+ * approximate per day) and the result is then marked estimated. Null when that is not possible either.
  */
-export function lastMonthToDate(kwhOf: (day: string) => number | null | undefined, now: number, tz: string): number | null {
+export function lastMonthToDate(kwhOf: (day: string) => number | null | undefined, now: number, tz: string, lastMonthTotal?: number | null): { kwh: number; estimated: boolean } | null {
   const today = dayKey(now, tz);
   const [y, m, d] = today.split("-").map(Number) as [number, number, number];
-  const first = new Date(Date.UTC(y, m - 2, 1));
-  const ym = first.toISOString().slice(0, 7);
+  const ym = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
   const len = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
-  const midnight = localMidnight(now, tz);
-  const share = Math.min(1, Math.max(0, (now - midnight) / 86_400_000));
-  let sum = 0;
-  for (let day = 1; day <= Math.min(d, len); day++) {
-    const v = kwhOf(`${ym}-${String(day).padStart(2, "0")}`);
-    if (v == null) return null;
-    sum += day < d ? v : v * share;
+  const share = Math.min(1, Math.max(0, (now - localMidnight(now, tz)) / 86_400_000));
+  const days = Array.from({ length: len }, (_, i) => kwhOf(`${ym}-${String(i + 1).padStart(2, "0")}`));
+  const missing = days.filter((v) => v == null).length;
+  let fill = 0;
+  if (missing) {
+    if (lastMonthTotal == null) return null;
+    const rest = lastMonthTotal - days.reduce<number>((a, v) => a + (v ?? 0), 0);
+    if (rest < 0) return null;
+    fill = rest / missing;
   }
-  return Math.round(sum * 100) / 100;
+  let sum = 0;
+  let estimated = false;
+  for (let day = 1; day <= Math.min(d, len); day++) {
+    const v = days[day - 1];
+    if (v == null) estimated = true;
+    sum += (v ?? fill) * (day < d ? 1 : share);
+  }
+  return { kwh: Math.round(sum * 100) / 100, estimated };
 }
 
 export function localMidnight(ms: number, tz: string): number {
@@ -293,7 +302,9 @@ export class EnergyService {
       const all = [...days].sort().map((day) => ({ day, totalKwh: local.get(day)?.totalKwh ?? r2(houseBy.get(day)), acKwh: local.get(day)?.acKwh ?? r2(acBy.get(day)) }));
       out.history = all.slice(-31);
       const totals = new Map(all.map((d) => [d.day, d.totalKwh]));
-      out.lastMonthToDateKwh = lastMonthToDate((day) => totals.get(day), t, tz);
+      const ref = lastMonthToDate((day) => totals.get(day), t, tz, out.lastMonthKwh);
+      out.lastMonthToDateKwh = ref?.kwh ?? null;
+      out.lastMonthToDateEstimated = ref?.estimated ?? false;
       // Hourly and monthly views: Home Assistant statistics, overridden by local samples where they exist.
       const merge = (stats: [Map<string, number> | null, Map<string, number> | null], local: { key: string; totalKwh: number | null; acKwh: number | null }[], n: number) => {
         const lm = new Map(local.map((x) => [x.key, x]));

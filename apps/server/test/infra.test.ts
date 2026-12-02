@@ -68,6 +68,10 @@ describe("metrics providers", () => {
   it("parses the agent and keeps missing values null", () => {
     const s = parseAgent({ cpu: 12.5, mem: 140, swap: null }, 5);
     expect(s).toMatchObject({ cpu: 12.5, mem: 100, swap: null, disk: null, tempC: null });
+    // Byte counts (agent 4+): sane pairs only; older agents simply have none.
+    const b = parseAgent({ mem: 40, memUsed: 3.2e9, memTotal: 8e9, swapUsed: 0, swapTotal: 0, diskUsed: 70e9, diskTotal: 64e9 }, 5).bytes;
+    expect(b).toEqual({ mem: { used: 3.2e9, total: 8e9 }, swap: null, disk: { used: 64e9, total: 64e9 } });
+    expect(s.bytes).toEqual({ mem: null, swap: null, disk: null });
     expect(() => parseAgent("nope", 5)).toThrow();
   });
 
@@ -109,12 +113,15 @@ describe("energy", () => {
     const tz = "Asia/Ho_Chi_Minh";
     const nov = (day: string) => (day.startsWith("2026-11-") ? 10 : undefined); // 10 kWh every November day
     // 2 Dec 06:00 local: 1 Nov in full + a quarter of 2 Nov.
-    expect(lastMonthToDate(nov, Date.parse("2026-12-02T06:00:00+07:00"), tz)).toBe(12.5);
+    expect(lastMonthToDate(nov, Date.parse("2026-12-02T06:00:00+07:00"), tz)).toEqual({ kwh: 12.5, estimated: false });
     // 31 Mar: February is shorter, so all of it.
     const feb = (day: string) => (day.startsWith("2026-02-") ? 2 : undefined);
-    expect(lastMonthToDate(feb, Date.parse("2026-03-31T12:00:00+07:00"), tz)).toBe(56);
-    // A missing day: no comparison rather than a wrong one.
-    expect(lastMonthToDate((d) => (d === "2026-11-01" ? null : 10), Date.parse("2026-12-02T06:00:00+07:00"), tz)).toBeNull();
+    expect(lastMonthToDate(feb, Date.parse("2026-03-31T12:00:00+07:00"), tz)).toEqual({ kwh: 56, estimated: false });
+    // History starting on 8 Nov: the missing days share what the month total leaves (300 − 23 × 10 = 70 → 10/day).
+    const from8 = (day: string) => (day >= "2026-11-08" && day <= "2026-11-30" ? 10 : undefined);
+    expect(lastMonthToDate(from8, Date.parse("2026-12-02T06:00:00+07:00"), tz, 300)).toEqual({ kwh: 12.5, estimated: true });
+    // Without the month total a missing day means no comparison rather than a wrong one.
+    expect(lastMonthToDate(from8, Date.parse("2026-12-02T06:00:00+07:00"), tz)).toBeNull();
   });
   it("estimates flat and tiered costs, including VAT and usage beyond the last block", () => {
     expect(energyCost(10, { ...base, tariff: "none" })).toBeNull();
