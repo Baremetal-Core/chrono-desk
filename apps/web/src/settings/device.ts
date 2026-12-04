@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 import type { ColorStyleKey } from "../core/palette";
 import type { DashboardWidget, SharedConfig } from "@chrono-desk/shared";
 
-export type FaceId = "flip" | "digital" | "analog" | "flipCalendar" | "sevenSeg" | "weatherBackdrop" | "nixie";
+export type FaceId = "flip" | "digital" | "analog" | "flipCalendar" | "sevenSeg" | "weatherBackdrop" | "nixie" | "board" | "words" | "scenic";
+export type ScenicTheme = "auto" | "aurora" | "sky" | "synthwave";
 export type ThemeId = "midnight" | "light" | "amoled" | "warm" | "auto";
 export type FaceChoice = FaceId | "mix";
 export type TransitionId = "slide" | "fade" | "zoom" | "flip" | "mix";
@@ -39,6 +40,8 @@ export interface DeviceSettings {
   showQuote: boolean;
   /** Give the dashboard cards a new gradient mix every this many minutes (0 = keep the layout's colours). */
   gradientCycleMin: number;
+  /** Scene behind the scenic face. */
+  scenicTheme: ScenicTheme;
   fullscreenOnTouch: boolean;
   // Per-device overrides of shared settings: "shared"/null means follow the server.
   showLunar: "shared" | "on" | "off";
@@ -86,6 +89,7 @@ export const DEVICE_DEFAULTS: DeviceSettings = {
   pixelShift: true,
   showQuote: true,
   gradientCycleMin: 0,
+  scenicTheme: "auto",
   fullscreenOnTouch: true,
   showLunar: "shared",
   showHolidays: "shared",

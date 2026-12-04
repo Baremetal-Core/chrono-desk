@@ -17,6 +17,9 @@ export const FACES: FaceDef[] = [
   { id: "weatherBackdrop", nameKey: "faceWeatherBackdrop", component: lazy(() => import("./weatherfx/WeatherBackdrop")) },
   { id: "analog", nameKey: "faceAnalog", component: lazy(() => import("./analog/Analog")) },
   { id: "nixie", nameKey: "faceNixie", component: lazy(() => import("./nixie/Nixie")) },
+  { id: "board", nameKey: "faceBoard", component: lazy(() => import("./board/Board")) },
+  { id: "words", nameKey: "faceWords", component: lazy(() => import("./words/Words")) },
+  { id: "scenic", nameKey: "faceScenic", component: lazy(() => import("./scenic/Scenic")) },
 ];
 
 export const faceById = (id: FaceId): FaceDef => FACES.find((f) => f.id === id) ?? FACES[0]!;

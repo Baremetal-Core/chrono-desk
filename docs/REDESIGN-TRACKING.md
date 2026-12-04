@@ -340,6 +340,17 @@ Follow-up:
   (local time, so daily turns at midnight), crossfading over 2 s (the gradient colours are registered CSS
   properties); the layout's saved colours stay unchanged. **Weather** can now be 3 columns wide.
 
+Issue cleanup (2026-12-04):
+- **New clock faces (#6):** *Departure board* (split-flap tiles that flap and ripple when a character changes: time,
+  date, lunar date, weather, next appointment), *Time in words* ("tám giờ / năm mươi sáu phút / sáng", English too;
+  spoken Vietnamese numbers: mốt, tư, lăm), *Scenic* (animated aurora, sky with the sun on its daily arc and drifting
+  clouds, or synthwave; Auto = sky by day, synthwave in the evening, aurora at night). All in Mix; the dashboard's
+  compact clock maps them to flip/digital.
+- Closed without doing (owner's decision): scrolling banner and photo slideshow (#6), the DeX on-device validation
+  (#7), and the remaining manual drills on falcon (#5, #14). Evidence that was available: falcon has run the current
+  release since 2 Dec 12:23 with 0 restarts and ~78 MB memory; nightly backups ran 2–4 Dec; healthcheck timer every
+  minute, no failures logged.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

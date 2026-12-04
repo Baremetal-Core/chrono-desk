@@ -216,6 +216,9 @@ const COMPACT_OF: Partial<Record<FaceId, CompactFace>> = {
   weatherBackdrop: "digital",
   analog: "analog",
   nixie: "nixie",
+  board: "flip",
+  words: "digital",
+  scenic: "digital",
 };
 /** "mix" takes turns through the clock screen's mix faces, at its rotation period. */
 export function compactMix(mixFaces: readonly FaceId[], mixMinutes: number, epochMinute: number): CompactFace {

@@ -10,7 +10,7 @@ type HaCustom = SharedConfig["ha"]["custom"][string];
 import { useT, type Key } from "../../i18n";
 import { COLOR_STYLE_KEYS, type ColorStyleKey } from "../../core/palette";
 import { FACES } from "../../faces/registry";
-import { DEVICE_DEFAULTS, setDevice, useDevice, type ThemeId, type FaceChoice, type FaceId, type NightMode, type ProfileId, type TransitionId, type WakeLockMode } from "../../settings/device";
+import { DEVICE_DEFAULTS, setDevice, useDevice, type ThemeId, type FaceChoice, type FaceId, type ScenicTheme, type NightMode, type ProfileId, type TransitionId, type WakeLockMode } from "../../settings/device";
 import { FIX_Y_MAX, FIX_Y_MIN, setCustomFixY, setDisplayProfile, useCustomFixY, useDisplayProfile, useFixY, type DisplayProfile } from "../../settings/displayProfile";
 import { useShared } from "../../settings/shared";
 import { useEffective } from "../../settings/effective";
@@ -77,6 +77,20 @@ function Display() {
       <Row label={t("clockFace")} scope="device">
         <Chips<FaceChoice> value={d.face} onChange={(face) => setDevice({ face })} options={[...FACES.map((f) => ({ value: f.id as FaceChoice, label: t(f.nameKey) })), { value: "mix", label: t("faceMix") }]} />
       </Row>
+      {(d.face === "scenic" || (d.face === "mix" && d.mixFaces.includes("scenic"))) && (
+        <Row label={t("scenicTheme")} scope="device">
+          <Segmented<ScenicTheme>
+            value={d.scenicTheme}
+            onChange={(scenicTheme) => setDevice({ scenicTheme })}
+            options={[
+              { value: "auto", label: t("scenicAuto") },
+              { value: "aurora", label: t("scenicAurora") },
+              { value: "sky", label: t("scenicSky") },
+              { value: "synthwave", label: t("scenicSynthwave") },
+            ]}
+          />
+        </Row>
+      )}
       {d.face === "mix" && (
         <Row label={t("mixFaces")} scope="device">
           <Chips<FaceId>

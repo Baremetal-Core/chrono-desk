@@ -1,0 +1,145 @@
+/* Airport split-flap board: yellow characters on dark tiles with a hinge line, each tile flaps when it changes. */
+.face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+  background: radial-gradient(ellipse at 50% 40%, #1b1d22, #0a0b0d 75%);
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.head {
+  width: 1700px;
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 2px solid rgba(255, 213, 79, 0.35);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #ffd54f;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  color: #fff;
+}
+.time {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.colon {
+  font-size: 150px;
+  font-weight: 700;
+  color: #ffd54f;
+  opacity: 0.85;
+}
+.ampm {
+  margin-left: 18px;
+  font-size: 54px;
+  font-weight: 700;
+  color: #ffd54f;
+}
+.flaps {
+  display: inline-flex;
+  gap: 6px;
+}
+.tile,
+.bigTile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: linear-gradient(#25272c 0 49%, #1c1e22 51% 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 4px 10px rgba(0, 0, 0, 0.45);
+  color: #ffd54f;
+  font-weight: 700;
+  transform-origin: 50% 50%;
+  animation: flap 0.42s cubic-bezier(0.3, 0.9, 0.4, 1) backwards;
+  overflow: hidden;
+}
+/* Hinge line across the middle. */
+.tile::after,
+.bigTile::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: rgba(0, 0, 0, 0.7);
+}
+.tile {
+  width: 52px;
+  height: 74px;
+  font-size: 46px;
+}
+.bigTile {
+  width: 170px;
+  height: 236px;
+  border-radius: 16px;
+  font-size: 200px;
+}
+.tile b,
+.bigTile b {
+  font-weight: inherit;
+  line-height: 1;
+}
+@keyframes flap {
+  0% {
+    transform: perspective(600px) rotateX(-88deg);
+    filter: brightness(0.45);
+  }
+  60% {
+    transform: perspective(600px) rotateX(12deg);
+  }
+  100% {
+    transform: perspective(600px) rotateX(0);
+    filter: none;
+  }
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.row {
+  display: grid;
+  grid-template-columns: 230px auto 160px;
+  align-items: center;
+  gap: 20px;
+}
+.label {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.55);
+}
+.status {
+  justify-self: start;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #0b0c0e;
+  background: #4ade80;
+  animation: blink 2.4s steps(2, jump-none) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .bigTile,
+  .status {
+    animation: none;
+  }
+}
