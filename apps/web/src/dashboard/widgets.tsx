@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
-import type { EnergyPayload, HaPurifier, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
+import type { CalendarEvent, EnergyPayload, HaPurifier, MediaState, WeatherPayload, WidgetType } from "@chrono-desk/shared";
 import { z } from "zod";
 import {
   ArrowDown,
@@ -147,6 +147,18 @@ function soonText(start: number, now: number, t: ReturnType<typeof useT>): strin
   return mins < 60 ? t("inMinutes", { n: mins }) : mins % 60 ? t("inHoursMinutes", { h: Math.floor(mins / 60), m: mins % 60 }) : t("inHours", { n: mins / 60 });
 }
 
+/**
+ * Soonest first by day; within the same day a timed event comes before an all-day one (a meeting later today matters
+ * more than an all-day item already running), but never before an earlier day.
+ */
+export function nextFirst(events: CalendarEvent[], now: number, tz: string): CalendarEvent[] {
+  const day = (e: CalendarEvent) => {
+    const w = whenOf(e, now, tz);
+    return w.kind === "now" ? 0 : w.offset;
+  };
+  return [...events].sort((a, b) => day(a) - day(b) || Number(a.allDay) - Number(b.allDay));
+}
+
 /** The next appointment (or holiday) as a small card in the clock card's header; tapping it opens the calendar. */
 function NextUp({ mock, onOpen }: WidgetViewProps<null>) {
   const c = useClockMinute();
@@ -159,14 +171,12 @@ function NextUp({ mock, onOpen }: WidgetViewProps<null>) {
     day: c.parts.day,
   };
   const key = ymdKey(date);
-  const range = useMemo(() => ({ from: date, to: addDays(date, 7) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Look 60 days ahead, so an appointment weeks away is shown instead of a later holiday.
+  const range = useMemo(() => ({ from: date, to: addDays(date, 60) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const { payload } = useCalendarEvents(range.from, range.to, "upcoming", !mock);
   const holiday = useMemo(() => nextHoliday(date, 45), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const events = mock ? mockEvents(c.ms, mock, c.lang) : (payload?.events ?? []);
-  // A meeting coming up matters more than an all-day item already running: timed events first, all-day ones only
-  // when nothing timed is left in the next week (they still count in "+N more").
-  const soonest = upcoming(events, c.ms, c.tz, 12);
-  const [next, ...later] = [...soonest.filter((e) => !e.allDay), ...soonest.filter((e) => e.allDay)];
+  const [next, ...later] = nextFirst(upcoming(events, c.ms, c.tz, 12), c.ms, c.tz);
   const open = (e: SyntheticEvent) => {
     e.stopPropagation();
     onOpen?.("calendar");
