@@ -1,6 +1,8 @@
 import { createSocket } from "node:dgram";
 import { get as httpGet } from "node:http";
 import { networkInterfaces } from "node:os";
+import agentSource from "../../../agent/chrono-agent.py";
+import macInstaller from "../../../agent/install-macos.sh";
 
 export const AGENT_IMAGE = "ghcr.io/baremetal-core/chrono-agent:latest";
 
@@ -71,4 +73,19 @@ export function agentRunCommand(o: { server: string; token: string; caB64: strin
     ...(o.caB64 && o.server.startsWith("https:") ? [`  -e CHRONO_AGENT_CA_B64=${o.caB64} \\`] : []),
     `  ${AGENT_IMAGE}`,
   ].join("\n");
+}
+
+/** The macOS installer with the agent and this server's CA filled in (it contains no secrets). */
+export function macInstallScript(caB64: string | null): string {
+  return macInstaller.replace("__CHRONO_AGENT_B64__", Buffer.from(agentSource).toString("base64")).replace("__CHRONO_CA_B64__", caB64 ?? "");
+}
+
+/**
+ * One line for Terminal on the Mac: downloads the installer from this server (trusting only its CA when it has one)
+ * and runs it with the machine's token.
+ */
+export function agentMacCommand(o: { server: string; token: string; caB64: string | null }): string {
+  const server = o.server.replace(/\/+$/, "");
+  const ca = o.caB64 && server.startsWith("https:") ? `--cacert <(echo '${o.caB64}' | base64 -D) ` : "";
+  return `curl -fsSL ${ca}${server}/api/infra/agent/install-macos.sh | bash -s -- --server ${server} --token ${o.token}`;
 }

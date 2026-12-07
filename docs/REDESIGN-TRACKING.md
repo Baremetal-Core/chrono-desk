@@ -351,6 +351,13 @@ Issue cleanup (2026-12-04):
   release since 2 Dec 12:23 with 0 restarts and ~78 MB memory; nightly backups ran 2–4 Dec; healthcheck timer every
   minute, no failures logged.
 
+- **macOS agent:** agent 5 runs natively on Macs (Docker there only sees its Linux VM): CPU via host_statistics,
+  memory as Activity Monitor counts it (app + wired + compressed), swap, data-volume disk, en* network, uptime, load
+  and battery (also Linux laptops via /sys/class/power_supply). Installed per user under launchd by
+  `agent/install-macos.sh`, which falcon serves with the agent and CA embedded; `agent-token.sh --macos` and Settings
+  print the one-line command. Battery shown on the dashboard and in the app (laptop icon). Parser tests run in CI;
+  not yet run on a real Mac.
+
 ## Dependencies and safeguards
 
 Visual foundation precedes live dashboard integrations and customization. Authentication precedes

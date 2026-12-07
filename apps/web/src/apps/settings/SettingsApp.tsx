@@ -518,14 +518,15 @@ function ServersSettings() {
   const { can } = useAuth();
   const [form, setForm] = useState<InfraForm | null>(null);
   const [tokenSet, setTokenSet] = useState<Record<string, boolean>>({});
-  const [pushToken, setPushToken] = useState<{ id: string; command: string; caFound: boolean } | null>(null);
+  const [pushToken, setPushToken] = useState<{ id: string; command: string; macCommand: string; caFound: boolean } | null>(null);
+  const [agentOs, setAgentOs] = useState<"docker" | "macos">("docker");
   const [copied, setCopied] = useState(false);
   const act = useAction();
   const saved = (id: string) => !id.startsWith("device-") && tokenSet[id] !== undefined;
   const createPush = (id: string) =>
     void act.run(async () => {
-      const r = await api<{ command: string; caFound: boolean }>(`/api/infra/${encodeURIComponent(id)}/agent-token`, { method: "POST", body: {} });
-      setPushToken({ id, command: r.command, caFound: r.caFound });
+      const r = await api<{ command: string; macCommand?: string; caFound: boolean }>(`/api/infra/${encodeURIComponent(id)}/agent-token`, { method: "POST", body: {} });
+      setPushToken({ id, command: r.command, macCommand: r.macCommand ?? "", caFound: r.caFound });
       setCopied(false);
       setTokenSet((x) => ({ ...x, [id]: true }));
     });
@@ -605,15 +606,29 @@ function ServersSettings() {
           )}
           {pushToken?.id === d.id && (
             <div className={styles.tokenBox}>
-              <div>{t("agentStep1")}</div>
-              <code>curl -fsSL https://get.docker.com | sudo sh</code>
-              <div>{t("agentStep2")}</div>
-              <pre className={styles.command}>{pushToken.command}</pre>
+              <Segmented<"docker" | "macos">
+                value={agentOs}
+                onChange={(v) => (setAgentOs(v), setCopied(false))}
+                options={[
+                  { value: "docker", label: t("agentOsDocker") },
+                  { value: "macos", label: "macOS" },
+                ]}
+              />
+              {agentOs === "docker" ? (
+                <>
+                  <div>{t("agentStep1")}</div>
+                  <code>curl -fsSL https://get.docker.com | sudo sh</code>
+                  <div>{t("agentStep2")}</div>
+                </>
+              ) : (
+                <div>{t("agentStepMac")}</div>
+              )}
+              <pre className={styles.command}>{agentOs === "macos" ? pushToken.macCommand : pushToken.command}</pre>
               <div>
                 <Button
                   primary
                   onClick={() =>
-                    void navigator.clipboard?.writeText(pushToken.command).then(
+                    void navigator.clipboard?.writeText(agentOs === "macos" ? pushToken.macCommand : pushToken.command).then(
                       () => setCopied(true),
                       () => undefined,
                     )

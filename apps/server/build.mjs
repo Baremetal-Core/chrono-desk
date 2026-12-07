@@ -13,5 +13,7 @@ await build({
   banner: {
     js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
   },
+  // The agent and its macOS installer are served by the server (GET /api/infra/agent/install-macos.sh).
+  loader: { ".py": "text", ".sh": "text" },
   logLevel: "info",
 });

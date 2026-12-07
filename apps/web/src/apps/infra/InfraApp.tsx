@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { InfraDeviceState, InfraHistory } from "@chrono-desk/shared";
-import { Cpu, ExternalLink, Gauge, Monitor, Power, RefreshCw, Server, type LucideIcon } from "lucide-react";
+import { Cpu, ExternalLink, Gauge, Laptop, Monitor, Power, RefreshCw, Server, type LucideIcon } from "lucide-react";
 import { useT, type Key } from "../../i18n";
 import { clockText } from "../../core/eventText";
 import { bytesText, durationText, pctText, rateText } from "../../core/units";
@@ -78,13 +78,15 @@ export default function InfraApp() {
   const from = to - hours * 3_600_000;
   const pct = (v: number) => `${Math.round(v)}%`;
   const chartProps = { from, to, tz: c.tz, format: c.format };
-  const Icon = KIND[sel.kind];
+  // A machine with a battery is a laptop, whatever kind it was given.
+  const iconOf = (d: InfraDeviceState) => (d.battery ? Laptop : KIND[d.kind]);
+  const Icon = iconOf(sel);
 
   return (
     <div className={styles.app}>
       <nav className={`${styles.list} scroll`}>
         {devices.map((d) => {
-          const I = KIND[d.kind];
+          const I = iconOf(d);
           return (
             <button key={d.id} className={`${styles.item} ${d.id === sel.id ? styles.itemOn : ""}`} data-status={d.status} onClick={() => setSelId(d.id)}>
               <I size={34} />
@@ -124,6 +126,7 @@ export default function InfraApp() {
               [t("uptime"), durationText(sel.uptimeSec), null],
               [`${t("network")} ↓`, rateText(sel.netRxBps), null],
               [`${t("network")} ↑`, rateText(sel.netTxBps), null],
+              ...(sel.battery ? ([[t("battery"), `${sel.battery.pct}%`, sel.battery.charging ? t("charging") : sel.battery.onAc ? t("onAc") : null]] as const) : []),
             ] as const
           ).map(([k, v, sub]) => (
             <div key={k} className={styles.stat}>

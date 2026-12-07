@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-#: Usage: sudo agent-token.sh NAME [--note TEXT] [--server URL] [--ip ADDR] [-h]
+#: Usage: sudo agent-token.sh NAME [--macos] [--note TEXT] [--server URL] [--ip ADDR] [-h]
 #:
 #: Adds a machine to Infrastructure (or switches an existing one with the same
 #: name to a push agent), creates its agent token and prints the full
-#: `docker run` command to paste on that machine. See docs/AGENT-RUNBOOK.md.
+#: `docker run` command to paste on that machine (or, with --macos, the one-line
+#: installer for a Mac's Terminal). See docs/AGENT-RUNBOOK.md.
+#:
+#:   --macos        the machine is a Mac: print the native installer command (Docker on
+#:                  a Mac would only measure its Linux VM)
 #:
 #:   NAME           display name, e.g. "NAS" or "Pi 5" (also gives the id: nas, pi-5)
 #:   --note TEXT    short description under the name, e.g. "Storage server"
@@ -16,12 +20,16 @@ set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-name="" note="" note_set=0 server="" ip=""
+name="" note="" note_set=0 server="" ip="" macos=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --note)
       note="${2:-}" note_set=1
       shift 2
+      ;;
+    --macos)
+      macos=1
+      shift
       ;;
     --server)
       server="${2:-}"
@@ -68,9 +76,9 @@ fi
 
 cat <<EOF
 
-Machine "$name" (id: $(jq -r .id <<<"$out")) is in Infrastructure. On that machine, with Docker installed, run:
+Machine "$name" (id: $(jq -r .id <<<"$out")) is in Infrastructure. On that machine, $( ((macos)) && echo "in Terminal (no Docker, no sudo)" || echo "with Docker installed"), run:
 
-$(jq -r .command <<<"$out")
+$( ((macos)) && jq -r .macCommand <<<"$out" || jq -r .command <<<"$out")
 
 The token is shown only once. It should turn up in Infrastructure within ~15 seconds.
 EOF

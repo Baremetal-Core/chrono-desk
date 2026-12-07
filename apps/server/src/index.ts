@@ -65,8 +65,8 @@ if (process.argv[2] === "agent-token") {
     const devices = existing ? cfg.infra.devices.map((d) => (d.id === id ? device : d)) : [...cfg.infra.devices, device];
     await call("PUT", "/api/infra/config", { infra: { ...cfg.infra, devices } }, cookie);
     const ip = arg("--ip");
-    const r = (await (await call("POST", `/api/infra/${id}/agent-token`, { server: serverUrl, ...(ip ? { ip } : {}) }, cookie)).json()) as { token: string; command: string; caFound: boolean };
-    console.log(JSON.stringify({ id, name, token: r.token, command: r.command, caFound: r.caFound, replaced: !!cfg.tokens[id] }));
+    const r = (await (await call("POST", `/api/infra/${id}/agent-token`, { server: serverUrl, ...(ip ? { ip } : {}) }, cookie)).json()) as { token: string; command: string; macCommand: string; caFound: boolean };
+    console.log(JSON.stringify({ id, name, token: r.token, command: r.command, macCommand: r.macCommand, caFound: r.caFound, replaced: !!cfg.tokens[id] }));
   } catch (e) {
     console.error(`agent-token: ${e instanceof Error ? e.message : String(e)}`);
     if (e instanceof TypeError) console.error(`Is Chrono Desk running on ${base}?`);

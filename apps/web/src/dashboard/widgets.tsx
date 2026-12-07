@@ -57,6 +57,7 @@ import { haTiles, minutesSince, type DeviceStatus, type HomeTile, type InfraDevi
 import { useTileLabels } from "./labels";
 import { tileIcon } from "../ui/haIcons";
 import { useAuth } from "../settings/auth";
+import { BatteryBadge } from "../ui/BatteryBadge";
 import { useShared } from "../settings/shared";
 import { calendarColor } from "../core/calendarLayout";
 import { useLive } from "../settings/live";
@@ -713,6 +714,7 @@ function InfraTiles({ data }: { data: InfraDevice[] }) {
                   <b>{d.name}</b>
                   <span>{d.note ?? seen}</span>
                 </div>
+                {d.battery && <BatteryBadge battery={d.battery} className={s.itBattery} />}
               </div>
               {metrics && d.tempC != null && (
                 <span className={s.itTemp} data-heat={heatOf(d.tempC)}>
@@ -789,6 +791,7 @@ function InfraTable({ data }: { data: InfraDevice[] }) {
                 <b>{d.name}</b>
                 <span>{sub}</span>
               </div>
+              {d.battery && <BatteryBadge battery={d.battery} size={16} className={s.itBattery} />}
             </div>
             {metrics ? (
               <>

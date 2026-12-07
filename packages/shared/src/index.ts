@@ -394,6 +394,10 @@ export interface InfraDeviceState {
   netTxBps: number | null;
   /** Absolute memory, swap and disk use, when the provider reports bytes (older agents send only percentages). */
   bytes?: { mem: ByteUse | null; swap: ByteUse | null; disk: ByteUse | null };
+  /** Laptop battery (agent 5+), null without one. */
+  battery?: { pct: number; charging: boolean; onAc: boolean } | null;
+  /** Operating system the agent reports from. */
+  os?: "linux" | "macos" | null;
   /** Last time any check succeeded / metrics were read. */
   lastSeen: number | null;
   checkedAt: number | null;

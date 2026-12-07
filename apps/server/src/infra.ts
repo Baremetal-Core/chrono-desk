@@ -303,6 +303,8 @@ export class InfraService {
       netRxBps: r.rxBps,
       netTxBps: r.txBps,
       bytes: sample.bytes,
+      battery: sample.battery,
+      os: sample.os,
       lastSeen: up ? t : (before?.lastSeen ?? null),
       checkedAt: t,
       wakingUntil: up ? null : wakingUntil,

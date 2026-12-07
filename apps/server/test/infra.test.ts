@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import type { FastifyInstance } from "fastify";
-import { agentRunCommand } from "../src/agentCommand.js";
+import { agentMacCommand, agentRunCommand, macInstallScript } from "../src/agentCommand.js";
 import { buildApp } from "../src/app.js";
 import { AuthStore } from "../src/auth.js";
 import { EnergyService, dailyFromStatistics, energyCost, kwhOf, lastMonthToDate, localMidnight } from "../src/energy.js";
@@ -72,6 +72,9 @@ describe("metrics providers", () => {
     const b = parseAgent({ mem: 40, memUsed: 3.2e9, memTotal: 8e9, swapUsed: 0, swapTotal: 0, diskUsed: 70e9, diskTotal: 64e9 }, 5).bytes;
     expect(b).toEqual({ mem: { used: 3.2e9, total: 8e9 }, swap: null, disk: { used: 64e9, total: 64e9 } });
     expect(s.bytes).toEqual({ mem: null, swap: null, disk: null });
+    // Agent 5 on a laptop: battery and OS; nonsense is dropped.
+    expect(parseAgent({ battery: { pct: 87.4, charging: true, onAc: true }, os: "macos" }, 5)).toMatchObject({ battery: { pct: 87, charging: true, onAc: true }, os: "macos" });
+    expect(parseAgent({ battery: { pct: "full" }, os: "windows" }, 5)).toMatchObject({ battery: null, os: null });
     expect(() => parseAgent("nope", 5)).toThrow();
   });
 
@@ -375,5 +378,18 @@ describe("agent docker command", () => {
     expect(agentRunCommand({ ...base, server: "https://falcon.tail1234.ts.net" })).not.toContain("--add-host");
     expect(agentRunCommand({ ...base, server: "https://192.168.1.74" })).not.toContain("--add-host");
     expect(agentRunCommand({ ...base, server: "https://chrono.lan", mapHost: true })).toContain("--add-host chrono.lan:192.168.1.74");
+  });
+});
+
+describe("macOS agent install", () => {
+  it("serves the installer with the agent and CA embedded, and prints a one-line command", () => {
+    const script = macInstallScript("Q0E=");
+    expect(script).toContain('EMBEDDED_CA_B64="Q0E="');
+    expect(script).not.toContain("__CHRONO_AGENT_B64__");
+    const agent = Buffer.from(/EMBEDDED_AGENT_B64="([^"]+)"/.exec(script)![1]!, "base64").toString();
+    expect(agent).toContain("def mac_metrics()");
+    const cmd = agentMacCommand({ server: "https://falcon.local/", token: "cda_x", caB64: "Q0E=" });
+    expect(cmd).toBe("curl -fsSL --cacert <(echo 'Q0E=' | base64 -D) https://falcon.local/api/infra/agent/install-macos.sh | bash -s -- --server https://falcon.local --token cda_x");
+    expect(agentMacCommand({ server: "http://10.0.0.2:8080", token: "cda_x", caB64: "Q0E=" })).not.toContain("--cacert");
   });
 });

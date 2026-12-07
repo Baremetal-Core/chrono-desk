@@ -1090,3 +1090,9 @@
     gap: 10px;
   }
 }
+.itBattery {
+  flex: none;
+  font-size: clamp(14px, 1vw, 17px);
+  font-weight: 600;
+  color: var(--md-text-2);
+}

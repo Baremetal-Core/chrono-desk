@@ -18,5 +18,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Agent tests
+        run: python3 -m unittest agent/test_chrono_agent.py
       - name: Shell syntax
-        run: for f in scripts/*.sh; do bash -n "$f"; done
+        run: for f in scripts/*.sh agent/*.sh; do bash -n "$f"; done

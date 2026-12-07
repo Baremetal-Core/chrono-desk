@@ -102,6 +102,30 @@ docker logs -f chrono-agent
 
 No more lines means it is working (it only logs problems). The machine turns *online* in Infrastructure within ~15 s.
 
+## macOS (MacBook, Mac mini…)
+
+Docker on a Mac runs containers in a hidden Linux VM, so the container would report that VM, not the Mac. Macs run
+the agent natively instead, as a launchd agent of the logged-in user (no Docker, no sudo):
+
+1. Python 3 must be there: `xcode-select --install` (Apple's Command Line Tools) or `brew install python`.
+2. On falcon: `sudo ./scripts/agent-token.sh "MBP 16" --macos` (or Settings › Servers › Create agent token › macOS).
+3. Paste the printed line into Terminal on the Mac:
+   ```
+   curl -fsSL --cacert <(echo '…' | base64 -D) https://falcon.local/api/infra/agent/install-macos.sh | bash -s -- --server https://falcon.local --token cda_…
+   ```
+   falcon serves the installer with the agent and its certificate inside; `--cacert` makes curl trust only falcon.
+
+It reports CPU, memory (as Activity Monitor counts it), swap, disk (the data volume), network, uptime, load and the
+battery. Not available: CPU temperature (needs root on Apple Silicon). It starts at login and reports while the Mac is
+awake; a sleeping or closed MacBook shows as *unreachable* after 90 s and comes back on its own.
+
+| Task (on the Mac) | Command |
+| --- | --- |
+| Log | `tail -f ~/Library/Logs/chrono-agent.log` |
+| Update / new token | run the step 3 line again (from step 2) |
+| Stop / start | `launchctl bootout gui/$(id -u)/com.baremetal.chrono-agent` / run step 3 again |
+| Remove | `curl -fsSL --cacert … https://falcon.local/api/infra/agent/install-macos.sh \| bash -s -- --uninstall` |
+
 ## Maintenance
 
 | Task | Command (on the machine) |

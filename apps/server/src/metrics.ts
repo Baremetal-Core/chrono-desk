@@ -18,6 +18,8 @@ export interface Sample {
   txBytes: number | null;
   /** Absolute use in bytes, when the provider reports it. */
   bytes: { mem: ByteUse | null; swap: ByteUse | null; disk: ByteUse | null };
+  battery: { pct: number; charging: boolean; onAc: boolean } | null;
+  os: "linux" | "macos" | null;
 }
 
 export const emptySample = (at: number): Sample => ({
@@ -33,6 +35,8 @@ export const emptySample = (at: number): Sample => ({
   rxBytes: null,
   txBytes: null,
   bytes: { mem: null, swap: null, disk: null },
+  battery: null,
+  os: null,
 });
 
 /** A used/total pair, or null unless both are sane byte counts. */
@@ -61,6 +65,11 @@ export function parseAgent(j: any, at: number): Sample {
     rxBytes: num(j.rxBytes),
     txBytes: num(j.txBytes),
     bytes: { mem: byteUse(j.memUsed, j.memTotal), swap: byteUse(j.swapUsed, j.swapTotal), disk: byteUse(j.diskUsed, j.diskTotal) },
+    battery:
+      j.battery && typeof j.battery === "object" && num(j.battery.pct) != null
+        ? { pct: Math.min(100, Math.max(0, Math.round(j.battery.pct))), charging: j.battery.charging === true, onAc: j.battery.onAc === true }
+        : null,
+    os: j.os === "macos" || j.os === "linux" ? j.os : null,
   };
 }
 

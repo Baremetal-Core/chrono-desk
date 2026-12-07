@@ -1,5 +1,5 @@
 import { QuoteService } from "./quote.js";
-import { agentRunCommand, caddyRootCaB64, lanIp } from "./agentCommand.js";
+import { agentMacCommand, agentRunCommand, caddyRootCaB64, lanIp, macInstallScript } from "./agentCommand.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -442,7 +442,17 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const server = b.server ?? origin;
     const token = await secrets.newPushToken(id);
     const caB64 = await caddyRootCaB64();
-    return { token, command: agentRunCommand({ server, token, caB64, ip: b.ip ?? (await lanIp()), mapHost: !!b.ip }), caFound: !!caB64 };
+    return {
+      token,
+      command: agentRunCommand({ server, token, caB64, ip: b.ip ?? (await lanIp()), mapHost: !!b.ip }),
+      macCommand: agentMacCommand({ server, token, caB64 }),
+      caFound: !!caB64,
+    };
+  });
+  // The macOS installer (agent and CA embedded; no secrets: the token is passed on the command line).
+  app.get("/api/infra/agent/install-macos.sh", async (_req, reply) => {
+    reply.header("content-type", "text/x-shellscript; charset=utf-8").header("cache-control", "no-store");
+    return macInstallScript(await caddyRootCaB64());
   });
   app.post("/api/infra/refresh", { preHandler: need("control") }, async (req) => {
     const { id } = z.object({ id: z.string().max(32).optional() }).parse(req.body ?? {});
