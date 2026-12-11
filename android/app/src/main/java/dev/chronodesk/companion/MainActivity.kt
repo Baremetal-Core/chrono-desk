@@ -109,7 +109,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
-        checkUpdate()
+        if (pendingUpdate == null) checkUpdate() // never installs by itself; only the button does
     }
 
     /** Looks for a newer build; the same button then installs it. */

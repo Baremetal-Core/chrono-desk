@@ -34,6 +34,14 @@ tested on a device.
 6. Samsung: Settings › Apps › Chrono Desk Companion › Battery › **Unrestricted**, otherwise One UI may stop the
    listener in the background.
 
+## Updates
+
+Every build of `main` is signed with one permanent key (CI secrets `ANDROID_KEYSTORE_BASE64` and
+`ANDROID_KEYSTORE_PASSWORD`; keep a backup of the keystore, losing it means uninstalling once) and published as the
+GitHub release `companion-latest`. The app checks it when opened: **Check for update** becomes **Install update**,
+Android asks for confirmation (and, the first time, to allow installs from this app). Updates keep the pairing and
+server address. Builds without the CI key (local `gradle`) use the debug key and cannot update over a CI build.
+
 ## Limits
 
 - Apps without a media session (some browsers' web players) are not visible.
