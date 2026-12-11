@@ -21,6 +21,9 @@ class MainActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var status: TextView
     private lateinit var pairButton: Button
+    private lateinit var updateButton: Button
+    private var pendingUpdate: Updater.Update? = null
+    private var updateNote = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +78,10 @@ class MainActivity : Activity() {
                 }
             }
         }
+        updateButton = Button(this).apply {
+            text = "Check for update"
+            setOnClickListener { checkUpdate() }
+        }
         val access = Button(this).apply {
             text = "Grant notification access"
             setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
@@ -89,6 +96,7 @@ class MainActivity : Activity() {
         root.addView(code)
         root.addView(pairButton)
         root.addView(access)
+        root.addView(updateButton)
         root.addView(status)
         // Scrolls so the Pair button stays reachable in landscape, DeX and with the keyboard open.
         setContentView(ScrollView(this).apply {
@@ -101,6 +109,30 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        checkUpdate()
+    }
+
+    /** Looks for a newer build; the same button then installs it. */
+    private fun checkUpdate() {
+        val pending = pendingUpdate
+        updateNote = if (pending != null) "Installing ${pending.versionName}…" else "Checking for update…"
+        refresh()
+        thread {
+            val note = try {
+                if (pending != null) {
+                    Updater.install(this, pending)
+                    pendingUpdate = null
+                    "Update downloaded — confirm the installation if Android asks."
+                } else {
+                    val u = Updater.check(this)
+                    pendingUpdate = u
+                    if (u != null) "Update ${u.versionName} available." else "App is up to date."
+                }
+            } catch (e: Exception) {
+                "Update failed: ${e.message}"
+            }
+            runOnUiThread { updateNote = note; refresh() }
+        }
     }
 
     private fun refresh() {
@@ -109,9 +141,11 @@ class MainActivity : Activity() {
         val lines = listOf(
             if (prefs.paired) "✓ Paired with ${prefs.server}" else "• Not paired",
             if (enabled) "✓ Notification access granted" else "• Notification access needed",
+            "Version ${Updater.installedVersion(this)}" + if (updateNote.isEmpty()) "" else " · $updateNote",
             "Tip: set battery usage for this app to Unrestricted so Samsung does not stop it.",
         )
         status.text = lines.joinToString("\n")
         pairButton.text = if (prefs.paired) "Re-pair" else "Pair"
+        updateButton.text = pendingUpdate?.let { "Install update ${it.versionName}" } ?: "Check for update"
     }
 }

@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets the app install its own updates (Android still asks you to allow it once). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Lets the app show the names of media apps (Android 11+ package visibility) without QUERY_ALL_PACKAGES. -->
     <queries>
@@ -24,6 +26,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
 
         <!-- Notification access is only used to reach MediaSessionManager.getActiveSessions; notifications themselves are ignored. -->
         <service

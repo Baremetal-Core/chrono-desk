@@ -11,11 +11,30 @@ android {
         applicationId = "dev.chronodesk.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI numbers builds so the in-app updater can tell a newer one from the installed one.
+        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "0.1.$build"
+    }
+
+    // One permanent key (CI secret) so builds update each other in place; local builds fall back to the debug key.
+    val keystore = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { file(it).exists() }
+    signingConfigs {
+        if (keystore != null) {
+            create("chrono") {
+                storeFile = file(keystore)
+                storeType = "pkcs12"
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = "chronodesk"
+                keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (keystore != null) signingConfig = signingConfigs.getByName("chrono")
+        }
         release {
             isMinifyEnabled = false
         }
