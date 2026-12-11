@@ -3,6 +3,8 @@ package dev.chronodesk.companion
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -17,6 +19,8 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.URL
 import kotlin.concurrent.thread
 
 /**
@@ -97,10 +101,12 @@ class MediaBridge : NotificationListenerService() {
     private fun report() {
         if (!prefs.paired) return
         val arr = JSONArray()
-        controllers.values.forEach { c -> session(c)?.let(arr::put) }
+        val jobs = mutableListOf<() -> Unit>()
+        controllers.values.forEach { c -> session(c, jobs)?.let(arr::put) }
         val body = JSONObject().put("sessions", arr)
         thread(isDaemon = true) {
             try {
+                jobs.forEach { it() } // artwork may need network or file access, so never on the main thread
                 Api.postJson("${prefs.server}/api/media/companion/state", body, prefs.token)
             } catch (e: ApiException) {
                 Log.w(TAG, "report refused: ${e.code} ${e.message}")
@@ -111,7 +117,7 @@ class MediaBridge : NotificationListenerService() {
         }
     }
 
-    private fun session(c: MediaController): JSONObject? {
+    private fun session(c: MediaController, jobs: MutableList<() -> Unit>): JSONObject? {
         val st = c.playbackState ?: return null
         val md = c.metadata
         val status = when (st.state) {
@@ -152,14 +158,42 @@ class MediaBridge : NotificationListenerService() {
         val key = "$title|$artist|$album"
         if (sentArt[c.packageName] != key) {
             val bmp = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-            o.put("art", bmp?.let { encode(it) } ?: JSONObject.NULL)
+            val uris = listOf(MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+                .mapNotNull { md?.getString(it) }
+            o.put("art", JSONObject.NULL)
+            jobs += { o.put("art", bestArt(bmp, uris)?.let { encode(it) } ?: JSONObject.NULL) }
             sentArt[c.packageName] = key
         }
         return o
     }
 
+    /** The embedded bitmap is often a small thumbnail; the art URI usually points at the full-size cover. */
+    private fun bestArt(embedded: Bitmap?, uris: List<String>): Bitmap? {
+        val fromUri = uris.firstNotNullOfOrNull { runCatching { decodeUri(it) }.onFailure { e -> Log.w(TAG, "art uri failed: $e") }.getOrNull() }
+        return listOfNotNull(embedded, fromUri).maxByOrNull { maxOf(it.width, it.height) }
+    }
+
+    private fun open(uri: String): InputStream? {
+        val u = Uri.parse(uri)
+        return when (u.scheme) {
+            "http", "https" -> URL(uri).openConnection().apply { connectTimeout = 5_000; readTimeout = 8_000 }.getInputStream()
+            "content", "file", "android.resource" -> contentResolver.openInputStream(u)
+            else -> null
+        }
+    }
+
+    /** Decodes at the smallest sample size that still keeps at least ART_PX on the long side. */
+    private fun decodeUri(uri: String): Bitmap? {
+        val bytes = open(uri)?.use { it.readBytes() } ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= ART_PX) sample *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
     private fun encode(bmp: Bitmap): JSONObject {
-        val scale = 640f / maxOf(bmp.width, bmp.height)
+        val scale = ART_PX.toFloat() / maxOf(bmp.width, bmp.height)
         val small = if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
         val out = ByteArrayOutputStream()
         small.compress(Bitmap.CompressFormat.JPEG, 85, out)
@@ -208,5 +242,6 @@ class MediaBridge : NotificationListenerService() {
 
     companion object {
         private const val TAG = "ChronoDesk"
+        private const val ART_PX = 800
     }
 }

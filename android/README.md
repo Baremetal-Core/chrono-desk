@@ -11,7 +11,7 @@ tested on a device.
 
 - `MediaBridge` is a `NotificationListenerService`. Android requires notification access to call
   `MediaSessionManager.getActiveSessions`; the app ignores notifications themselves and reads only media
-  sessions: title, artist, album, artwork (scaled to 640 px), position, duration, supported actions, volume.
+  sessions: title, artist, album, artwork (scaled to 800 px), position, duration, supported actions, volume.
 - It posts all sessions to `POST /api/media/companion/state` (debounced, plus a 30 s heartbeat) and keeps
   `GET /api/media/companion/commands` (Server-Sent Events) open; commands (`play`, `pause`, `toggle`, `next`,
   `previous`, `seek`, `volume`) go to that app's `MediaController.TransportControls`.
