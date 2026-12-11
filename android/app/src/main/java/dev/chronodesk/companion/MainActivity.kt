@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.concurrent.thread
 
@@ -19,6 +20,7 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var status: TextView
+    private lateinit var pairButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,8 +54,8 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
         }
         status = label("", 15f).apply { gravity = Gravity.START }
-        val pair = Button(this).apply {
-            text = "Pair"
+        pairButton = Button(this).apply {
+            text = if (prefs.paired) "Re-pair" else "Pair"
             setOnClickListener {
                 val url = server.text.toString().trim().trimEnd('/')
                 val c = code.text.toString().filter { it.isDigit() }
@@ -85,10 +87,15 @@ class MainActivity : Activity() {
         root.addView(name)
         root.addView(label("Pairing code (Settings › Devices & access on an admin display, or sudo scripts/pair.sh --role control)", 14f))
         root.addView(code)
-        root.addView(pair)
+        root.addView(pairButton)
         root.addView(access)
         root.addView(status)
-        setContentView(root)
+        // Scrolls so the Pair button stays reachable in landscape, DeX and with the keyboard open.
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.rgb(12, 16, 23))
+            addView(root)
+        })
     }
 
     override fun onResume() {
@@ -105,5 +112,6 @@ class MainActivity : Activity() {
             "Tip: set battery usage for this app to Unrestricted so Samsung does not stop it.",
         )
         status.text = lines.joinToString("\n")
+        pairButton.text = if (prefs.paired) "Re-pair" else "Pair"
     }
 }
