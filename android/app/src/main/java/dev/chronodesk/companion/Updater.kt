@@ -16,7 +16,11 @@ object Updater {
 
     class Update(val versionCode: Long, val versionName: String, val sha256: String)
 
-    fun installedVersion(context: Context): Long = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+    @Suppress("DEPRECATION")
+    fun installedVersion(context: Context): Long {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+    }
 
     private fun get(url: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
