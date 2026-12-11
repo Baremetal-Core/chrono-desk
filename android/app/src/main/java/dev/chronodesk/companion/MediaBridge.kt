@@ -159,10 +159,10 @@ class MediaBridge : NotificationListenerService() {
     }
 
     private fun encode(bmp: Bitmap): JSONObject {
-        val scale = 320f / maxOf(bmp.width, bmp.height)
+        val scale = 640f / maxOf(bmp.width, bmp.height)
         val small = if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
         val out = ByteArrayOutputStream()
-        small.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        small.compress(Bitmap.CompressFormat.JPEG, 85, out)
         return JSONObject().put("mime", "image/jpeg").put("base64", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
     }
 
