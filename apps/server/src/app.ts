@@ -352,7 +352,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const b = z
       .object({ code: z.string().trim().regex(/^\d{4}\s?\d{4}$/, "8 digits"), name: z.string().trim().min(1).max(40), client: z.enum(["browser", "companion"]).default("browser") })
       .parse(req.body);
-    const { device, token } = await auth.pair(b.code, b.name);
+    const { device, token } = await auth.pair(b.code, b.name, b.client);
     app.log.info({ device: device.id, role: device.role, client: b.client }, "device paired");
     // Apps keep the credential themselves (bearer token); browsers get an httpOnly cookie and never see it.
     if (b.client === "companion") return { device, token };

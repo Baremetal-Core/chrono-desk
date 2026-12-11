@@ -117,6 +117,23 @@ describe("media sources", () => {
     expect((await cmd(control, { sourceId: "ha:media_player.nope", action: "play" })).statusCode).toBe(404);
   });
 
+  it("re-pairing a companion by name replaces its entry and revokes the old token", async () => {
+    app = await buildApp({ dataDir: dir });
+    const admin = await browser(app, "admin");
+    const pairPhone = async (name: string, client = "companion") =>
+      (await app!.inject({ method: "POST", url: "/api/auth/pair", headers: CSRF, payload: { code: await code("control"), name, client } })).json() as { device: { id: string }; token: string };
+    const first = await pairPhone("Note 20");
+    const second = await pairPhone("Note 20");
+    expect(second.device.id).toBe(first.device.id);
+    const me = (token: string) => app!.inject({ url: "/api/auth/me", headers: { authorization: `Bearer ${token}` } });
+    expect((await me(first.token)).json()).toEqual({ device: null });
+    expect((await me(second.token)).json().device.id).toBe(first.device.id);
+    // A browser display with the same name is never taken over, and a browser pairing never replaces anything.
+    const display = await pairPhone("Kitchen", "browser");
+    expect((await pairPhone("Kitchen", "companion")).device.id).not.toBe(display.device.id);
+    expect((await app.inject({ url: "/api/auth/devices", headers: admin })).json().filter((d: { name: string }) => d.name === "Note 20")).toHaveLength(1);
+  });
+
   it("accepts now-playing from a paired Android companion and relays commands to it", async () => {
     app = await buildApp({ dataDir: dir });
     const control = await browser(app, "control");

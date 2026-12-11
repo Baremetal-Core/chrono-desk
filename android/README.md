@@ -17,6 +17,8 @@ tested on a device.
   `previous`, `seek`, `volume`) go to that app's `MediaController.TransportControls`.
 - Authentication: a one-time pairing code gives the app its own revocable credential (bearer token; the server
   stores only a hash). Revoke it in Settings › Devices & access like any display.
+  Reinstalling the app and pairing again with the same phone name takes over the existing entry (new credential,
+  old one revoked) instead of adding a duplicate; admin entries are never taken over.
 - HTTPS with Caddy's internal CA: the app trusts user-installed CAs (`network_security_config.xml`), so install
   the Chrono Desk root certificate on the phone first (docs/TRUST-CERTIFICATE.md).
 

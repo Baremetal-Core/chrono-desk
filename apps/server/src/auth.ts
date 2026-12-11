@@ -22,6 +22,8 @@ const MAX_DEVICES = 50;
 
 interface DeviceRecord extends PairedDevice {
   tokenHash: string;
+  /** How it paired; records from before this field are treated as possibly a companion. */
+  client?: "browser" | "companion";
 }
 interface CodeRecord {
   codeHash: string;
@@ -30,7 +32,7 @@ interface CodeRecord {
 }
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
-const publicView = ({ tokenHash: _t, ...d }: DeviceRecord): PairedDevice => d;
+const publicView = ({ tokenHash: _t, client: _c, ...d }: DeviceRecord): PairedDevice => d;
 export const roleAllows = (have: Role, need: Role) => have === "admin" || need === "control";
 
 export class PairingError extends Error {
@@ -108,11 +110,11 @@ export class AuthStore {
   }
 
   /** Exchanges a code for a device credential. Throws PairingError (401 wrong/expired, 429 too many attempts). */
-  pair(code: string, name: string): Promise<{ device: PairedDevice; token: string }> {
-    return this.serial(() => this.pairNow(code, name));
+  pair(code: string, name: string, client: "browser" | "companion" = "browser"): Promise<{ device: PairedDevice; token: string }> {
+    return this.serial(() => this.pairNow(code, name, client));
   }
 
-  private async pairNow(code: string, name: string): Promise<{ device: PairedDevice; token: string }> {
+  private async pairNow(code: string, name: string, client: "browser" | "companion"): Promise<{ device: PairedDevice; token: string }> {
     const t = this.now();
     this.failures = this.failures.filter((f) => t - f < FAILURE_WINDOW_MS);
     if (this.failures.length >= MAX_FAILURES) throw new PairingError("too many attempts, try again in a few minutes", 429);
@@ -124,15 +126,29 @@ export class AuthStore {
       throw new PairingError("wrong or expired code", 401);
     }
     await this.writeCodes(codes.filter((c) => c !== hit));
-    if (this.devices.length >= MAX_DEVICES) throw new PairingError("too many paired devices; revoke one first", 409);
     const token = randomBytes(32).toString("base64url");
+    const label = name.trim().slice(0, 40) || "Display";
+    // Re-pairing a reinstalled companion (its credential is lost with the app) takes over the existing entry
+    // instead of leaving a dead duplicate; the old token stops working.
+    const existing = client === "companion" ? this.devices.find((d) => d.name === label && d.client !== "browser" && d.role !== "admin") : undefined;
+    if (existing) {
+      existing.tokenHash = sha256(token);
+      existing.role = hit.role;
+      existing.client = "companion";
+      existing.lastSeen = t;
+      this.reindex();
+      await this.persist();
+      return { device: publicView(existing), token };
+    }
+    if (this.devices.length >= MAX_DEVICES) throw new PairingError("too many paired devices; revoke one first", 409);
     const rec: DeviceRecord = {
       id: randomBytes(6).toString("hex"),
-      name: name.trim().slice(0, 40) || "Display",
+      name: label,
       role: hit.role,
       createdAt: t,
       lastSeen: t,
       tokenHash: sha256(token),
+      client,
     };
     this.devices.push(rec);
     this.reindex();
