@@ -13,6 +13,8 @@ import java.security.MessageDigest
 /** Self-update from the GitHub release that CI publishes on every build of main (public repo, no credentials). */
 object Updater {
     private const val BASE = "https://github.com/Baremetal-Core/chrono-desk/releases/download/companion-latest"
+    /** The same APK for installing through the browser (Android's own installer shows any error). */
+    const val APK_URL = "$BASE/chrono-desk-companion.apk"
 
     class Update(val versionCode: Long, val versionName: String, val sha256: String)
 

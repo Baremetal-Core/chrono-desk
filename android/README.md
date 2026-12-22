@@ -54,6 +54,9 @@ Every build of `main` is signed with one permanent key (CI secrets `ANDROID_KEYS
 GitHub release `companion-latest`. The app checks it when opened: **Check for update** becomes **Install update**,
 Android asks for confirmation (and, the first time, to allow installs from this app). Updates keep the pairing and
 server address. Builds without the CI key (local `gradle`) use the debug key and cannot update over a CI build.
+The installer's result is shown in the app (`Update installed.` or `Update failed: <reason>`). If the in-app update
+does not go through, **Download update in browser** fetches the same APK; installing it with Android's installer
+updates in place too (same key) and shows any error itself.
 
 ## Limits
 

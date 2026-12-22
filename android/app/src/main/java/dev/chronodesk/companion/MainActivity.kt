@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -120,6 +121,10 @@ class MainActivity : Activity() {
             text = "Check for update"
             setOnClickListener { checkUpdate() }
         }
+        val download = Button(this).apply {
+            text = "Download update in browser"
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.APK_URL))) }
+        }
         val access = Button(this).apply {
             text = "Grant notification access"
             setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
@@ -135,6 +140,7 @@ class MainActivity : Activity() {
         root.addView(pairButton)
         root.addView(access)
         root.addView(updateButton)
+        root.addView(download)
         root.addView(status)
         // Scrolls so the Pair button stays reachable in landscape, DeX and with the keyboard open.
         setContentView(ScrollView(this).apply {
@@ -168,6 +174,7 @@ class MainActivity : Activity() {
         thread {
             val note = try {
                 if (pending != null) {
+                    prefs.updateResult = ""
                     Updater.install(this, pending)
                     pendingUpdate = null
                     "Update downloaded — confirm the installation if Android asks."
@@ -199,6 +206,7 @@ class MainActivity : Activity() {
             if (enabled) "✓ Notification access granted" else "• Notification access needed",
             reporting,
             "Version ${Updater.installedVersion(this)}" + if (updateNote.isEmpty()) "" else " · $updateNote",
+            prefs.updateResult.ifEmpty { null },
             "Tip: set battery usage for this app to Unrestricted so Samsung does not stop it.",
         )
         status.text = lines.joinToString("\n")

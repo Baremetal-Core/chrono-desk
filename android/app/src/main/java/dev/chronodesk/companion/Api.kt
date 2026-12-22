@@ -33,6 +33,11 @@ class Prefs(context: Context) {
         get() = p.getString("lastReportError", "") ?: ""
         set(v) = p.edit().putString("lastReportError", v).apply()
 
+    /** Result of the last in-app update, from the system installer (shown in the app; "" = none yet). */
+    var updateResult: String
+        get() = p.getString("updateResult", "") ?: ""
+        set(v) = p.edit().putString("updateResult", v).apply()
+
     /** Forgets the credential only if it is still [refused] (a newer pairing must not be wiped by a late 401). */
     @Synchronized
     fun dropToken(refused: String) {
