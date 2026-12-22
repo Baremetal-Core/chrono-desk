@@ -20,6 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 
@@ -39,6 +40,9 @@ class MediaBridge : NotificationListenerService() {
     /** Last artwork key sent per package, so covers are only uploaded when the track changes. */
     private val sentArt = mutableMapOf<String, String>()
     @Volatile private var running = false
+    @Volatile private var stream: HttpURLConnection? = null
+    @Volatile private var commandThread: Thread? = null
+    @Volatile private var lastFallbackTry = 0L
 
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { list -> handler.post { track(list ?: emptyList()) } }
     private val heartbeat = object : Runnable {
@@ -56,11 +60,21 @@ class MediaBridge : NotificationListenerService() {
         handler.post { track(sessions.getActiveSessions(me)) }
         handler.post(heartbeat)
         running = true
-        thread(name = "chrono-commands", isDaemon = true) { commandLoop() }
+        commandThread = thread(name = "chrono-commands", isDaemon = true) { commandLoop() }
+        instance = this
+    }
+
+    /** The server address or credential changed: report and reconnect the command stream right away. */
+    private fun restart() {
+        handler.post { report() }
+        stream?.disconnect()
+        commandThread?.interrupt()
     }
 
     override fun onListenerDisconnected() {
+        if (instance === this) instance = null
         running = false
+        stream?.disconnect()
         handler.removeCallbacksAndMessages(null)
         runCatching { sessions.removeOnActiveSessionsChangedListener(sessionsChanged) }
         callbacks.forEach { (pkg, cb) -> controllers[pkg]?.unregisterCallback(cb) }
@@ -104,16 +118,44 @@ class MediaBridge : NotificationListenerService() {
         val jobs = mutableListOf<() -> Unit>()
         controllers.values.forEach { c -> session(c, jobs)?.let(arr::put) }
         val body = JSONObject().put("sessions", arr)
+        val server = prefs.server
+        val token = prefs.token
         thread(isDaemon = true) {
             try {
                 jobs.forEach { it() } // artwork may need network or file access, so never on the main thread
-                Api.postJson("${prefs.server}/api/media/companion/state", body, prefs.token)
+                Api.postJson("$server/api/media/companion/state", body, token)
+                prefs.lastReportError = ""
             } catch (e: ApiException) {
                 Log.w(TAG, "report refused: ${e.code} ${e.message}")
-                if (e.code == 401) handler.post { prefs.token = "" } // revoked: ask to pair again
+                prefs.lastReportError = Api.describe(e, server)
+                if (e.code == 401) prefs.dropToken(token) // revoked: ask to pair again
             } catch (e: Exception) {
                 Log.w(TAG, "report failed: $e")
+                prefs.lastReportError = Api.describe(e, server)
+                tryDefaultServer(server, token)
+            } finally {
+                prefs.lastReportAt = System.currentTimeMillis()
             }
+        }
+    }
+
+    /**
+     * The saved address does not answer: if the built-in default (the Tailscale address) knows this phone's
+     * credential, switch to it, so a phone paired on the home address keeps working away from home.
+     */
+    private fun tryDefaultServer(failed: String, token: String) {
+        val fallback = Prefs.DEFAULT_SERVER
+        val now = SystemClock.elapsedRealtime()
+        if (fallback.isEmpty() || fallback == failed || now - lastFallbackTry < 5 * 60_000) return
+        lastFallbackTry = now
+        try {
+            if (Api.knows(fallback, token) && prefs.server == failed && prefs.token == token) {
+                Log.i(TAG, "switching to $fallback")
+                prefs.server = fallback
+                restart()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "default server failed too: $e")
         }
     }
 
@@ -207,21 +249,28 @@ class MediaBridge : NotificationListenerService() {
     private fun commandLoop() {
         var delay = 2_000L
         while (running) {
-            if (!prefs.paired) {
-                Thread.sleep(10_000)
-                continue
-            }
             try {
-                Api.commandStream(prefs.server, prefs.token) { cmd -> handler.post { run(cmd) } }
-                delay = 2_000L
-            } catch (e: ApiException) {
-                Log.w(TAG, "command stream refused: ${e.code}")
-                if (e.code == 401) handler.post { prefs.token = "" }
-            } catch (e: Exception) {
-                Log.w(TAG, "command stream dropped: $e")
+                if (!prefs.paired) {
+                    Thread.sleep(10_000)
+                    continue
+                }
+                val token = prefs.token
+                try {
+                    Api.commandStream(prefs.server, token, { stream = it }) { cmd -> handler.post { run(cmd) } }
+                    delay = 2_000L
+                } catch (e: ApiException) {
+                    Log.w(TAG, "command stream refused: ${e.code}")
+                    if (e.code == 401) prefs.dropToken(token)
+                } catch (e: Exception) {
+                    Log.w(TAG, "command stream dropped: $e")
+                } finally {
+                    stream = null
+                }
+                Thread.sleep(delay)
+                delay = minOf(delay * 2, 60_000L)
+            } catch (e: InterruptedException) {
+                delay = 2_000L // settings changed: reconnect now
             }
-            Thread.sleep(delay)
-            delay = minOf(delay * 2, 60_000L)
         }
     }
 
@@ -243,5 +292,16 @@ class MediaBridge : NotificationListenerService() {
     companion object {
         private const val TAG = "ChronoDesk"
         private const val ART_PX = 800
+        @Volatile private var instance: MediaBridge? = null
+
+        /**
+         * Call after pairing or changing the address. A running service reconnects at once; one that Android
+         * stopped (after an update, or by battery management) is asked to come back.
+         */
+        fun settingsChanged(context: Context) {
+            val running = instance
+            if (running != null) running.restart()
+            else runCatching { NotificationListenerService.requestRebind(ComponentName(context, MediaBridge::class.java)) }
+        }
     }
 }

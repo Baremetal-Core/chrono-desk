@@ -4,8 +4,12 @@ import android.content.Context
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 /** Server URL and the companion credential (app-private storage; the server stores only its hash). */
 class Prefs(context: Context) {
@@ -20,6 +24,25 @@ class Prefs(context: Context) {
         get() = p.getString("name", "") ?: ""
         set(v) = p.edit().putString("name", v).apply()
     val paired get() = server.isNotEmpty() && token.isNotEmpty()
+
+    /** Outcome of the service's last report (shown in the app): when, and the error ("" = it went through). */
+    var lastReportAt: Long
+        get() = p.getLong("lastReportAt", 0)
+        set(v) = p.edit().putLong("lastReportAt", v).apply()
+    var lastReportError: String
+        get() = p.getString("lastReportError", "") ?: ""
+        set(v) = p.edit().putString("lastReportError", v).apply()
+
+    /** Forgets the credential only if it is still [refused] (a newer pairing must not be wiped by a late 401). */
+    @Synchronized
+    fun dropToken(refused: String) {
+        if (token == refused) token = ""
+    }
+
+    companion object {
+        /** Built in by CI (the server's Tailscale address); empty when not set. */
+        val DEFAULT_SERVER: String = BuildConfig.DEFAULT_SERVER
+    }
 }
 
 class ApiException(val code: Int, message: String) : Exception(message)
@@ -35,6 +58,38 @@ object Api {
         c.setRequestProperty("Accept", "application/json")
         if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
         return c
+    }
+
+    /** "falcon.example.ts.net/" → "https://falcon.example.ts.net". */
+    fun normalize(input: String): String {
+        val s = input.trim().trimEnd('/')
+        return if (s.isEmpty() || s.contains("://")) s else "https://$s"
+    }
+
+    /** A message that says what to check, for errors shown in the app. */
+    fun describe(e: Exception, server: String): String {
+        val host = runCatching { URL(server).host }.getOrNull() ?: server
+        return when (e) {
+            is ApiException -> e.message ?: "HTTP ${e.code}"
+            is UnknownHostException -> "can't find $host. For a Tailscale address (…ts.net), turn Tailscale on with \"Use Tailscale DNS\"; for a .local address, be on the home Wi-Fi."
+            is SSLException -> "secure connection to $host failed (${e.message}). For the home address, install the Chrono Desk certificate."
+            is SocketTimeoutException, is ConnectException -> "$host does not answer (${e.javaClass.simpleName}). Is the phone on the home network or Tailscale?"
+            is java.net.MalformedURLException -> "invalid address: $server"
+            else -> e.message ?: e.toString()
+        }
+    }
+
+    /** True when [server] is a Chrono Desk that still knows this phone's credential (pairing kept on a new address). */
+    fun knows(server: String, token: String): Boolean {
+        val c = open("$server/api/auth/me", "GET", token)
+        try {
+            val code = c.responseCode
+            if (code >= 400) throw ApiException(code, "HTTP $code")
+            val json = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            return json.optJSONObject("device") != null
+        } finally {
+            c.disconnect()
+        }
     }
 
     fun postJson(url: String, body: JSONObject, token: String?): JSONObject {
@@ -63,8 +118,9 @@ object Api {
      * Reads the server's command stream (Server-Sent Events) until it closes. Each `command` event's data is
      * passed to [onCommand]. Blocking; run it on a background thread and reconnect when it returns.
      */
-    fun commandStream(server: String, token: String, onCommand: (JSONObject) -> Unit) {
+    fun commandStream(server: String, token: String, onOpen: (HttpURLConnection) -> Unit = {}, onCommand: (JSONObject) -> Unit) {
         val c = open("$server/api/media/companion/commands", "GET", token)
+        onOpen(c) // lets the caller drop the stream when the server or credential changes
         c.readTimeout = 60_000 // the server pings every 25 s
         c.setRequestProperty("Accept", "text/event-stream")
         try {

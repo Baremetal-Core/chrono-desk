@@ -36,6 +36,7 @@ jobs:
       - name: Build debug APK and run lint
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          COMPANION_DEFAULT_SERVER: ${{ vars.COMPANION_DEFAULT_SERVER }}
         run: gradle -p android --no-daemon assembleDebug lintDebug
       - uses: actions/upload-artifact@v4
         with:

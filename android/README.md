@@ -29,10 +29,23 @@ tested on a device.
 2. Install it (allow "install unknown apps" for your browser/file manager).
 3. On an admin display: Settings › Devices & access › Create pairing code (role *Control*), or on the server
    `sudo scripts/pair.sh --role control`.
-4. Open the app, enter `https://<your server>`, the phone's name and the code, tap **Pair**.
+4. Open the app, check the server address (CI builds pre-fill the repository variable `COMPANION_DEFAULT_SERVER`,
+   e.g. the Tailscale address `https://falcon.<tailnet>.ts.net`), enter the phone's name and the code, tap **Pair**.
 5. Tap **Grant notification access**, enable *Chrono Desk Companion*.
 6. Samsung: Settings › Apps › Chrono Desk Companion › Battery › **Unrestricted**, otherwise One UI may stop the
    listener in the background.
+
+## Changing the address (home ↔ Tailscale)
+
+The credential belongs to the server, not to an address. Edit **Server**, leave the code empty and tap
+**Save address**: the app checks that the new address knows this phone (`GET /api/auth/me`) and keeps the pairing.
+A pairing code is only needed to pair again (**Re-pair** appears once a code is typed).
+
+If the saved address stops answering (e.g. `falcon.local` while Tailscale's DNS is on, or away from home), the app
+tries the built-in default address with the same credential and switches to it when that works. The status lines
+show whether the phone is actually reporting (`✓ Reporting … (last 12 s ago)` or the last error, such as
+`can't find …ts.net`: turn on Tailscale with *Use Tailscale DNS*). After pairing or an update, the app also asks
+Android to restart the media service if it is not running.
 
 ## Updates
 

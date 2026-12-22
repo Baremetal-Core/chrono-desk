@@ -15,6 +15,13 @@ android {
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = build
         versionName = "0.1.$build"
+        // Address pre-filled on a new install, and tried when the saved one stops answering (CI variable
+        // COMPANION_DEFAULT_SERVER, e.g. the server's Tailscale address); empty = none.
+        val server = (System.getenv("COMPANION_DEFAULT_SERVER") ?: "").trim().trimEnd('/').replace("\\", "").replace("\"", "")
+        buildConfigField("String", "DEFAULT_SERVER", "\"$server\"")
+    }
+    buildFeatures {
+        buildConfig = true
     }
 
     // One permanent key (CI secret) so builds update each other in place; local builds fall back to the debug key.

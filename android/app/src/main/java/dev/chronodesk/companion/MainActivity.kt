@@ -6,8 +6,12 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
@@ -22,8 +26,18 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var pairButton: Button
     private lateinit var updateButton: Button
+    private lateinit var codeField: EditText
     private var pendingUpdate: Updater.Update? = null
     private var updateNote = ""
+    /** Result of the last Pair / Save tap; stays on screen until the next one. */
+    private var pairNote = ""
+    private val ui = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            refresh()
+            ui.postDelayed(this, 5_000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,9 +55,9 @@ class MainActivity : Activity() {
             setPadding(0, pad / 2, 0, pad / 4)
         }
         val server = EditText(this).apply {
-            hint = "https://falcon.local"
-            setText(prefs.server.ifEmpty { "https://" })
-            inputType = InputType.TYPE_TEXT_VARIATION_URI
+            hint = Prefs.DEFAULT_SERVER.ifEmpty { "https://falcon.local" }
+            setText(prefs.server.ifEmpty { Prefs.DEFAULT_SERVER.ifEmpty { "https://" } })
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setTextColor(Color.WHITE)
         }
         val name = EditText(this).apply {
@@ -51,30 +65,54 @@ class MainActivity : Activity() {
             setText(prefs.deviceName.ifEmpty { Build.MODEL })
             setTextColor(Color.WHITE)
         }
-        val code = EditText(this).apply {
+        codeField = EditText(this).apply {
             hint = "1234 5678"
             inputType = InputType.TYPE_CLASS_NUMBER
             setTextColor(Color.WHITE)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) = refresh()
+            })
         }
         status = label("", 15f).apply { gravity = Gravity.START }
         pairButton = Button(this).apply {
-            text = if (prefs.paired) "Re-pair" else "Pair"
             setOnClickListener {
-                val url = server.text.toString().trim().trimEnd('/')
-                val c = code.text.toString().filter { it.isDigit() }
+                val url = Api.normalize(server.text.toString())
+                val c = codeField.text.toString().filter { it.isDigit() }
                 val n = name.text.toString().trim().ifEmpty { Build.MODEL }
-                status.text = "Pairing…"
+                server.setText(url)
+                pairNote = if (c.isNotEmpty()) "Pairing with $url…" else "Checking $url…"
+                refresh()
                 thread {
                     val msg = try {
-                        val token = Api.pair(url, c, n)
-                        prefs.server = url
-                        prefs.token = token
-                        prefs.deviceName = n
-                        "Paired."
+                        when {
+                            // A code: new pairing (a phone with the same name takes over its old entry).
+                            c.isNotEmpty() -> {
+                                val token = Api.pair(url, c, n)
+                                prefs.server = url
+                                prefs.token = token
+                                prefs.deviceName = n
+                                runOnUiThread { codeField.setText("") }
+                                "✓ Paired with $url."
+                            }
+                            // No code: same server at another address (e.g. home → Tailscale); the pairing is kept.
+                            prefs.paired -> {
+                                if (!Api.knows(url, prefs.token)) throw ApiException(401, "$url does not know this phone. Enter a pairing code to pair again.")
+                                prefs.server = url
+                                "✓ Now using $url (pairing kept)."
+                            }
+                            else -> "Enter the pairing code first."
+                        }
                     } catch (e: Exception) {
-                        "Pairing failed: ${e.message}"
+                        "✗ Failed: ${Api.describe(e, url)}"
                     }
-                    runOnUiThread { status.text = msg; refresh() }
+                    if (msg.startsWith("✓")) {
+                        prefs.lastReportAt = 0
+                        prefs.lastReportError = ""
+                        MediaBridge.settingsChanged(this@MainActivity)
+                    }
+                    runOnUiThread { pairNote = msg; refresh() }
                 }
             }
         }
@@ -88,12 +126,12 @@ class MainActivity : Activity() {
         }
         root.addView(label("Chrono Desk Companion", 24f))
         root.addView(label("Shows what this phone is playing on Chrono Desk and lets the display control playback. Only media sessions are read — no notifications, messages or other data.", 14f))
-        root.addView(label("Server"))
+        root.addView(label("Server (change it and tap Save to keep the pairing; a code is only needed to pair)", 14f))
         root.addView(server)
         root.addView(label("Name of this phone"))
         root.addView(name)
         root.addView(label("Pairing code (Settings › Devices & access on an admin display, or sudo scripts/pair.sh --role control)", 14f))
-        root.addView(code)
+        root.addView(codeField)
         root.addView(pairButton)
         root.addView(access)
         root.addView(updateButton)
@@ -108,9 +146,19 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        refresh()
+        // Android may have stopped the service (after an update, or battery management): ask it to come back.
+        if (prefs.paired && accessGranted() && System.currentTimeMillis() - prefs.lastReportAt > 90_000) MediaBridge.settingsChanged(this)
+        ui.post(tick)
         if (pendingUpdate == null) checkUpdate() // never installs by itself; only the button does
     }
+
+    override fun onPause() {
+        ui.removeCallbacks(tick)
+        super.onPause()
+    }
+
+    private fun accessGranted() = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
+        ?.contains(ComponentName(this, MediaBridge::class.java).flattenToString()) == true
 
     /** Looks for a newer build; the same button then installs it. */
     private fun checkUpdate() {
@@ -136,16 +184,29 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
-            ?.contains(ComponentName(this, MediaBridge::class.java).flattenToString()) == true
-        val lines = listOf(
+        val enabled = accessGranted()
+        val ago = (System.currentTimeMillis() - prefs.lastReportAt) / 1000
+        val reporting = when {
+            !prefs.paired || !enabled -> null
+            prefs.lastReportAt == 0L -> "• Not reporting yet"
+            prefs.lastReportError.isNotEmpty() -> "✗ Last report failed ($ago s ago): ${prefs.lastReportError}"
+            ago > 90 -> "• No report for ${ago / 60} min: open media or toggle notification access"
+            else -> "✓ Reporting to Chrono Desk (last $ago s ago)"
+        }
+        val lines = listOfNotNull(
+            pairNote.ifEmpty { null },
             if (prefs.paired) "✓ Paired with ${prefs.server}" else "• Not paired",
             if (enabled) "✓ Notification access granted" else "• Notification access needed",
+            reporting,
             "Version ${Updater.installedVersion(this)}" + if (updateNote.isEmpty()) "" else " · $updateNote",
             "Tip: set battery usage for this app to Unrestricted so Samsung does not stop it.",
         )
         status.text = lines.joinToString("\n")
-        pairButton.text = if (prefs.paired) "Re-pair" else "Pair"
+        pairButton.text = when {
+            codeField.text.any { it.isDigit() } -> if (prefs.paired) "Re-pair" else "Pair"
+            prefs.paired -> "Save address"
+            else -> "Pair"
+        }
         updateButton.text = pendingUpdate?.let { "Install update ${it.versionName}" } ?: "Check for update"
     }
 }
